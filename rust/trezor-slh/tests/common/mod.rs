@@ -220,6 +220,9 @@ pub struct Mock {
     pub windows: u32,
     pub ecc_in: Option<u32>,
     pub ecc_open: bool,
+    /// The flags that rise in that window: 2 as RAMCFG's DED, 1 as a
+    /// corrected error (SEDC).
+    pub ecc_val: u32,
 }
 
 impl Mock {
@@ -232,6 +235,7 @@ impl Mock {
             windows: 0,
             ecc_in: None,
             ecc_open: false,
+            ecc_val: 2,
         })
     }
 
@@ -262,7 +266,7 @@ impl Platform for Mock {
         self.ecc = 0;
         self.ecc_open = true;
         if self.ecc_in == Some(self.windows) {
-            self.ecc = 2; // as RAMCFG's DED
+            self.ecc = self.ecc_val;
         }
         self.windows += 1;
     }

@@ -908,6 +908,99 @@ fn masked_release() {
     }
 }
 
+/// What gates the release (gaps.md G1, G2, G7), each case a stepped
+/// signature whose caller reads its buffer after the last step (the C's
+/// `release_gate_test`):
+///   a. R faulted (hook 128) and the final check's refusal skipped (64):
+///      the release key takes R's difference, so the buffer is noise;
+///   b. R faulted and the store of pass 2's derivation skipped (512):
+///      `r_diff` starts as a difference, refused and counted;
+///   c. R faulted and a corrected memory error (flag 1): the two terms used
+///      to cancel in the verdict's sum; refused, counted, noise;
+///   d. the verification skipped (1024): refused, counted once, noise;
+///   e. the caller changes R in its buffer during the switch step only and
+///      puts it back: not a fault, the signature released;
+///   f. a memory error and later a caller's change: counted (a memory
+///      error is never the caller's), refused.
+#[test]
+fn release_gate() {
+    if !(config::MASK_OUTPUT && config::R_TWICE && config::MEMORY_CHECK) || config::COUNT_REFUSALS {
+        return;
+    }
+    let p = &FAULT_SET;
+    let b: &dyn Backend = &Sha2;
+    let key = trezor_slh::keygen(p, b, &seed(), None).unwrap();
+    let s = seed();
+    let len = p.sig_bytes();
+    let pass = usize::from(p.k) + usize::from(p.d);
+    // (case, hooks, ECC window and flags, released, counted)
+    let cases: [(char, u32, Option<u32>, u32, bool, u32); 6] = [
+        ('a', 128 | 64, None, 0, false, 1),
+        ('b', 128 | 512, None, 0, false, 1),
+        ('c', 128, Some(5), 1, false, 1),
+        ('d', 1024, None, 0, false, 1),
+        ('e', 0, None, 0, true, 0),
+        ('f', 0, Some(5), 2, false, 1),
+    ];
+    for (how, skip, ecc_in, ecc_val, released, counted) in cases {
+        let mut sig = vec![0u8; len];
+        let mut plat = Mock::new();
+        plat.state.hooks.skip = skip;
+        plat.ecc_in = ecc_in;
+        plat.ecc_val = ecc_val;
+        let mut st = trezor_slh::SignSession::new(p, b);
+        st.begin(
+            &mut *plat,
+            &key,
+            MSG,
+            Some(&s[..16]),
+            None,
+            &mut sig,
+            Steps::REDUNDANT,
+        )
+        .unwrap();
+        let mut k = 0;
+        loop {
+            let switching = k + 1 == pass;
+            let saved = sig[0];
+            if how == 'e' && switching {
+                sig[0] ^= 0x55;
+            }
+            if how == 'f' && k + 2 == 2 * pass {
+                sig[1] ^= 1; // kept changed
+            }
+            let r = st.step(&mut *plat, MSG, &mut sig);
+            if how == 'e' && switching {
+                sig[0] = saved;
+            }
+            k += 1;
+            if r != Ok(Step::More) {
+                break;
+            }
+        }
+        plat.ecc_in = None;
+        let verifies = trezor_slh::verify(
+            p,
+            b,
+            &key.pk_seed[..usize::from(p.n)],
+            &key.pk_root[..usize::from(p.n)],
+            MSG,
+            &sig,
+        );
+        let l = st.finish(&mut *plat, &mut sig);
+        assert_eq!(
+            plat.state.hooks.hits & skip,
+            skip,
+            "case {how}: hooks not hit"
+        );
+        assert_eq!(
+            (l == len, verifies, plat.state.fault_count()),
+            (released, released, counted),
+            "case {how}: (released, buffer verifies, counted)"
+        );
+    }
+}
+
 /// gaps.md G2: the first derivation of R skipped (R a constant, the
 /// poison's). With `r-twice` pass 2's derivation differs: refused and
 /// counted. Without it the signature is valid and released: the gap.

@@ -998,11 +998,13 @@ static int count_refusals_test(void) {
 // operation of a session; g_ecc_in: the window, counted from the first,
 // whose flags rise (UINT32_MAX: none).
 static uint32_t g_ecc, g_windows, g_ecc_in = UINT32_MAX;
+// The flags that rise: 2 as RAMCFG's DED, 1 as a corrected error (SEDC).
+static uint32_t g_ecc_val = 2;
 static bool g_ecc_open;
 void slh_memory_begin(void) {
   g_ecc = 0;
   g_ecc_open = true;
-  if (g_windows++ == g_ecc_in) g_ecc = 2;  // as RAMCFG's DED
+  if (g_windows++ == g_ecc_in) g_ecc = g_ecc_val;
 }
 uint32_t slh_memory_errors(void) { return g_ecc; }
 uint32_t slh_memory_end(void) {
@@ -1166,6 +1168,104 @@ static int mask_test(void) {
       padded ? "a pad" : "READABLE", aborted ? "a pad" : "READABLE",
       noise ? "noise" : "RELEASED", whole ? "released" : "NOT RELEASED",
       ok ? "ok" : "FAIL");
+  slh_fault_reset();
+  STORE_WIPE();
+  return !ok;
+}
+#endif
+
+#if SLH_MASK_OUTPUT && SLH_R_TWICE && SLH_MEMORY_CHECK && !SLH_COUNT_REFUSALS
+// What gates the release (gaps.md G1, G2, G7), each case a stepped
+// signature whose caller reads its buffer after the last step:
+//   a. R faulted (hook 128) and the final check's refusal skipped (64): the
+//      release key takes R's difference, so the buffer is noise;
+//   b. R faulted and the store of pass 2's derivation skipped (512): r_diff
+//      starts as a difference, refused and counted;
+//   c. R faulted and a corrected memory error (flag 1): the two terms used
+//      to cancel in the verdict's sum; refused, counted, noise;
+//   d. the verification skipped (1024): refused, counted once, noise;
+//   e. the caller changes R in its buffer during the switch step only and
+//      puts it back: not a fault, the signature released;
+//   f. a memory error and later a caller's change: counted (a memory error
+//      is never the caller's), refused.
+static size_t gate_run(const slh_params *p, const slh_key *key,
+                       const uint8_t *msg, size_t msg_len, const uint8_t *opt,
+                       uint8_t *sig, uint32_t skip, uint32_t ecc_at,
+                       uint32_t ecc_val, int how, bool *verifies) {
+  static slh_sign_session st;
+  memset(sig, 0, slh_sig_bytes(p));
+  g_calls = 0;
+  g_fault_at = UINT64_MAX;
+  g_windows = 0;
+  g_ecc_in = ecc_at;
+  g_ecc_val = ecc_val;
+  slh_test_skip = skip;
+  slh_test_hits = 0;
+  int r = slh_sign_begin(&st, p, &fault_vt, key, msg, msg_len, opt, NULL, sig,
+                         SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT)
+              ? 1
+              : -1;
+  unsigned steps = st.steps, ps = st.pass_steps, k = 0;
+  uint8_t saved = 0;
+  while (r == 1) {
+    bool switching = k + 1 == ps;
+    if (how == 'e' && switching) {
+      saved = sig[0];
+      sig[0] ^= 0x55;
+    }
+    if (how == 'f' && k + 2 == steps) sig[1] ^= 1;  // kept changed
+    r = slh_sign_step(&st);
+    if (how == 'e' && switching) sig[0] = saved;
+    k++;
+  }
+  g_ecc_in = UINT32_MAX;
+  g_ecc_val = 2;
+  *verifies = slh_verify(p, &fault_vt, key->pk_seed, key->pk_root, msg, msg_len,
+                         sig, slh_sig_bytes(p));
+  slh_test_skip = 0;
+  return slh_sign_finish(&st);
+}
+
+static int release_gate_test(void) {
+  const slh_params *p = &FAULT_SET;
+  fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
+  fault_vt.msg_family = FAULT_BACKEND.msg_family;
+  uint8_t seed[3 * SLH_MAX_N];
+  for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 5 + 9);
+  const uint8_t msg[] = "SPHINCS-family benchmark message";
+  static uint8_t sig[17408];
+  slh_key key;
+  slh_keygen(p, &fault_vt, &key, seed, NULL);
+  size_t len = slh_sig_bytes(p);
+  struct {
+    int how;
+    uint32_t skip, ecc_at, ecc_val, hit;
+    bool released;
+    unsigned counted;
+  } c[] = {
+      {'a', 128 | 64, UINT32_MAX, 0, 128 | 64, false, 1},
+      {'b', 128 | 512, UINT32_MAX, 0, 128 | 512, false, 1},
+      {'c', 128, 5, 1, 128, false, 1},
+      {'d', 1024, UINT32_MAX, 0, 1024, false, 1},
+      {'e', 0, UINT32_MAX, 0, 0, true, 0},
+      {'f', 0, 5, 2, 0, false, 1},
+  };
+  bool ok = true;
+  for (size_t i = 0; i < sizeof(c) / sizeof(c[0]); i++) {
+    slh_fault_reset();
+    STORE_WIPE();
+    bool verifies = false;
+    size_t l = gate_run(p, &key, msg, sizeof(msg), seed, sig, c[i].skip,
+                        c[i].ecc_at, c[i].ecc_val, c[i].how, &verifies);
+    unsigned counted = slh_fault_count();
+    bool hit = (slh_test_hits & c[i].hit) == c[i].hit;
+    bool good = hit &&
+                (c[i].released ? l == len && verifies : l == 0 && !verifies) &&
+                counted == c[i].counted;
+    printf("release gate %c: finish %zu, buffer %s, %u counted  %s\n", c[i].how,
+           l, verifies ? "verifies" : "noise", counted, good ? "ok" : "FAIL");
+    ok &= good;
+  }
   slh_fault_reset();
   STORE_WIPE();
   return !ok;
@@ -1753,6 +1853,9 @@ int main(int argc, char **argv) {
 #endif
 #if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_HAVE_VERIFY
     failed += r_twice_test();
+#endif
+#if SLH_MASK_OUTPUT && SLH_R_TWICE && SLH_MEMORY_CHECK && !SLH_COUNT_REFUSALS
+    failed += release_gate_test();
 #endif
 #if SLH_HARDEN_LOCKOUT && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
     failed += lockout_test();

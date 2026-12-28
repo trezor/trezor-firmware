@@ -1748,14 +1748,30 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     /// attack on SPHINCS+: Castelnovi, Martinelli, Prest 2018). No SK.seed
     /// leaks; the outcome is forgery. The verification recomputes every
     /// chain and tree from the released bytes to PK.root, so any changed
-    /// value fails it, the signature is refused and the refusal counted
-    /// (the lockout); getting past it takes a fault in the verification
-    /// too.
+    /// value fails it and the signature is refused; getting past it takes
+    /// a fault in the verification too. The block route's unit is in fact
+    /// refused a step earlier, by `caller_changed` (its bytes differ from
+    /// pass 1's digest in the caller's buffer), uncounted: the signer cannot
+    /// tell it from a caller's change (gaps.md G8); nothing is released
+    /// either way.
     #[cfg(slh_verify)]
     #[inline(never)]
-    fn verify_word(&mut self, msg: Msg<'_>, sig: &[u8]) -> u32 {
+    fn verify_word<P: Platform + ?Sized>(&mut self, plat: &mut P, msg: Msg<'_>, sig: &[u8]) -> u32 {
         let (p, d) = (self.p, &mut self.d);
         let n = p.n();
+        // Host tests (bit 1024): the verification skipped, the root left at
+        // PK.root's complement.
+        if test_skip(plat, 1024) {
+            let mut root = [0u8; MAX_N];
+            for (r, k) in root.iter_mut().zip(d.pk_root.iter()) {
+                *r = !*k;
+            }
+            #[cfg(slh_mask_output)]
+            {
+                d.vroot = root;
+            }
+            return !crate::core::fold_root(&root[..n]);
+        }
         // A buffer shorter than the signature: the fold of nothing, not
         // PK.root's.
         let s = sig.get(..d.off).unwrap_or(&[]);
@@ -1789,6 +1805,11 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     /// The final comparison, run by the step that completes the second pass:
     /// both passes equal and (with `verify`) the signature verifies. Sets
     /// the token finish needs.
+    ///
+    /// The verdict's terms are ORed into one error word, then added to
+    /// `OK_WORD` once: summed, two of them cancelled (a corrected memory
+    /// error, 1, plus R's difference, all ones, is 0), and a signature under
+    /// a faulted R was released. An error word is 0 only if every term is.
     #[cfg(slh_whole)]
     fn final_check<P: Platform + ?Sized>(
         &mut self,
@@ -1798,86 +1819,82 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     ) -> bool {
         let p = self.p;
         let all = (p.k() + p.d()) as u16;
-        // The caller's changes, told first: refused, uncounted.
-        #[cfg(slh_unit_check)]
-        if !config::COUNT_REFUSALS && self.caller_changed(msg, sig) {
-            return false;
-        }
-        #[cfg(not(slh_unit_check))]
-        if !config::COUNT_REFUSALS && !self.msg_unchanged(msg) {
-            return false;
-        }
+        // One fault, counted once: the verifier counts a decoding difference
+        // itself, and the refusal below would count it again.
+        let faults = plat.state().faults;
         if config::WHOLE_UNIT_CHECK {
-            // Every unit was compared before it left; what remains is that
-            // the second pass did them all, once each, to the length, and
-            // (final-verify) that the signature verifies.
-            // No memory error during the signature (read again for the
-            // token).
-            let me = memory_errors(plat, self.d.mem_err);
-            // R as derived twice and as the signature holds it.
-            #[cfg(slh_r_twice)]
-            let rd = self.d.r_diff;
-            #[cfg(not(slh_r_twice))]
-            let rd = 0u32;
+            // What only a fault changes, never the caller: the second pass's
+            // count and length, a memory error, R as derived twice. Counted
+            // before the caller's changes are told, so none of them ends as
+            // an uncounted refusal (gaps.md G7: that would be a free probe).
             #[allow(unused_mut)]
-            let mut w = OK_WORD
-                .wrapping_add(u32::from(self.d.a.unit ^ all))
-                .wrapping_add((self.d.off ^ p.sig_bytes()) as u32)
-                .wrapping_add(me)
-                .wrapping_add(rd)
-                // Still under the limits (the store read again).
-                .wrapping_add(if config::HARDEN_LOCKOUT {
-                    lockout_word(plat, true)
-                } else {
-                    0
-                });
-            if (me != 0 || rd != 0) && !config::COUNT_REFUSALS {
-                fault_detected(plat);
+            let mut e = u32::from(self.d.a.unit ^ all)
+                | (self.d.off ^ p.sig_bytes()) as u32
+                | memory_errors(plat, self.d.mem_err);
+            #[cfg(slh_r_twice)]
+            {
+                e |= self.d.r_diff; // R as derived twice
             }
-            // vw2 ^ vr2 of the verification's folds: 0 when they agree.
-            #[cfg(slh_final_verify)]
-            let agree = {
-                let vr = !crate::core::fold_root(&self.d.pk_root[..p.n()]);
-                let vw = self.verify_word(msg, sig);
-                w = w.wrapping_add(vw ^ vr);
-                // Every unit agreed with its first pass and the signature
-                // does not verify: a fault (with count-refusals the step
-                // counts it).
-                if vw != vr && me == 0 && rd == 0 && !config::COUNT_REFUSALS {
-                    fault_detected(plat); // once a signature
+            if !config::COUNT_REFUSALS {
+                if e != 0 {
+                    fault_detected(plat);
                 }
-                // Checked again, from memory, and in the release token.
-                *black_box(&vw) ^ *black_box(&vr)
+                // The caller's changes, told next: refused, uncounted.
+                #[cfg(slh_unit_check)]
+                if self.caller_changed(msg, sig) {
+                    return false;
+                }
+            }
+            if config::HARDEN_LOCKOUT {
+                // Still under the limits (the store read again).
+                e |= lockout_word(plat, true);
+            }
+            #[cfg(slh_final_verify)]
+            let (vw, vr) = {
+                let vr = !crate::core::fold_root(&self.d.pk_root[..p.n()]);
+                let vw = self.verify_word(plat, msg, sig);
+                e |= vw ^ vr;
+                (vw, vr)
             };
-            #[cfg(not(slh_final_verify))]
-            let agree = 0u32;
+            let w = OK_WORD.wrapping_add(e);
             let w2 = black_box(w);
-            let ok = w == OK_WORD && self.units_done() && w2 == ok_word() && agree == 0;
+            #[allow(unused_mut)]
+            let mut ok = w == OK_WORD && self.units_done() && w2 == ok_word();
+            #[cfg(slh_final_verify)]
+            {
+                // Checked again, from memory.
+                ok = ok && *black_box(&vw) == *black_box(&vr);
+                // Every unit agreed with its first pass, nothing above
+                // differed, and the signature does not verify: a fault (with
+                // count-refusals the step counts it), once.
+                if vw != vr && !config::COUNT_REFUSALS && plat.state().faults == faults {
+                    fault_detected(plat);
+                }
+            }
             if ok {
+                // The folds read again for the token: fresh loads, not the
+                // value `ok` was decided on (the compiler knew that one to be
+                // equal here and folded it away).
+                #[cfg(slh_final_verify)]
+                let agree = *black_box(&vw) ^ *black_box(&vr);
+                #[cfg(not(slh_final_verify))]
+                let agree = 0u32;
                 self.d.checked_w =
                     CHECKED_W ^ w2 ^ ok_word() ^ agree ^ memory_errors(plat, self.d.mem_err);
             }
             return ok;
         }
+        if !config::COUNT_REFUSALS && !self.msg_unchanged(msg) {
+            return false;
+        }
         let off = self.d.off;
         let mut second = Sha256::digest(&sig[..off]);
-        // No memory error during the signature (read again for the token).
-        let mut w =
-            agree_word(&second, &self.d.first).wrapping_add(memory_errors(plat, self.d.mem_err));
-        // R as derived twice and as the signature holds it.
-        #[cfg(slh_r_twice)]
-        {
-            w = w.wrapping_add(self.d.r_diff);
-        }
-        if config::HARDEN_LOCKOUT {
-            // Still under the limits (the store read again).
-            w = w.wrapping_add(lockout_word(plat, true));
-        }
+        // The passes' difference as an error word: agree_word's offset from
+        // OK_WORD (d times an odd constant, 0 only for d = 0).
+        let mut e = agree_word(&second, &self.d.first).wrapping_sub(OK_WORD);
         if config::HARDEN_COUNTS {
             // The second pass did every unit once.
-            w = w
-                .wrapping_add(u32::from(self.d.a.unit ^ all))
-                .wrapping_add((off ^ p.sig_bytes()) as u32);
+            e |= u32::from(self.d.a.unit ^ all) | (off ^ p.sig_bytes()) as u32;
         }
         if config::HARDEN_INFECT {
             // The buffer is the signature infected by any difference.
@@ -1885,32 +1902,49 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             infect(&d.hc, &d.nonce, &d.first, &second, &mut sig[..off]);
         }
         if test_skip(plat, 2) {
-            w = OK_WORD;
+            e = 0;
         }
+        // No memory error during the signature (read again for the token).
+        e |= memory_errors(plat, self.d.mem_err);
+        #[cfg(slh_r_twice)]
+        {
+            e |= self.d.r_diff; // R as derived twice
+        }
+        if config::HARDEN_LOCKOUT {
+            // Still under the limits (the store read again).
+            e |= lockout_word(plat, true);
+        }
+        let w = OK_WORD.wrapping_add(e);
         let w2 = black_box(w); // checked again, from memory
         let mut ok = w == OK_WORD;
         let faulty = !ok;
         // The verification's verdict as two folds that must agree
-        // (verify_word); 0 when they do.
+        // (verify_word).
         #[cfg(slh_verify)]
-        let agree = {
+        let (vw, vr) = {
             let vr = !crate::core::fold_root(&self.d.pk_root[..p.n()]);
-            let vw = self.verify_word(msg, sig);
+            let vw = self.verify_word(plat, msg, sig);
             ok = ok && vw == vr;
-            *black_box(&vw) ^ *black_box(&vr)
+            (vw, vr)
         };
-        #[cfg(not(slh_verify))]
-        let agree = 0u32;
-        ok = ok && agree == 0;
         // Checked again: one skipped comparison does not release it.
         ok = ok && self.units_done() && w2 == ok_word();
+        #[cfg(slh_verify)]
+        {
+            ok = ok && *black_box(&vw) == *black_box(&vr);
+        }
         wipe(&mut second);
         // The message was checked before the comparison (above): a
         // difference now is a fault (with count-refusals the step counts).
-        if !config::COUNT_REFUSALS && faulty {
+        if !config::COUNT_REFUSALS && faulty && plat.state().faults == faults {
             fault_detected(plat);
         }
         if ok {
+            // Fresh loads of the folds for the token (see above).
+            #[cfg(slh_verify)]
+            let agree = *black_box(&vw) ^ *black_box(&vr);
+            #[cfg(not(slh_verify))]
+            let agree = 0u32;
             self.d.checked_w =
                 CHECKED_W ^ w2 ^ ok_word() ^ agree ^ memory_errors(plat, self.d.mem_err);
         }

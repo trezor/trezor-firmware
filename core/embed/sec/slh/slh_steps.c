@@ -186,8 +186,11 @@ static void fault_detected(void) {
 // every digest of it (both the per-root recomputation's), bit 8 one byte of
 // the released copy changed after it was made, bit 32 one byte of a
 // released unit changed after every check of it passed (what the block
-// route leaves: the final verification's to refuse). slh_test_hits: the bits
-// whose hooks acted (a test checks its fault was injected).
+// route leaves: the final verification's to refuse), bit 64 the final
+// check's refusal, bit 128 pass 1's derivation of R, bit 256 the lockout's
+// branch at begin, bit 512 the store of pass 2's derivation of R, bit 1024
+// the final verification. slh_test_hits: the bits whose hooks acted (a test
+// checks its fault was injected).
 #ifdef SLH_TEST_HOOKS
 uint32_t slh_test_skip, slh_test_hits;
 #if SLH_HAVE_REDUNDANT && SLH_REDUNDANT_PER_STEP
@@ -1312,8 +1315,11 @@ static bool msg_unchanged(const slh_sign_session *s) {
 // grafting fault attack on SPHINCS+: Castelnovi, Martinelli, Prest 2018).
 // No SK.seed leaks; the outcome is forgery. The verification recomputes
 // every chain and tree from the released bytes to PK.root, so any changed
-// value fails it, the signature is refused and the refusal counted (the
-// lockout); getting past it takes a fault in the verification too.
+// value fails it and the signature is refused; getting past it takes a
+// fault in the verification too. The block route's unit is in fact refused
+// a step earlier, by caller_changed (its bytes differ from pass 1's digest
+// in the caller's buffer), uncounted: the signer cannot tell it from a
+// caller's change (gaps.md G8); nothing is released either way.
 #endif
 
 #if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && \
@@ -1351,6 +1357,15 @@ __attribute__((noinline)) static uint32_t verify_word(slh_sign_session *s) {
   const size_t n = s->p->n;
   uint8_t root[SLH_MAX_N];
   for (size_t i = 0; i < sizeof(root); i++) root[i] = (uint8_t)~s->pk_root[i];
+#ifdef SLH_TEST_HOOKS
+  if (TEST_SKIP(1024)) {  // host tests: the verification skipped
+    TEST_HIT(1024);
+#if SLH_MASK_OUTPUT
+    memcpy(s->vroot, root, n);
+#endif
+    return ~fold_root(root, n);
+  }
+#endif
 #if SLH_MASK_OUTPUT
   // The caller's buffer read through the keystream; the root kept for the
   // release's key.
@@ -1411,31 +1426,40 @@ static bool caller_changed(slh_sign_session *s) {
 static bool final_check(slh_sign_session *s) {
   const slh_params *p = s->p;
   (void)p;
+  // One fault, counted once: the verifier counts a decoding difference
+  // itself, and the refusal below would count it again.
+  uint32_t faults = g_faults;
+  (void)faults;
+  // The verdict's terms are ORed into one error word, then added to
+  // OK_WORD once: summed, two of them cancelled (a corrected memory error,
+  // 1, plus R's difference, all ones, is 0), and a signature under a
+  // faulted R was released. An error word is 0 only if every term is.
 #if WHOLE_UNITCK
+  // What only a fault changes, never the caller: the second pass's count
+  // and length, a memory error, R as derived twice. Counted before the
+  // caller's changes are told, so none of them ends as an uncounted
+  // refusal (gaps.md G7: that would be a free probe).
+  uint32_t me = MEMORY_ERRORS(s);
+  uint32_t e = (uint32_t)(s->a.unit ^ (uint16_t)(p->k + p->d)) |
+               (uint32_t)(s->off ^ slh_sig_bytes(p)) | me;
+#if SLH_R_TWICE
+  e |= s->r_diff;  // R as derived twice
+#endif
 #if !SLH_COUNT_REFUSALS
-  // The caller's changes, told first: refused, uncounted.
+  if (e != 0) fault_detected();
+  // The caller's changes, told next: refused, uncounted.
   if (caller_changed(s)) return false;
 #endif
-  // Every unit was compared before it left; what remains is that the second
-  // pass did them all, once each, to the signature's length, and (with
-  // SLH_FINAL_VERIFY) that the signature verifies.
-  uint32_t w = OK_WORD + (uint32_t)(s->a.unit ^ (uint16_t)(p->k + p->d)) +
-               (uint32_t)(s->off ^ slh_sig_bytes(p));
-  // No memory error during the signature (read again for the token).
-  uint32_t me = MEMORY_ERRORS(s);
-  w += me;
-#if SLH_R_TWICE
-  w += s->r_diff;  // R as derived twice and as the signature holds it
-#endif
 #if SLH_HARDEN_LOCKOUT
-  w += lockout_word(true);  // still under the limits, the store read again
+  e |= lockout_word(true);  // still under the limits, the store read again
 #endif
 #if SLH_FINAL_VERIFY
   uint32_t vr = ~fold_root(s->pk_root, p->n);
   uint32_t vw = verify_word(s);
-  w += vw ^ vr;
+  e |= vw ^ vr;
   volatile uint32_t vw2 = vw, vr2 = vr;  // checked again, from memory
 #endif
+  uint32_t w = OK_WORD + e;
   // The second check compares with OK_WORD read from memory (as in
   // run_unit_checked: as a literal the optimizer compared it with the
   // register of the first check).
@@ -1445,20 +1469,11 @@ static bool final_check(slh_sign_session *s) {
 #if SLH_FINAL_VERIFY
   ok = ok && vw2 == vr2;
 #endif
-#if !SLH_COUNT_REFUSALS
-  // Every unit agreed with its first pass and the signature does not
-  // verify, or memory flipped under it: a fault (with SLH_COUNT_REFUSALS
-  // the step counts it).
-#if SLH_R_TWICE
-  uint32_t rd = s->r_diff;
-#else
-  uint32_t rd = 0;
-#endif
-#if SLH_FINAL_VERIFY
-  if (vw != vr || me != 0 || rd != 0) fault_detected();
-#else
-  if (me != 0 || rd != 0) fault_detected();
-#endif
+#if !SLH_COUNT_REFUSALS && SLH_FINAL_VERIFY
+  // Every unit agreed with its first pass, nothing above differed, and the
+  // signature does not verify: a fault (with SLH_COUNT_REFUSALS the step
+  // counts it), once.
+  if (vw != vr && g_faults == faults) fault_detected();
 #endif
 #if SLH_FINAL_VERIFY
   if (ok)
@@ -1474,10 +1489,12 @@ static bool final_check(slh_sign_session *s) {
 #endif
   uint8_t second[32];
   sha256_Raw(s->sig, s->off, second);
-  uint32_t w = agree_word(second, s->first);
+  // The passes' difference as an error word: agree_word's offset from
+  // OK_WORD (d * an odd constant, 0 only for d = 0).
+  uint32_t e = agree_word(second, s->first) - OK_WORD;
 #if SLH_HARDEN_COUNTS
   // The second pass did every unit once.
-  w += (uint32_t)(s->a.unit ^ (uint16_t)(p->k + p->d)) +
+  e |= (uint32_t)(s->a.unit ^ (uint16_t)(p->k + p->d)) |
        (uint32_t)(s->off ^ slh_sig_bytes(p));
 #endif
 #if SLH_HARDEN_INFECT
@@ -1486,18 +1503,18 @@ static bool final_check(slh_sign_session *s) {
   infect(&s->hc, s->nonce, s->first, second, s->sig, s->off);
 #endif
   if (TEST_SKIP(2)) {
-    w = OK_WORD;
+    e = 0;
     TEST_HIT(2);
   }
   // No memory error during the signature (read again for the token).
-  uint32_t me = MEMORY_ERRORS(s);
-  w += me;
+  e |= MEMORY_ERRORS(s);
 #if SLH_R_TWICE
-  w += s->r_diff;  // R as derived twice and as the signature holds it
+  e |= s->r_diff;  // R as derived twice
 #endif
 #if SLH_HARDEN_LOCKOUT
-  w += lockout_word(true);  // still under the limits, the store read again
+  e |= lockout_word(true);  // still under the limits, the store read again
 #endif
+  uint32_t w = OK_WORD + e;
   static const volatile uint32_t ok_word = OK_WORD;
   volatile uint32_t w2 = w;  // checked again, from memory
   bool ok = w == OK_WORD;
@@ -1520,7 +1537,7 @@ static bool final_check(slh_sign_session *s) {
 #else
   // The message was checked before the comparison (above): a difference
   // now is a fault.
-  if (faulty) fault_detected();
+  if (faulty && g_faults == faults) fault_detected();
 #endif
 #if SLH_HAVE_VERIFY
   if (ok)
