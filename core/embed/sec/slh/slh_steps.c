@@ -327,6 +327,7 @@ static bool steps_digest(slh_sign_session *s, const slh_params *p,
   memset(r, 0xA6, sizeof(r));
   bool found = false;
   r_state rnd;
+  memset(&rnd, 0xD2, sizeof(rnd));  // ZIP 274's base state: poisoned too
   if (!TEST_SKIP(128)) {
     r_base(p, &s->hc, key, opt_rand, mv, r, &rnd);
   } else {  // host tests: the first derivation skipped
@@ -355,11 +356,16 @@ static bool steps_digest(slh_sign_session *s, const slh_params *p,
 }
 
 #if SLH_R_TWICE
+// What r_diff holds until pass 2 derives R again: a difference.
+#define R_UNSET 0xA55AC33Cu
+
 // R derived again, from scratch, through its own calls (SLH_R_TWICE): its
-// difference from `r1` (the R pass 1 used) and from `r_sig` (the R the
-// signature holds) as a word, 0 only when all three agree.
-static uint32_t r_again(const slh_sign_session *s, const uint8_t *r1,
-                        const uint8_t *r_sig) {
+// difference from `r1` (the R pass 1 used) as a word, 0 only when they
+// agree. The R in the caller's buffer is not compared here: a caller may
+// change it between steps, and that is not a fault (gaps.md G8);
+// caller_changed compares it with r1 before the final verification, which
+// signs nothing else.
+static uint32_t r_again(const slh_sign_session *s, const uint8_t *r1) {
   const slh_params *p = s->p;
   size_t n = p->n;
   slh_key k;
@@ -369,12 +375,13 @@ static uint32_t r_again(const slh_sign_session *s, const uint8_t *r1,
   memset(r, 0x59, sizeof(r));
   memset(r2, 0xC3, sizeof(r2));
   r_state rnd;
+  memset(&rnd, 0x2D, sizeof(rnd));  // another poison than pass 1's
   r_base(p, &s->hc, &k, s->r_opt, &s->mv, r, &rnd);
   r_candidate(p, r, &rnd, s->r_cand, r2);
   uint32_t d = 0;
-  for (size_t i = 0; i < n; i++) {
-    d |= (uint32_t)((r2[i] ^ r1[i]) | (r2[i] ^ r_sig[i]));
-  }
+  volatile size_t i;
+  for (i = 0; i < n; i++) d |= (uint32_t)(r2[i] ^ r1[i]);
+  d |= (uint32_t)(i ^ n);  // the loop ran to its end (d < 256 either way)
   memzero(&k, sizeof(k));
   memzero(r, sizeof(r));
   memzero(r2, sizeof(r2));
@@ -555,6 +562,10 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
     // What pass 2 derives R again from.
     memcpy(s->r_sk_prf, key->sk_prf, sizeof(s->r_sk_prf));
     if (opt_rand != NULL) memcpy(s->r_opt, opt_rand, n);
+    // "Differ" until pass 2's derivation says otherwise: a skipped
+    // derivation or store of its result leaves a difference, never "agree"
+    // (0 was "agree": one skipped store voided the check).
+    s->r_diff = R_UNSET;
 #endif
 #if SLH_WHOLE_UNIT_CHECK
     memcpy(s->r, r, n);
@@ -577,7 +588,7 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
       sha256_Final(&c, s->mask_base);
       memzero(seed, sizeof(seed));
       memzero(&c, sizeof(c));
-      mask_key(s->mask_key, s->mask_base, key->pk_root, n);
+      mask_key(s->mask_key, s->mask_base, key->pk_root, n, 0);
       // Until the final verification computes one: no root's key.
       for (size_t i = 0; i < n; i++) s->vroot[i] = (uint8_t)~key->pk_root[i];
       // R, the first bytes the caller's buffer holds.
@@ -1615,8 +1626,17 @@ static int step_body(slh_sign_session *s) {
     // computed. It equals the mask's only if that root is PK.root, so a
     // skipped check (its root left at ~PK.root) or a signature that does
     // not verify comes out as keystream noise, not as a faulty signature.
+    // The key also takes what only a fault changes and a verifying signature
+    // does not show: R as derived twice and the memory errors. Each
+    // entered the final check's verdict, but that is one branch: skipped,
+    // a valid signature under a faulted R (G2) or over flipped memory (G7)
+    // came out readable. Now any of them leaves noise, by value.
+    uint32_t e = MEMORY_ERRORS(s);
+#if SLH_R_TWICE
+    e |= s->r_diff;
+#endif
     uint8_t rk[32];
-    mask_key(rk, s->mask_base, s->vroot, p->n);
+    mask_key(rk, s->mask_base, s->vroot, p->n, e);
     mask_xor(rk, 0, s->sig, s->sig, s->off, 0x96);
     memzero(rk, sizeof(rk));
     memzero(s->mask_base, sizeof(s->mask_base));
@@ -1681,18 +1701,11 @@ static int step_body(slh_sign_session *s) {
       return -1;
     }
 #if SLH_R_TWICE
-    {
-      // R derived again (SLH_R_TWICE), against pass 1's and the
-      // signature's (masked: read through the keystream).
-      uint8_t r_sig[SLH_MAX_N];
-#if SLH_MASK_OUTPUT
-      mask_xor(s->mask_key, 0, r_sig, s->sig, p->n, 0x71);
-#else
-      memcpy(r_sig, s->sig, p->n);
+    // R derived again (SLH_R_TWICE), against the R pass 1 used.
+    s->r_diff = TEST_SKIP(512) ? s->r_diff : r_again(s, r);
+#ifdef SLH_TEST_HOOKS
+    if (TEST_SKIP(512)) TEST_HIT(512);  // host tests: the store skipped
 #endif
-      s->r_diff = r_again(s, r, r_sig);
-      memzero(r_sig, sizeof(r_sig));
-    }
 #endif
     s->off = p->n;
   }

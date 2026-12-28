@@ -358,12 +358,15 @@ pub(crate) fn mask_apply(
     wipe(&mut ks);
 }
 
-/// A key from a base key and a value: SHA-256(base || x).
+/// A key from a base key, a value and an error word: SHA-256(base || x ||
+/// e, big-endian). The mask's key takes e = 0; the release's takes the
+/// errors the final check found, so any of them makes it another key.
 #[cfg_attr(not(slh_mask_output), allow(dead_code))]
-pub(crate) fn mask_key(base: &[u8; 32], x: &[u8]) -> [u8; 32] {
+pub(crate) fn mask_key(base: &[u8; 32], x: &[u8], e: u32) -> [u8; 32] {
     let mut h = crate::hash::sha256::Sha256::new();
     h.update(base);
     h.update(x);
+    h.update(&e.to_be_bytes());
     let mut k = [0u8; 32];
     h.finalize_into(&mut k);
     k

@@ -68,6 +68,9 @@ fn ok_word() -> u32 {
 /// What the second computation finds where a skipped first one would leave
 /// its bytes: never a computation's output.
 const POISON: u8 = 0x5C;
+/// What `r_diff` holds until pass 2 derives R again: a difference.
+#[cfg(slh_r_twice)]
+const R_UNSET: u32 = 0xA55A_C33C;
 
 // Why a pass's unit failed, when not for a fault (0): kept as a byte, so
 // the session's data is plain.
@@ -649,6 +652,10 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             // What pass 2 derives R again from.
             self.d.r_sk_prf[..sk_prf.len()].copy_from_slice(sk_prf);
             self.d.r_opt[..n].copy_from_slice(opt);
+            // "Differ" until pass 2's derivation says otherwise: a skipped
+            // derivation or store leaves a difference, never "agree" (0 was
+            // "agree": one skipped store voided the check).
+            self.d.r_diff = R_UNSET;
         }
         sig[..n].copy_from_slice(&self.d.r[..n]);
         self.top_cache = top_cache;
@@ -746,7 +753,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 h.update(&key.sk_prf);
                 h.finalize_into(&mut self.d.mask_base);
                 wipe(&mut seed);
-                self.d.mask_key = crate::core::mask_key(&self.d.mask_base, &key.pk_root[..n]);
+                self.d.mask_key = crate::core::mask_key(&self.d.mask_base, &key.pk_root[..n], 0);
                 // Until the final verification computes one: no root's key.
                 for (v, k) in self.d.vroot.iter_mut().zip(key.pk_root.iter()) {
                     *v = !*k;
@@ -1015,7 +1022,21 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                     // only if that root is PK.root, so a skipped check (its
                     // root left at !PK.root) or a signature that does not
                     // verify comes out as keystream noise.
-                    let mut rk = crate::core::mask_key(&self.d.mask_base, &self.d.vroot[..p.n()]);
+                    // The key also takes what only a fault changes and a
+                    // verifying signature does not show: R as derived
+                    // twice and the memory errors. Each entered the final
+                    // check's verdict, but that is one branch: skipped, a
+                    // valid signature under a faulted R (G2) or over
+                    // flipped memory (G7) came out readable. Now any of
+                    // them leaves noise, by value.
+                    #[allow(unused_mut)]
+                    let mut e = memory_errors(plat, self.d.mem_err);
+                    #[cfg(slh_r_twice)]
+                    {
+                        e |= self.d.r_diff;
+                    }
+                    let mut rk =
+                        crate::core::mask_key(&self.d.mask_base, &self.d.vroot[..p.n()], e);
                     let off = self.d.off;
                     if let Some(b) = sig.get_mut(..off) {
                         crate::core::mask_apply(&rk, 0, off, 0x96, |i, k| b[i] ^= k);
@@ -1065,17 +1086,11 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                     if !again {
                         break 'refused (len, true);
                     }
+                    // R derived again (`r-twice`), against the R pass 1 used
+                    // (host tests, bit 512: its store skipped).
                     #[cfg(slh_r_twice)]
-                    {
-                        // R derived again (`r-twice`), against pass 1's and
-                        // the signature's (masked: read through the
-                        // keystream).
-                        let mut r_sig = [0u8; MAX_N];
-                        r_sig[..n].copy_from_slice(&sig[..n]);
-                        #[cfg(slh_mask_output)]
-                        crate::core::mask_apply(&self.d.mask_key, 0, n, 0x71, |i, k| r_sig[i] ^= k);
-                        self.d.r_diff = self.r_again(msg, &r_sig[..n]);
-                        wipe(&mut r_sig);
+                    if !test_skip(plat, 512) {
+                        self.d.r_diff = self.r_again(msg);
                     }
                     self.d.off = n;
                 }
@@ -1667,10 +1682,13 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     }
 
     /// R derived again, from scratch, through its own calls (`r-twice`):
-    /// its difference from the R pass 1 used and from `r_sig` (the R the
-    /// signature holds) as a word, 0 only when all three agree.
+    /// its difference from the R pass 1 used as a word, 0 only when they
+    /// agree. The R in the caller's buffer is not compared here: a caller
+    /// may change it between steps, and that is not a fault (gaps.md G8);
+    /// `caller_changed` compares it with pass 1's before the final
+    /// verification.
     #[cfg(slh_r_twice)]
-    fn r_again(&self, msg: Msg<'_>, r_sig: &[u8]) -> u32 {
+    fn r_again(&self, msg: Msg<'_>) -> u32 {
         let (p, d) = (self.p, &self.d);
         let n = p.n();
         let mut r2 = [0xC3u8; MAX_N];
@@ -1688,9 +1706,13 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         base.candidate(p, d.r_cand, &mut r2[..n]);
         base.wipe();
         let mut x = 0u32;
-        for i in 0..n {
-            x |= u32::from((r2[i] ^ d.r[i]) | (r2[i] ^ r_sig[i]));
+        let mut i = 0usize;
+        while *black_box(&i) < n {
+            x |= u32::from(r2[i] ^ d.r[i]);
+            i += 1;
         }
+        // The loop ran to its end (x < 256 either way).
+        x |= (*black_box(&i) ^ n) as u32;
         wipe(&mut r2);
         x.wrapping_mul(0x0101_0101) // nonzero for any difference
     }

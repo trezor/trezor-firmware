@@ -111,13 +111,18 @@ static void mask_xor(const uint8_t key[32], size_t off, uint8_t *dst,
   memzero(ks, sizeof(ks));
 }
 
-// A key from a base key and a value: SHA-256(base || x).
+// A key from a base key, a value and an error word: SHA-256(base || x ||
+// e, big-endian). The mask's key takes e = 0; the release's takes the
+// errors the final check found, so any of them makes it another key.
 static void mask_key(uint8_t out[32], const uint8_t base[32], const uint8_t *x,
-                     size_t xlen) {
+                     size_t xlen, uint32_t e) {
+  uint8_t eb[4];
+  slh_store32(eb, e);
   SHA256_CTX c;
   sha256_Init(&c);
   sha256_Update(&c, base, 32);
   sha256_Update(&c, x, xlen);
+  sha256_Update(&c, eb, sizeof(eb));
   sha256_Final(&c, out);
 }
 #endif

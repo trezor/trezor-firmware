@@ -283,7 +283,7 @@ static bool verify_root(const slh_params *p, const slh_hash_vt *vt,
 static void mask_xor(const uint8_t key[32], size_t off, uint8_t *dst,
                      const uint8_t *src, size_t len, uint8_t poison);
 static void mask_key(uint8_t out[32], const uint8_t base[32], const uint8_t *x,
-                     size_t xlen);
+                     size_t xlen, uint32_t e);
 #endif
 static bool verify_body(const slh_params *p, const slh_hash_vt *vt,
                         const uint8_t *pk_seed, const uint8_t *pk_root,
