@@ -506,6 +506,13 @@ stack_scrub_unicorn:
 demo_glitch_release:
 	$(UV) run --no-project --with 'unicorn>=2.1,<2.2' --with pyelftools python -I fisim/demo_glitch_release.py $(DEMO_ARGS)
 
+# Attacks on a whole signature, replayed on the compiled T3W1 secmon with
+# and without the countermeasure (demo_attacks_unicorn.py; optional, by
+# hand): DEMO=r-twice or decode-twice; DEMO_ARGS=--build builds the two
+# images, or --on <secmon.elf> --off <secmon.elf>.
+demo_attacks:
+	$(UV) run --no-project --with 'unicorn>=2.1,<2.2' --with pyelftools python -I demo_attacks_unicorn.py $(DEMO) $(DEMO_ARGS)
+
 # What one redundant signature costs in the image (cost_unicorn.py):
 # instructions and HASH blocks, per variant:params. ELF as above, e.g.
 # COST_ARGS="3:0 11:0" for 128s on the C and the Rust signer.
@@ -636,7 +643,7 @@ starknet_l1: test_slh_acvp_128f
 
 .PHONY: starknet_l1 testblake2s blake2s_ref rust_xcheck_blake2s test_secure_bench_rust_blake2s \
 	test_secure_bench_rust_sha2hw
-.PHONY: test_fault_store_run mutants hw_wots_unicorn stack_scrub_unicorn cost_unicorn demo_glitch_release test_secure_bench_rust_shake test_secure_bench_rust_128f test test128f slip28 tip899 acvp bonsai leansphincs128 leansphincs160 official vectors profiles switches clean rust_xcheck rust_xcheck_128f rust_glue_lib test_secure_bench_rust production production_rust
+.PHONY: test_fault_store_run mutants hw_wots_unicorn stack_scrub_unicorn cost_unicorn demo_glitch_release demo_attacks test_secure_bench_rust_shake test_secure_bench_rust_128f test test128f slip28 tip899 acvp bonsai leansphincs128 leansphincs160 official vectors profiles switches clean rust_xcheck rust_xcheck_128f rust_glue_lib test_secure_bench_rust production production_rust
 
 # The shuffles against the same fault at the same pass-relative offset in
 # both redundant computations (test_slh_shuffle_fault.c): a binary per
