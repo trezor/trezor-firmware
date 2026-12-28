@@ -497,6 +497,12 @@ hw_wots_unicorn:
 stack_scrub_unicorn:
 	$(UV) run --no-project --with 'unicorn>=2.1,<2.2' --with pyelftools python -I stack_scrub_unicorn.py $(ELF) $(SCRUB_ARGS)
 
+# What one redundant signature costs in the image (cost_unicorn.py):
+# instructions and HASH blocks, per variant:params. ELF as above, e.g.
+# COST_ARGS="3:0 11:0" for 128s on the C and the Rust signer.
+cost_unicorn:
+	$(UV) run --no-project --with 'unicorn>=2.1,<2.2' --with pyelftools python -I cost_unicorn.py $(ELF) $(COST_ARGS)
+
 # The countermeasures removed one at a time, on a scratch copy of the
 # sources: which removals the host fault tests notice (mutate.py;
 # SIGNER=c or rust, MUTATE_ARGS e.g. --max-minutes 60, --since <ref>, --gate:
@@ -621,7 +627,7 @@ starknet_l1: test_slh_acvp_128f
 
 .PHONY: starknet_l1 testblake2s blake2s_ref rust_xcheck_blake2s test_secure_bench_rust_blake2s \
 	test_secure_bench_rust_sha2hw
-.PHONY: test_fault_store_run mutants hw_wots_unicorn stack_scrub_unicorn test_secure_bench_rust_shake test_secure_bench_rust_128f test test128f slip28 tip899 acvp bonsai leansphincs128 leansphincs160 official vectors profiles switches clean rust_xcheck rust_xcheck_128f rust_glue_lib test_secure_bench_rust production production_rust
+.PHONY: test_fault_store_run mutants hw_wots_unicorn stack_scrub_unicorn cost_unicorn test_secure_bench_rust_shake test_secure_bench_rust_128f test test128f slip28 tip899 acvp bonsai leansphincs128 leansphincs160 official vectors profiles switches clean rust_xcheck rust_xcheck_128f rust_glue_lib test_secure_bench_rust production production_rust
 
 # The shuffles against the same fault at the same pass-relative offset in
 # both redundant computations (test_slh_shuffle_fault.c): a binary per

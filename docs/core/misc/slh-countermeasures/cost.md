@@ -53,33 +53,75 @@ its infection and token build on what the default already has.
 
 ## Time
 
-A redundant signature with the top tree cached
-(`sign-cached-redundant-progress`), interrupts on, the progress bar drawn;
-the C signer on the HASH peripheral (`sha2-hw-reseed`) or its Keccak or
-BLAKE2 backend, the Rust signer likewise; one run each. Each countermeasure
-in its own image, the difference from the reference:
+Simulated: each image's secmon run in Unicorn (`tests/cost_unicorn.py`,
+the machine of `stack_scrub_unicorn.py`: the HASH peripheral's engine model,
+an RNG stand-in), one redundant signature in steps with the top tree cached
+after keygen, counting instructions and the SHA-256 blocks the HASH
+peripheral compresses. A countermeasure's time is the difference from the
+reference, at 160 MHz:
 
-| countermeasure | signer | 128s | SHRINCS | Bonsai | leanSPHINCS-160 | leanSPHINCS-128 |
-|---|---|--:|--:|--:|--:|--:|
-| redundancy only (reference) | C | 6,363 ms | 4,814 ms | 11,362 ms | 14,635 ms | 54,887 ms |
-| | Rust | 5,708 ms | 4,377 ms | 11,935 ms | 14,745 ms | 57,626 ms |
-| final verification | C | +7 ms | +2 ms | −28 ms | +119 ms | +37 ms |
-| | Rust | +3 ms | −1 ms | +98 ms | +116 ms | −79 ms |
-| masked release, over the final verification | C | +59 ms | +50 ms | +49 ms | +61 ms | +380 ms |
-| | Rust | +42 ms | +33 ms | +57 ms | +49 ms | +618 ms |
-| R derived twice | C | −6 ms | −6 ms | −44 ms | +77 ms | +67 ms |
-| | Rust | −5 ms | +1 ms | +29 ms | +78 ms | −68 ms |
-| comparison hardening | Rust | +84 ms | +56 ms | +95 ms | +120 ms | +29 ms |
+time = (instructions × 1.45 + HASH blocks × 66) / 160 MHz
 
-Differences down to −80 ms show what one run varies by: the final
-verification and R derived twice cost less than that (one verification:
-about 7 ms for 128s on the HASH peripheral; one PRF_msg). The C signer's
-hardening row is missing: that image refused signing on the device
-(under investigation; the host tests pass with the same switches). The
-other countermeasures are not measured one by one yet.
+1.45 cycles per instruction is what the device takes on the sets that hash
+in software (Bonsai, leanSPHINCS-160: 1.37 to 1.54); 66 cycles is one
+SHA-256 block on the STM32U5's HASH peripheral. The reference row and the
+check below are measured on the Safe 7. Random delays depend on the RNG
+(a few draws a unit): their rows are the mean of five signatures, each with
+its own RNG seed, with the fewest and most in brackets. The stand-in answers
+the RNG at once, so random delays come out low (the Rust signer's all-on
+128s and SHRINCS about 16% under the device).
 
-All of them against the reference (all on: the image above with every
-countermeasure, random delays and refusal counting included):
+| countermeasure | flash C / Rust | 128s, C | 128s, Rust | SHRINCS, C | SHRINCS, Rust | Bonsai, C | Bonsai, Rust | leanSPHINCS-160, C | leanSPHINCS-160, Rust |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| redundancy only (reference, measured) | 28,501 / 34,346 B | 6,363 ms | 5,708 ms | 4,814 ms | 4,377 ms | 11,362 ms | 11,935 ms | 14,635 ms | 14,745 ms |
+| final verification | +296 / +522 B | +7 ms | +9 ms | +5 ms | +6 ms | +26 ms | +25 ms | +73 ms | +73 ms |
+| masked release, over the final verification | +728 / +958 B | +53 ms | +52 ms | +40 ms | +38 ms | +53 ms | +53 ms | +46 ms | +46 ms |
+| R derived twice | +608 / +374 B | < 1 ms | < 1 ms | < 1 ms | < 1 ms | < 1 ms | < 1 ms | < 1 ms | < 1 ms |
+| comparison hardening | +464 / +504 B | +100 ms | +98 ms | +71 ms | +70 ms | +98 ms | +96 ms | +85 ms | +84 ms |
+| every refusal counted, over the hardening | −232 / −458 B | −3 ms | 0 ms | −1 ms | +1 ms | +13 ms | +14 ms | +77 ms | +78 ms |
+| shuffles | +1,096 / +1,552 B | +27 ms | +21 ms | +19 ms | +15 ms | +7 ms | +6 ms | +5 ms | +2 ms |
+| decode-twice | +784 / +782 B | +1 ms | −2 ms | 0 ms | −4 ms | 0 ms | +5 ms | 0 ms | +4 ms |
+| memory check | +60 (+292 shared) / +160 B | < 1 ms | < 1 ms | < 1 ms | < 1 ms | < 1 ms | < 1 ms | < 1 ms | < 1 ms |
+| random delays (off by default) | +172 / +624 B | +899 ms (865-930) | +2,085 ms (2,019-2,184) | +1,179 ms (1,124-1,217) | +2,810 ms (2,745-2,899) | +750 ms (377-1,219) | +725 ms (380-1,107) | +2,034 ms (1,288-2,950) | +1,530 ms (896-2,696) |
+| **all on** | **+4,100 / +4,994 B** | **+1,138 ms** | **+2,248 ms** | **+1,347 ms** | **+2,927 ms** | **+980 ms** | **+958 ms** | **+2,905 ms** | **+2,244 ms** |
+
+What the countermeasures on by default add (all but random delays and
+refusal counting): 0.12 to 0.21 s, 1.4% (leanSPHINCS-160) to 3.1% (128s)
+of a redundant signature; random delays, off by default, are most of the
+all-on cost. Every refusal counted
+costs leanSPHINCS-160 77 ms: with it, `slh_sign_begin` rebuilds the root of
+the cached top tree and compares it with PK.root (a wrong cache refused
+there, uncounted), and leanSPHINCS-160's top layer is hashed in software.
+R derived twice is one PRF_msg; the memory check, a few register writes an
+operation; decode-twice, within a few ms (the negative ones: code layout).
+The simulation covers the C signer's hardening too, whose image refused
+signing on the device (the cause is under investigation: in Unicorn, as in
+the host tests, it signs). leanSPHINCS-128 (about four times longer) is not
+simulated.
+
+### Checked against the device
+
+The countermeasures measured on the device one by one (one run each:
+differences of up to ±80 ms are what a run varies by):
+
+| countermeasure | set, signer | simulated | device |
+|---|---|--:|--:|
+| final verification | 128s, C | +7 ms | +7 ms |
+| masked release, over the final verification | 128s, C | +53 ms | +59 ms |
+| masked release, over the final verification | Bonsai, C | +53 ms | +49 ms |
+| masked release, over the final verification | leanSPHINCS-160, C | +46 ms | +61 ms |
+| comparison hardening | 128s, Rust | +98 ms | +84 ms |
+| comparison hardening | SHRINCS, Rust | +70 ms | +56 ms |
+| comparison hardening | leanSPHINCS-160, Rust | +84 ms | +120 ms |
+| all on | 128s, C / Rust | +1,138 / +2,248 ms | +1,242 / +2,667 ms |
+| all on | SHRINCS, C / Rust | +1,347 / +2,927 ms | +1,512 / +3,455 ms |
+| all on | Bonsai, C / Rust | +980 / +958 ms | +954 / +769 ms |
+| all on | leanSPHINCS-160, C / Rust | +2,905 / +2,244 ms | +1,823 / +1,451 ms |
+
+The all-on rows include random delays: leanSPHINCS-160's device signature
+lies below the simulated range of five (one signature, few draws).
+
+### All on, measured on the device
 
 | signer | | 128s | SHRINCS | Bonsai | leanSPHINCS-160 | leanSPHINCS-128 |
 |---|---|--:|--:|--:|--:|--:|
@@ -90,12 +132,9 @@ countermeasure, random delays and refusal counting included):
 | | all on | 8,375 ms | 7,832 ms | 12,704 ms | 16,196 ms | not measured |
 | | added | +46.7% | +78.9% | +6.4% | +9.8% | |
 
-Redundancy itself doubles the time (128s, C: 3,179 ms in one pass).
-Together the four countermeasures measured above add about 0.1 s to 128s
-and SHRINCS (0.4 s to leanSPHINCS-160), so most of the all-on cost on 128s
-and SHRINCS (1.2-3.5 s) is in the rows not yet measured; random delays,
-which pad every hash and weigh most where hashing is fastest, are the
-likely part.
+Flash of both images (secmon, both signers): 179,205 B redundancy only,
+188,637 B all on. Redundancy itself doubles the time (128s, C: 3,179 ms in
+one pass).
 
 ## Branch changes without a switch of their own
 
