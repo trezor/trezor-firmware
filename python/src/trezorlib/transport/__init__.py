@@ -189,13 +189,23 @@ def all_transports() -> t.Iterable[type[Transport]]:
 
 
 def enumerate_devices(
-    models: t.Iterable[TrezorModel] | None = None,
+    models: t.Iterable[TrezorModel] | None = None, scan: bool = True
 ) -> t.Sequence[Transport]:
+    """List the devices on all enabled transports.
+
+    With `scan=False` BLE lists only the devices the system is connected to,
+    without scanning.
+    """
+    from .ble import BleTransport
+
     devices: list[Transport] = []
     for transport in all_transports():
         name = transport.__name__
         try:
-            found = list(transport.enumerate(models))
+            if issubclass(transport, BleTransport):
+                found = list(transport.enumerate(models, scan=scan))
+            else:
+                found = list(transport.enumerate(models))
             LOG.info(f"Enumerating {name}: found {len(found)} devices")
             devices.extend(found)
         except NotImplementedError:
@@ -208,10 +218,12 @@ def enumerate_devices(
 
 def get_transport(path: str | None = None, prefix_search: bool = False) -> Transport:
     if path is None:
-        try:
-            return next(iter(enumerate_devices()))
-        except StopIteration:
-            raise TransportException("No Trezor device found") from None
+        # Prefer a device found without a BLE scan (USB, UDP, a BLE link the
+        # system holds); scan only when there is none.
+        devices = enumerate_devices(scan=False) or enumerate_devices()
+        if not devices:
+            raise TransportException("No Trezor device found")
+        return devices[0]
 
     # Find whether B is prefix of A (transport name is part of the path)
     # or A is prefix of B (path is a prefix, or a name, of transport).
