@@ -353,10 +353,11 @@ static void pm_parse_power_source_state(pm_driver_t* drv) {
   // bat_eval_critical().
   if (drv->usb_connected) {
     drv->battery_critical = false;
+    drv->battery_critical_ready = true;
   } else {
-    drv->battery_critical =
-        bat_eval_critical(drv->battery_critical, drv->pmic_data.vbat,
-                          drv->pmic_data.ibat, drv->pmic_data.ntc_temp);
+    drv->battery_critical_ready = bat_eval_critical(
+        drv->battery_critical, drv->pmic_data.vbat, drv->pmic_data.ibat,
+        drv->pmic_data.ntc_temp, &drv->battery_critical);
   }
 }
 
