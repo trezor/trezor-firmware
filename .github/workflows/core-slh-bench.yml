@@ -57,6 +57,11 @@ on:
         type: string
         required: false
         default: ""
+      fault_tests:
+        description: "run the framework's host tests and the fault simulation too (on every push they run; a manual run is for the benchmarks unless this is set)"
+        type: boolean
+        required: false
+        default: false
       mutants:
         description: "run the removal check: each countermeasure removed in turn must make a host test fail (layer 3 of the fault tests, up to 150 minutes a signer); gates when run"
         type: boolean
@@ -84,7 +89,7 @@ permissions:
 jobs:
   host_tests:
     name: Host tests of the framework
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[slh-bench]')
+    if: (github.event_name == 'workflow_dispatch' && inputs.fault_tests) || contains(github.event.head_commit.message, '[slh-bench]')
     runs-on: ubuntu-latest
     timeout-minutes: 240  # the fault tests run every redundancy mode
     steps:
@@ -217,6 +222,8 @@ jobs:
 
   fault_sim:
     name: Fault simulation (${{ matrix.model }} ${{ matrix.world }}${{ matrix.variant && format(', {0}', matrix.variant) || '' }})
+    # Every push; a manual run only with fault_tests (a benchmark run).
+    if: github.event_name != 'workflow_dispatch' || inputs.fault_tests
     runs-on: ubuntu-latest
     # Two skipped-calls campaigns (60 min each at most), the pass-2 and
     # final-step campaigns, the final double glitch's 25 min budget.
@@ -713,7 +720,9 @@ jobs:
     # The feature job's leave-one-out builds split the signer's flash by
     # feature in the summary; the benchmarks run without them if it fails.
     needs: [host_tests, feature_footprint]
-    if: ${{ !cancelled() && needs.host_tests.result == 'success' }}
+    # After the host tests where they ran (a manual run skips them unless
+    # fault_tests is set).
+    if: ${{ !cancelled() && contains(fromJSON('["success", "skipped"]'), needs.host_tests.result) }}
     runs-on:
       - self-hosted
       - ${{ matrix.model == 'T2B1' && 'hw-t2b1' || matrix.model == 'T3T1' && 'hw-t3t1' || matrix.model == 'T3B1' && 'hw-t3b1' || matrix.model == 'T3W1' && 'hw-t3w1' || 'hw-t2t1' }}
