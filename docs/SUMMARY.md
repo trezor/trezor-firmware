@@ -38,6 +38,7 @@
         - [Shuffles and delays](core/misc/slh-countermeasures/shuffles.md)
         - [Counting faults](core/misc/slh-countermeasures/lockout.md)
         - [Around the signer](core/misc/slh-countermeasures/surroundings.md)
+        - [Cost](core/misc/slh-countermeasures/cost.md)
         - [Gaps](core/misc/slh-countermeasures/gaps.md)
         - [Testing](core/misc/slh-countermeasures/testing.md)
 - [Legacy](legacy/index.md)

@@ -13,6 +13,7 @@ countermeasures has its own page, easy part first, details after.
 | [Shuffles and delays](shuffles.md) | the same fault in both computations: random orders, random delays |
 | [Counting faults](lockout.md) | the lockout after detected faults, counting every refusal, the persistent count |
 | [Around the signer](surroundings.md) | the cached top tree, the HASH peripheral, the message, the stack, the step boundaries |
+| [Cost](cost.md) | each countermeasure on top of redundancy: the attack it closes, whether it prevents a forgery or only a wrong signature, flash of each signer, time on the Safe 7 |
 | [Gaps](gaps.md) | every way found to tamper with a signature in progress (three reviews, December 2026): attacker, route, fix, cost, status |
 | [Testing](testing.md) | how each countermeasure is checked: host tests, fault simulation, removal check |
 
@@ -63,6 +64,12 @@ flowchart TD
 ```
 
 ## All countermeasures
+
+The measured cost of each countermeasure as built now (on top of
+redundancy, every scheme, flash of each signer from a common base, time on
+the Safe 7) is on its own page: [cost](cost.md). The flash and time below
+are earlier measurements, before the masked release, R derived twice and
+the other fixes of [gaps](gaps.md).
 
 Flash: T3W1 secmon, small build, SLH-DSA-SHA2-128s and SHRINCS, C / Rust,
 CI footprint job (2026-12-23). Time: Safe 7 (T3W1), interrupts on. "Extra
