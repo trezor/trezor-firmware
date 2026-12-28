@@ -1,0 +1,1 @@
+Use a checked addition for the read bounds in the protobuf input stream, so an oversized length is rejected as an EOF error in every build profile.
