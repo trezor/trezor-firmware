@@ -28,7 +28,7 @@ flowchart TD
         C1["Unit corrupted and its<br/>three digest calls skipped"]:::fault --> C2["Each digest starts from<br/>its own pattern and counts<br/>the bytes it absorbed"] --> C3["Refused, counted"]:::guard
     end
     subgraph D["The block route"]
-        D1["One block corrupted, its<br/>compression skipped in<br/>all three digests"]:::fault --> D2["Digests agree"] --> D3["Final verification fails:<br/>refused, counted"]:::guard
+        D1["One block corrupted, its<br/>compression skipped in<br/>all three digests"]:::fault --> D2["Digests agree"] --> D3["Caller-change check fails:<br/>refused, uncounted"]:::guard
     end
     classDef fault fill:#fde2e2,stroke:#c0392b,color:#000
     classDef guard fill:#e3f4e1,stroke:#2e7d32,color:#000
@@ -195,7 +195,21 @@ route, closed by the final verification.
 `SLH_FINAL_VERIFY` (Rust: `final-verify`; on by default with the verifier
 and the per-unit mode): the last step verifies the finished signature
 against PK.root before the session may release it, reading it from the
-caller's buffer. A failure is counted as a fault.
+caller's buffer. A failure is counted as a fault, once (the verifier may
+have counted a decoding difference itself). The block route's unit is
+refused just before that, by the check of the caller's changes
+([gaps](gaps.md#g8-caller-changes-counted-as-faults)): its bytes in the
+caller's buffer differ from pass 1's digest, which the signer cannot tell
+from a caller's edit, so that refusal is uncounted; nothing is released
+either way.
+
+The final check's word is `OK_WORD` plus one error word, the OR of every
+term: the second pass's count and length, the memory errors, R's
+difference, the lockout and the folds' difference. Summed instead, two
+terms cancelled: a corrected memory error (1) plus R's difference (all
+ones) is 0, and a signature under a faulted R was released (review of
+2026-12-28). What only a fault changes (the counts, the memory errors, R's
+difference) is counted before the caller's changes are told.
 
 The verdict has no constant that means "verified". `verify_word` (not
 inlined) folds the root the signature leads to (FNV-1a, byte 0 before the
@@ -244,7 +258,13 @@ T2B1: about 90 ms for 128s); 136-140 B of flash in C, 150-214 B in Rust.
   a fault in each pass, the second computation skipped, the verdict skipped
   (`two_fault_test`), every digest of a unit uncomputed (hook 4), the update
   of its bytes skipped in every digest (hook 16), a released unit changed
-  after every check (hook 32, the final verification's): refused, counted,
-  nothing released; with the guard disabled each test fails.
+  after every check (hook 32): refused, uncounted (a caller's change,
+  G8), nothing released; the verification skipped (hook 1024): refused,
+  counted once; with the guard disabled each test fails. `release_gate_test`
+  (Rust: `release_gate`) holds what gates the masked release: R faulted
+  with the refusal skipped, R's store skipped, R faulted with a corrected
+  memory error, the verification skipped, R changed by the caller for the
+  switch step only (released), a memory error with a caller's change
+  (counted).
 - The skipped-calls campaign (`call_skips.py`) on the compiled signer:
   gated in CI. See [Testing](testing.md).
