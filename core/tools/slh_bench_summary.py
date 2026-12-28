@@ -120,8 +120,14 @@ def cli(
     samples = res.get("samples", {})
     rows = []
     worst = 0.0
-    head = "| operation | mean | fastest | slowest | spread | runs |"
-    rule = "| --- | ---: | ---: | ---: | ---: | ---: |"
+    # One run of each (CI's default): its time alone, no spread columns.
+    single = all(len(samples.get(k) or [0]) == 1 for k in res.get("ms", {}))
+    head = (
+        "| operation | time |"
+        if single
+        else "| operation | mean | fastest | slowest | spread | runs |"
+    )
+    rule = "| --- | ---: |" if single else "| --- | ---: | ---: | ---: | ---: | ---: |"
     if base:
         head += " baseline | change |"
         rule += " ---: | ---: |"
@@ -133,7 +139,9 @@ def cli(
         # One unit per row, the baseline's included.
         u = max(ms, b or 0)
         row = (
-            f"| `{name.removeprefix('slh/')}` | {fmt_ms(ms, u)} | "
+            f"| `{name.removeprefix('slh/')}` | {fmt_ms(ms, u)} |"
+            if single
+            else f"| `{name.removeprefix('slh/')}` | {fmt_ms(ms, u)} | "
             f"{fmt_ms(min(s), u)} | {fmt_ms(max(s), u)} | {spread:.2f}% | {len(s)} |"
         )
         if base:

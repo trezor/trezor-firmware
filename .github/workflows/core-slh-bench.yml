@@ -43,10 +43,10 @@ on:
         required: false
         default: ""
       repeat:
-        description: runs of each benchmark (the result is their mean)
+        description: runs of each benchmark (more than one gives their mean, fastest and slowest)
         type: string
         required: true
-        default: "3"
+        default: "1"
       slh_defines_secure:
         description: "SLH build switches for secmon (SLH_DEFINES_SECURE), e.g. the full framework with every scheme"
         type: string
@@ -762,7 +762,7 @@ jobs:
       SLH_DEFINES_ALL: 'SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=24 SLH_MAX_TREE_H=24 SLH_MAX_WOTS_LEN=68 SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HAVE_LEANSPHINCS128=1 SLH_HAVE_128_24=1 SLH_HAVE_SHA2HW_SETS=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1'
       BENCH_SETS_ALL: '128s,shrincs,bonsai,leansphincs128,leansphincs160,bonsai-sha2hw,leansphincs160-sha2hw'
       BENCH_BACKEND: ${{ inputs.backend }}
-      SLH_BENCH_REPEAT: ${{ inputs.repeat || '3' }}
+      SLH_BENCH_REPEAT: ${{ inputs.repeat || '1' }}
     timeout-minutes: 1440  # two or three firmwares (fast, small, small-sw)
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
