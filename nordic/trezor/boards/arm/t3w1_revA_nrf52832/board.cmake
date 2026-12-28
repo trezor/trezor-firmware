@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 board_runner_args(jlink "--device=nRF52832_xxAA" "--speed=4000")
-board_runner_args(pyocd "--target=nrf52832" "--frequency=4000000")
+board_runner_args(pyocd "--target=nrf52832" "--frequency=4000000"
+  "--tool-opt=-Oauto_unlock=false")   # never mass-erase a locked part implicitly
 
 set(OPENOCD_NRF5_SUBFAMILY "nrf52")
 
