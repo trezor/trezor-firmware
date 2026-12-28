@@ -2027,10 +2027,6 @@ pub struct EthereumERC7730FieldInfo {
     pub enum_values: ::std::vec::Vec<EthereumERC7730EnumEntry>,
     // @@protoc_insertion_point(field:hw.trezor.messages.definitions.EthereumERC7730FieldInfo.lookup_address)
     pub lookup_address: ::std::option::Option<bool>,
-    // @@protoc_insertion_point(field:hw.trezor.messages.definitions.EthereumERC7730FieldInfo.lookup_token)
-    pub lookup_token: ::std::option::Option<bool>,
-    // @@protoc_insertion_point(field:hw.trezor.messages.definitions.EthereumERC7730FieldInfo.lookup_contract)
-    pub lookup_contract: ::std::option::Option<bool>,
     // @@protoc_insertion_point(field:hw.trezor.messages.definitions.EthereumERC7730FieldInfo.if_not_in)
     pub if_not_in: ::std::vec::Vec<::std::vec::Vec<u8>>,
     // @@protoc_insertion_point(field:hw.trezor.messages.definitions.EthereumERC7730FieldInfo.must_match)
@@ -2494,44 +2490,6 @@ impl EthereumERC7730FieldInfo {
         self.lookup_address = ::std::option::Option::Some(v);
     }
 
-    // optional bool lookup_token = 16;
-
-    pub fn lookup_token(&self) -> bool {
-        self.lookup_token.unwrap_or(false)
-    }
-
-    pub fn clear_lookup_token(&mut self) {
-        self.lookup_token = ::std::option::Option::None;
-    }
-
-    pub fn has_lookup_token(&self) -> bool {
-        self.lookup_token.is_some()
-    }
-
-    // Param is passed by value, moved
-    pub fn set_lookup_token(&mut self, v: bool) {
-        self.lookup_token = ::std::option::Option::Some(v);
-    }
-
-    // optional bool lookup_contract = 17;
-
-    pub fn lookup_contract(&self) -> bool {
-        self.lookup_contract.unwrap_or(false)
-    }
-
-    pub fn clear_lookup_contract(&mut self) {
-        self.lookup_contract = ::std::option::Option::None;
-    }
-
-    pub fn has_lookup_contract(&self) -> bool {
-        self.lookup_contract.is_some()
-    }
-
-    // Param is passed by value, moved
-    pub fn set_lookup_contract(&mut self, v: bool) {
-        self.lookup_contract = ::std::option::Option::Some(v);
-    }
-
     // optional uint32 bundle_id = 20;
 
     pub fn bundle_id(&self) -> u32 {
@@ -2552,7 +2510,7 @@ impl EthereumERC7730FieldInfo {
     }
 
     fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
-        let mut fields = ::std::vec::Vec::with_capacity(29);
+        let mut fields = ::std::vec::Vec::with_capacity(27);
         let mut oneofs = ::std::vec::Vec::with_capacity(0);
         fields.push(::protobuf::reflect::rt::v2::make_message_field_accessor::<_, EthereumERC7730Path>(
             "path",
@@ -2673,16 +2631,6 @@ impl EthereumERC7730FieldInfo {
             "lookup_address",
             |m: &EthereumERC7730FieldInfo| { &m.lookup_address },
             |m: &mut EthereumERC7730FieldInfo| { &mut m.lookup_address },
-        ));
-        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
-            "lookup_token",
-            |m: &EthereumERC7730FieldInfo| { &m.lookup_token },
-            |m: &mut EthereumERC7730FieldInfo| { &mut m.lookup_token },
-        ));
-        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
-            "lookup_contract",
-            |m: &EthereumERC7730FieldInfo| { &m.lookup_contract },
-            |m: &mut EthereumERC7730FieldInfo| { &mut m.lookup_contract },
         ));
         fields.push(::protobuf::reflect::rt::v2::make_vec_simpler_accessor::<_, _>(
             "if_not_in",
@@ -2838,12 +2786,6 @@ impl ::protobuf::Message for EthereumERC7730FieldInfo {
                 120 => {
                     self.lookup_address = ::std::option::Option::Some(is.read_bool()?);
                 },
-                128 => {
-                    self.lookup_token = ::std::option::Option::Some(is.read_bool()?);
-                },
-                136 => {
-                    self.lookup_contract = ::std::option::Option::Some(is.read_bool()?);
-                },
                 146 => {
                     self.if_not_in.push(is.read_bytes()?);
                 },
@@ -2945,12 +2887,6 @@ impl ::protobuf::Message for EthereumERC7730FieldInfo {
         if let Some(v) = self.lookup_address {
             my_size += 1 + 1;
         }
-        if let Some(v) = self.lookup_token {
-            my_size += 2 + 1;
-        }
-        if let Some(v) = self.lookup_contract {
-            my_size += 2 + 1;
-        }
         for value in &self.if_not_in {
             my_size += ::protobuf::rt::bytes_size(18, &value);
         };
@@ -3038,12 +2974,6 @@ impl ::protobuf::Message for EthereumERC7730FieldInfo {
         if let Some(v) = self.lookup_address {
             os.write_bool(15, v)?;
         }
-        if let Some(v) = self.lookup_token {
-            os.write_bool(16, v)?;
-        }
-        if let Some(v) = self.lookup_contract {
-            os.write_bool(17, v)?;
-        }
         for v in &self.if_not_in {
             os.write_bytes(18, &v)?;
         };
@@ -3094,8 +3024,6 @@ impl ::protobuf::Message for EthereumERC7730FieldInfo {
         self.is_delegate_call = ::std::option::Option::None;
         self.enum_values.clear();
         self.lookup_address = ::std::option::Option::None;
-        self.lookup_token = ::std::option::Option::None;
-        self.lookup_contract = ::std::option::Option::None;
         self.if_not_in.clear();
         self.must_match.clear();
         self.bundle_id = ::std::option::Option::None;
@@ -3128,8 +3056,6 @@ impl ::protobuf::Message for EthereumERC7730FieldInfo {
             is_delegate_call: ::std::option::Option::None,
             enum_values: ::std::vec::Vec::new(),
             lookup_address: ::std::option::Option::None,
-            lookup_token: ::std::option::Option::None,
-            lookup_contract: ::std::option::Option::None,
             if_not_in: ::std::vec::Vec::new(),
             must_match: ::std::vec::Vec::new(),
             bundle_id: ::std::option::Option::None,
@@ -4368,7 +4294,7 @@ static file_descriptor_proto_data: &'static [u8] = b"\
     \x05field\x18\x01\x20\x01(\rR\x05field\x12\x14\n\x05index\x18\x02\x20\
     \x01(\x11R\x05index\x12\x12\n\x04each\x18\x03\x20\x01(\x08R\x04each\x12\
     \x1f\n\x0bslice_start\x18\x04\x20\x01(\x11R\nsliceStart\x12\x1b\n\tslice\
-    _end\x18\x05\x20\x01(\x11R\x08sliceEnd\"\xf2\x0b\n\x18EthereumERC7730Fie\
+    _end\x18\x05\x20\x01(\x11R\x08sliceEnd\"\x98\x0b\n\x18EthereumERC7730Fie\
     ldInfo\x12G\n\x04path\x18\x01\x20\x02(\x0b23.hw.trezor.messages.definiti\
     ons.EthereumERC7730PathR\x04path\x12\x14\n\x05label\x18\x02\x20\x02(\tR\
     \x05label\x12_\n\tformatter\x18\x03\x20\x02(\x0e2A.hw.trezor.messages.de\
@@ -4395,13 +4321,11 @@ static file_descriptor_proto_data: &'static [u8] = b"\
     nstSpender\x12(\n\x10is_delegate_call\x18\x1b\x20\x01(\x08R\x0eisDelegat\
     eCall\x12Y\n\x0benum_values\x18\x0c\x20\x03(\x0b28.hw.trezor.messages.de\
     finitions.EthereumERC7730EnumEntryR\nenumValues\x12,\n\x0elookup_address\
-    \x18\x0f\x20\x01(\x08:\x05falseR\rlookupAddress\x12(\n\x0clookup_token\
-    \x18\x10\x20\x01(\x08:\x05falseR\x0blookupToken\x12.\n\x0flookup_contrac\
-    t\x18\x11\x20\x01(\x08:\x05falseR\x0elookupContract\x12\x1a\n\tif_not_in\
-    \x18\x12\x20\x03(\x0cR\x07ifNotIn\x12\x1d\n\nmust_match\x18\x13\x20\x03(\
-    \x0cR\tmustMatch\x12\x1b\n\tbundle_id\x18\x14\x20\x01(\rR\x08bundleId\"]\
-    \n\x18EthereumERC7730EnumEntry\x12\x10\n\x03key\x18\x01\x20\x02(\rR\x03k\
-    ey\x12\x14\n\x05value\x18\x02\x20\x02(\tR\x05value\x12\x19\n\x08wide_key\
+    \x18\x0f\x20\x01(\x08:\x05falseR\rlookupAddress\x12\x1a\n\tif_not_in\x18\
+    \x12\x20\x03(\x0cR\x07ifNotIn\x12\x1d\n\nmust_match\x18\x13\x20\x03(\x0c\
+    R\tmustMatch\x12\x1b\n\tbundle_id\x18\x14\x20\x01(\rR\x08bundleId\"]\n\
+    \x18EthereumERC7730EnumEntry\x12\x10\n\x03key\x18\x01\x20\x02(\rR\x03key\
+    \x12\x14\n\x05value\x18\x02\x20\x02(\tR\x05value\x12\x19\n\x08wide_key\
     \x18\x03\x20\x01(\x0cR\x07wideKey\"\xfa\x02\n\x19EthereumDisplayFormatIn\
     fo\x12\x19\n\x08chain_id\x18\x01\x20\x02(\x04R\x07chainId\x12\x18\n\x07a\
     ddress\x18\x02\x20\x02(\x0cR\x07address\x12\x19\n\x08func_sig\x18\x03\

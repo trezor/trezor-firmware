@@ -255,13 +255,7 @@ message EthereumERC7730FieldInfo {
 
     // AddressNameFormatter params
     // https://eips.ethereum.org/EIPS/eip-7730#address-types-and-sources
-    // True when the addressName has `types` parameter in (contract, token)
-    // To be deprecated in favour of `lookup_token` and `lookup_contract` flags.
-    // https://github.com/trezor/trezor-firmware/issues/8337
     optional bool lookup_address = 15 [default = false];
-
-    optional bool lookup_token = 16 [default = false];
-    optional bool lookup_contract = 17 [default = false];
 
     // conditional visibility
     repeated bytes if_not_in = 18;

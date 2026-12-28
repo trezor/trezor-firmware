@@ -3506,8 +3506,6 @@ if TYPE_CHECKING:
         is_delegate_call: "bool | None"
         enum_values: "list[EthereumERC7730EnumEntry]"
         lookup_address: "bool"
-        lookup_token: "bool"
-        lookup_contract: "bool"
         if_not_in: "list[AnyBytes]"
         must_match: "list[AnyBytes]"
         bundle_id: "int | None"
@@ -3541,8 +3539,6 @@ if TYPE_CHECKING:
             const_spender: "AnyBytes | None" = None,
             is_delegate_call: "bool | None" = None,
             lookup_address: "bool | None" = None,
-            lookup_token: "bool | None" = None,
-            lookup_contract: "bool | None" = None,
             bundle_id: "int | None" = None,
         ) -> None:
             pass

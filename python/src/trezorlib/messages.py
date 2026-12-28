@@ -4974,8 +4974,6 @@ class EthereumERC7730FieldInfo(protobuf.MessageType):
         27: protobuf.Field("is_delegate_call", "bool", repeated=False, required=False, default=None),
         12: protobuf.Field("enum_values", "EthereumERC7730EnumEntry", repeated=True, required=False, default=None),
         15: protobuf.Field("lookup_address", "bool", repeated=False, required=False, default=False),
-        16: protobuf.Field("lookup_token", "bool", repeated=False, required=False, default=False),
-        17: protobuf.Field("lookup_contract", "bool", repeated=False, required=False, default=False),
         18: protobuf.Field("if_not_in", "bytes", repeated=True, required=False, default=None),
         19: protobuf.Field("must_match", "bytes", repeated=True, required=False, default=None),
         20: protobuf.Field("bundle_id", "uint32", repeated=False, required=False, default=None),
@@ -5010,8 +5008,6 @@ class EthereumERC7730FieldInfo(protobuf.MessageType):
         const_spender: bytes | None = None,
         is_delegate_call: bool | None = None,
         lookup_address: bool | None = False,
-        lookup_token: bool | None = False,
-        lookup_contract: bool | None = False,
         bundle_id: int | None = None,
     ) -> None:
         self.native_currency_address: Sequence[bytes] = native_currency_address if native_currency_address is not None else []
@@ -5040,8 +5036,6 @@ class EthereumERC7730FieldInfo(protobuf.MessageType):
         self.const_spender = const_spender
         self.is_delegate_call = is_delegate_call
         self.lookup_address = lookup_address
-        self.lookup_token = lookup_token
-        self.lookup_contract = lookup_contract
         self.bundle_id = bundle_id
 
 
