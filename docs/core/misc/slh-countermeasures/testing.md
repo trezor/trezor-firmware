@@ -35,9 +35,9 @@ flowchart LR
 
 | test | what it finds | runs | gates CI |
 |---|---|---|---|
-| host tests (`core/embed/sec/slh/tests`, `rust/trezor-slh/tests`) | a fault the countermeasures let through, in the source | every push | yes |
-| fault simulation (`tests/fisim`, fault_simulator on Unicorn, plus a deterministic sweep) | one compiled instruction where one fault is enough | every push: T3W1 secmon (C, Rust default and small builds), T3B1 kernel (C) | yes |
-| skipped calls (`fisim/call_skips.py`) | a check passed by not running what it compares, across both passes | every push | yes |
+| host tests (`core/embed/sec/slh/tests`, `rust/trezor-slh/tests`) | a fault the countermeasures let through, in the source | Rust: every push; C: on request (a manual run with `fault_tests`, or the benchmark request) | yes |
+| fault simulation (`tests/fisim`, fault_simulator on Unicorn, plus a deterministic sweep) | one compiled instruction where one fault is enough | on request (a manual run with `fault_tests`): T3W1 secmon (C, Rust default and small builds), T3B1 kernel (C) | yes |
+| skipped calls (`fisim/call_skips.py`) | a check passed by not running what it compares, across both passes | with the fault simulation | yes |
 | signer in its world (`stack_scrub_unicorn.py`) | a signer that does not fit its stack, secrets left on it | T3W1 every push; every model by hand | no (reported) |
 | removal check (`mutate.py`) | a countermeasure no test holds in place | by hand, before landing a countermeasure change (workflow input `mutants`) | yes, when run |
 | shuffle model (`make shuffle_fault`) | how often the same fault in both passes gets through | by hand | no |
