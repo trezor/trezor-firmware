@@ -127,7 +127,7 @@ STEP="the deterministic sweep (glitch_sweep.py)"
 # tried. (--partial, the route still open, is not run here: README.md.)
 STEP="the skipped calls (call_skips.py)"
 CS=("${PY[@]}" "$HERE/call_skips.py" "$ELF" "$OUT/stubs" --k "${CALL_SKIPS:-3}"
-    --max-seconds "${CALL_SKIPS_SECONDS:-1800}")
+    --max-seconds "${CALL_SKIPS_SECONDS:-3600}")
 cs_status=0
 # CALL_SKIPS=0: not run (the entries for the other schemes: the campaign
 # signs 128s and runs the longest).

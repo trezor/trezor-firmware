@@ -218,7 +218,9 @@ jobs:
   fault_sim:
     name: Fault simulation (${{ matrix.model }} ${{ matrix.world }}${{ matrix.variant && format(', {0}', matrix.variant) || '' }})
     runs-on: ubuntu-latest
-    timeout-minutes: 130  # with the skipped calls' campaigns (30 min each at most)
+    # Two skipped-calls campaigns (60 min each at most), the pass-2 and
+    # final-step campaigns, the final double glitch's 25 min budget.
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
@@ -332,7 +334,7 @@ jobs:
     name: Without a countermeasure (${{ matrix.switch }})
     if: github.event_name == 'workflow_dispatch' && inputs.countermeasures
     runs-on: ubuntu-latest
-    timeout-minutes: 130
+    timeout-minutes: 300
     continue-on-error: true
     strategy:
       fail-fast: false

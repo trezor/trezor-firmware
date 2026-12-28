@@ -213,7 +213,7 @@ not explain); reported: the rest.
 |---|---|---|---|
 | 0. host tests | wrong signatures, a check a fault defeats in the C model of faults | `make -C core/embed/sec/slh/tests test test128f`; `cd rust/trezor-slh && ONLY=<config> ./switches.sh test` (ci, ci-128f, all-schemes, per-step, whole, production, ...) | 25 min; 40 min all Rust configs |
 | 1a. single-step simulation | one instruction-level fault in the release step of the compiled signer | `MODEL=T3W1 FAULT_SIM=<bin> fisim/run.sh` (SIGNER=rust for the Rust one) after `xtask build secmon -m T3W1 --benchmark --bootloader-devel -p test` | 15-40 min |
-| 1b. skipped calls | a check passed by not running what it compares, over both passes | `call_skips.py <secmon.elf> <stubs> --k 3` (`--real-digest`; `--rust`; `--partial 60`); in run.sh | 1-30 min |
+| 1b. skipped calls | a check passed by not running what it compares, over both passes | `call_skips.py <secmon.elf> <stubs> --k 3` (`--real-digest`; `--rust`; `--partial 60`); in run.sh | 1-60 min |
 | 2. signers in their world | a signer that does not fit its secmon, kernel or coreapp (stack, residue) | `make -C core/embed/sec/slh/tests stack_scrub_unicorn ELF=<world.elf> SCRUB_ARGS="--ops keygen,redundant,verify"` after the model's benchmark build | 5-10 min a model |
 | 3. removal check | a countermeasure no host test holds in place | `make -C core/embed/sec/slh/tests mutants SIGNER=c MUTATE_ARGS="--jobs 4"` | C 40 min, Rust 20 min |
 
