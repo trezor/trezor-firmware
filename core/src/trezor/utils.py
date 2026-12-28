@@ -1,9 +1,11 @@
 import gc
 import sys
 from trezorutils import (  # noqa: F401
+    ARM_EMU,
     BITCOIN_ONLY,
     EMULATOR,
     HOMESCREEN_MAXSIZE,
+    HOST_EMU,
     INTERNAL_MODEL,
     MODEL,
     MODEL_FULL_NAME,
@@ -93,7 +95,8 @@ if __debug__:
     if LOG_STACK_USAGE:
         from trezorutils import estimate_unused_stack  # noqa: F401
 
-    if EMULATOR:
+    # Only the host emulator runs in the host's environment
+    if HOST_EMU:
         import os
 
         DISABLE_ANIMATION = os.getenv("TREZOR_DISABLE_ANIMATION") == "1"
@@ -181,7 +184,7 @@ if __debug__:
         print(f"### sysmodules ({len(sys.modules)}):")
         for mod in sys.modules:
             print("*", mod)
-        if EMULATOR:
+        if HOST_EMU:
             from trezorutils import meminfo
 
             print("### dumping to", filename)

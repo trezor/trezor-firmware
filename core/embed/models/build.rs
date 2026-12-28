@@ -179,6 +179,13 @@ fn main() -> Result<()> {
             lib.add_define("TREZOR_EMULATOR", None);
         }
 
+        if cfg!(feature = "arm_emu") {
+            // The ARM emulator (with TREZOR_EMULATOR), or the device build of
+            // its coreapp, which gets the emulator's debugging facilities
+            // through extra syscalls (without)
+            lib.add_define("TREZOR_ARM_EMU", None);
+        }
+
         if cfg!(not(any(feature = "kernel_mode", feature = "emulator"))) {
             // Support for multiple unprivileged tasks
             lib.add_define("THREAD_LOCAL", Some("__attribute__((section(\".tls\")))"));

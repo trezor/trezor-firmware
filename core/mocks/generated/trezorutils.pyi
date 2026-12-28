@@ -312,6 +312,10 @@ HOMESCREEN_MAXSIZE: int
 """Maximum size of user-uploaded homescreen in bytes."""
 EMULATOR: bool
 """Whether the firmware is running in the emulator."""
+HOST_EMU: bool
+"""Whether the firmware is running natively in the host emulator."""
+ARM_EMU: bool
+"""Whether the firmware is a device build running in the ARM emulator."""
 BITCOIN_ONLY: bool
 """Whether the firmware is Bitcoin-only."""
 UI_LAYOUT: str

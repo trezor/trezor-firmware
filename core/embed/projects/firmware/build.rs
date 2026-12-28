@@ -17,6 +17,10 @@ fn main() -> Result<()> {
 
         if cfg!(feature = "emulator") {
             lib.add_sources(["src/unix/main.c", "src/unix/main_main.c"]);
+            if cfg!(feature = "arm_emu") {
+                // The kernel side of the ARM emulator
+                lib.add_sources(["src/unix/arm_emu_coreapp.c", "src/unix/arm_emu_syscall.c"]);
+            }
         } else if cfg!(feature = "mcu_stm32") {
             lib.add_sources([
                 "src/stm32/main.c",
@@ -31,7 +35,10 @@ fn main() -> Result<()> {
             )?;
 
             embed_bootloader_binary(lib)?;
-            embed_kernel_binary(lib)?;
+            if cfg!(not(feature = "arm_emu")) {
+                // The ARM emulator runs only the coreapp, on its native kernel
+                embed_kernel_binary(lib)?;
+            }
 
             if cfg!(feature = "nrf") {
                 embed_nrf_app_binary(lib)?;

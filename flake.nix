@@ -134,6 +134,7 @@
               (mkBinOnlyWrapper rustNightly)
               s5cmd # CI S3 upload
               sccache
+              unicorn # for the ARM emulator (guests run as ARMv8-M code)
               uv
               wget
               zlib

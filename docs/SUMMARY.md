@@ -8,6 +8,7 @@
     - [xtask](core/build/xtask.md)
   - [Emulator](core/emulator/index.md)
     - [Valgrind profiling](core/emulator/valgrind.md)
+    - [ARM emulator](core/emulator/arm-emu.md)
   - [Event Loop](core/src/event-loop.md)
   - [Apps](core/src/apps.md)
   - [Tests](core/tests/index.md)

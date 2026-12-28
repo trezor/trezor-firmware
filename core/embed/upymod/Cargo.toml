@@ -40,6 +40,8 @@ button = ["io/button"]
 decred = []
 disable_animation = []
 emulator = ["io/emulator"]
+# ARM emulator's coreapp (without `emulator`): an emulator to the Python code
+arm_emu = []
 enable_source_lines = []
 frozen = []
 haptic = ["io/haptic"]

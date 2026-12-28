@@ -36,6 +36,10 @@ debuglink = ["trezor_lib/debuglink", "io/usb_iface_debug"]
 dev_keys = ["trezor_lib/dev_keys"]
 disable_animation = ["upymod/disable_animation"]
 emulator = ["io/emulator", "trezor_lib/emulator", "upymod/emulator", "io/kernel_mode", "io/secure_mode", "sys/applets"]
+# ARM emulator (set by xtask): with `emulator`, the emulator that runs the
+# coreapp and extapps as ARMv8-M code in Unicorn instead of the host emulator;
+# without, the ARM firmware whose coreapp it runs.
+arm_emu = ["io/arm_emu", "models/arm_emu", "upymod/arm_emu"]
 force_bootloader_upgrade = []
 frozen = ["upymod/frozen"]
 log_stack_usage = ["upymod/log_stack_usage"]
