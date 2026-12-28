@@ -125,6 +125,11 @@ bool slh_fault_store_begin(void) {
 }
 
 void slh_fault_store_end(void) {
+  // A detection the counter did not take (g_store_failed): the marker
+  // stays set, so the next begin after a reboot counts it. Cleared, the
+  // reboot that clears g_store_failed erased the detection: a glitch that
+  // also upset the counter's write gave an uncounted try per reboot.
+  if (g_store_failed) return;
   // Not cleared (a failed write): counted at the next begin, conservative.
   (void)optiga_set_data_object(OID_SLH_PENDING, false, PENDING_CLEAR,
                                sizeof(PENDING_CLEAR));

@@ -166,6 +166,17 @@ int main(void) {
   b = slh_fault_store_begin();
   check("an unreadable marker: refused", !b);
   storage_wiped_hook();
+  // A detection the counter did not take, then the signature ends: the
+  // marker stays set, so the next boot's first begin counts it (cleared, the
+  // reboot that ends the refusal would have erased the detection).
+  b = slh_fault_store_begin();
+  g_fail_count = 1;
+  slh_fault_detected(1);
+  uint32_t ctr = g_ctr;
+  slh_fault_store_end();
+  check("a detection the counter missed: the marker kept",
+        b && g_obj_len == 4 && g_obj[3] == 1 && g_ctr == ctr);
+  storage_wiped_hook();
   printf("%s\n", failed ? "FAILED" : "all ok");
   return failed != 0;
 }

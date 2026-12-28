@@ -719,6 +719,10 @@ uint32_t slh_bench_local(uint32_t op, uint32_t variant, uint32_t params,
   }
   if (!signs || (g_store_open = slh_fault_store_begin())) {
     r = keccak_impl_local(op, variant, params, work, work_len);
+  } else {
+    // The store failed: the earlier session this begin would have ended
+    // ends here, so none goes on without a marker.
+    end_all();
   }
   if (g_store_open && !sessions_open()) {
     slh_fault_store_end();
