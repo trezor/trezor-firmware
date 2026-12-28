@@ -178,6 +178,11 @@ COUNTERMEASURES = {
     "signature-recomputation": "SLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE",
     "signature-hashed": "SLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE_HASHED",
     "interleaved": "SLH_REDUNDANCY=SLH_REDUNDANCY_INTERLEAVED",
+    "final-verify-off": "SLH_FINAL_VERIFY=0",
+    "mask-off": "SLH_MASK_OUTPUT=0",
+    "r-twice-on": "SLH_R_TWICE=1",
+    "decode-twice-off": "SLH_DECODE_TWICE=0",
+    "memory-check-off": "SLH_MEMORY_CHECK=0",
     "hardening-off": "SLH_FAULT_HARDENING=0",
     "infect-off": "SLH_HARDEN_INFECT=0",
     "counts-off": "SLH_HARDEN_COUNTS=0",
@@ -197,7 +202,8 @@ COUNTERMEASURES = {
     "require-redundant-on": "SLH_REQUIRE_REDUNDANT=1",
     "all-off": "SLH_HAVE_VERIFY=0 SLH_HAVE_REDUNDANT=0 SLH_FAULT_HARDENING=0 "
     "SLH_COUNT_REFUSALS=0 SLH_SHUFFLE_FORS=0 SLH_SHUFFLE_WOTS=0 "
-    "SLH_SHUFFLE_LEAVES=0 SLH_SHUFFLE_CHAINS=0 SLH_PROGRESS_BY_WORK=0",
+    "SLH_SHUFFLE_LEAVES=0 SLH_SHUFFLE_CHAINS=0 SLH_PROGRESS_BY_WORK=0 "
+    "SLH_DECODE_TWICE=0 SLH_MEMORY_CHECK=0",
 }
 
 
@@ -386,15 +392,18 @@ def cli(
 
 
 def tables(res: dict) -> str:
-    rows = [
-        "### Rust SLH signer flash, T3W1 secmon",
-        "",
-        "| variant | opt | Rust total | signer | primitives | glue | shim | C framework |",
-        "|---|---|--:|--:|--:|--:|--:|--:|",
-    ]
+    rows = []
     for name, r in res.items():
         if name.startswith(("cm/", "schemes/")) or "not_built" in r:
             continue
+        if not rows:  # the variants table only when a variant was built
+            rows = [
+                "### Rust SLH signer flash, T3W1 secmon",
+                "",
+                "| variant | opt | Rust total | signer | primitives | glue | shim "
+                "| C framework |",
+                "|---|---|--:|--:|--:|--:|--:|--:|",
+            ]
         p = r["rust_parts"]
         rows.append(
             f"| {name} | {r['opt']} | {r['rust_total']:,} | {p.get('signer', 0):,} | "

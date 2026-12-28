@@ -192,6 +192,26 @@ BUILT_IN = (
         "SLH_SHUFFLE_CHAINS=0",
     ),
     (
+        "final_verify",
+        "final verification before release (with the masked release, which needs it)",
+        "SLH_FINAL_VERIFY=0",
+    ),
+    (
+        "mask",
+        "  masked release (units unmasked by the verified root)",
+        "SLH_MASK_OUTPUT=0",
+    ),
+    (
+        "decode_twice",
+        "WOTS digits and leaf positions decoded a second way",
+        "SLH_DECODE_TWICE=0",
+    ),
+    (
+        "memory_check",
+        "memory-error (SRAM ECC) check over each signature",
+        "SLH_MEMORY_CHECK=0",
+    ),
+    (
         "verify",
         "verification (slh_verify, and before release)",
         "SLH_HAVE_VERIFY=0",
@@ -205,6 +225,11 @@ BUILT_IN = (
 # Off by default: what turning it on adds.
 OPTIONAL = (
     ("delays", "random delays (dummy hash calls)", "SLH_RANDOM_DELAYS=1"),
+    (
+        "r_twice",
+        "R derived again in pass 2 (on where Bonsai or leanSPHINCS is built)",
+        "SLH_R_TWICE=1",
+    ),
     (
         "fault_store",
         "detections kept in the Optiga, refused at 10 until a wipe",
