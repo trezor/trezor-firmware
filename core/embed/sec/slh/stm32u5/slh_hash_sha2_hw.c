@@ -103,6 +103,14 @@ INLINE void wait_flag(uint32_t flag) {
   }
 }
 
+// The same bound for a flag to clear (BUSY).
+INLINE void wait_clear(uint32_t flag) {
+  uint32_t polls = 0;
+  while (hw_flag(flag)) {
+    if (++polls == WAIT_POLLS) wait_stuck();
+  }
+}
+
 // len bytes as little-endian words (the peripheral swaps bytes itself).
 static void write_words(const uint8_t *in, size_t len) {
   size_t i = 0;
@@ -277,8 +285,7 @@ static void thash(const slh_hash_ctx *hc, uint8_t *out, const slh_adrs *adrs,
 // (T_len absorbs chain ends as they are computed), so the engine is
 // suspended into st->u.hw after each group.
 static void suspend(slh_hw_state *s) {
-  while (hw_flag(HASH_FLAG_BUSY)) {
-  }
+  wait_clear(HASH_FLAG_BUSY);
   wait_flag(HASH_FLAG_DINIS);
   for (int i = 0; i < CSR_WORDS; i++) {
     s->csr[i] = hw_csr_read(i);

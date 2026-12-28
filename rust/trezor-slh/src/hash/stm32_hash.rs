@@ -65,6 +65,19 @@ pub const SR_DINIS: u32 = 1 << 0;
 pub const SR_DCIS: u32 = 1 << 1;
 /// SR: a block in progress.
 pub const SR_BUSY: u32 = 1 << 3;
+
+/// Polls of a flag before the engine counts as stopped (the C's
+/// `WAIT_POLLS`): a digest takes tens of cycles.
+const WAIT_POLLS: u32 = 1_000_000;
+
+/// A stopped engine: the device stops (a panic in secmon reboots), as the
+/// C's `wait_stuck` calls `error_shutdown`. Not a refusal: the step's
+/// digests would be garbage, compared and counted.
+#[cold]
+#[inline(never)]
+fn stuck() -> ! {
+    panic!("HASH engine stopped")
+}
 /// Context words a suspended SHA-256 needs.
 pub const CSR_WORDS: usize = 38;
 /// The ADRSc length.
@@ -181,9 +194,30 @@ impl<R: HashRegs> Stm32Hash<R> {
         self.regs.write(reg::STR, nblw_bits | STR_DCAL);
     }
 
+    /// A flag set within `WAIT_POLLS` reads, or the engine stopped (a clock
+    /// or a fault): the device stops as the C's does (`wait_stuck`, gaps.md
+    /// G12), instead of hanging in the signer with the session open.
     #[inline(always)]
     fn wait(&self, flag: u32) {
-        while self.regs.read(reg::SR) & flag == 0 {}
+        let mut polls = 0u32;
+        while self.regs.read(reg::SR) & flag == 0 {
+            polls += 1;
+            if polls == WAIT_POLLS {
+                stuck();
+            }
+        }
+    }
+
+    /// The same bound for BUSY to clear.
+    #[inline(always)]
+    fn wait_idle(&self) {
+        let mut polls = 0u32;
+        while self.regs.read(reg::SR) & SR_BUSY != 0 {
+            polls += 1;
+            if polls == WAIT_POLLS {
+                stuck();
+            }
+        }
     }
 
     /// The seed block's words (PK.seed; the rest are zeros).
@@ -632,7 +666,7 @@ impl<R: HashRegs> Stm32Hash<R> {
 
     /// The stream: suspends the engine after a group.
     fn suspend(&self, s: &mut HwState) {
-        while self.regs.read(reg::SR) & SR_BUSY != 0 {}
+        self.wait_idle();
         self.wait(SR_DINIS);
         for (i, c) in s.csr.iter_mut().enumerate() {
             *c = self.regs.read(reg::CSR0 + 4 * i);
