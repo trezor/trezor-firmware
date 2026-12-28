@@ -43,6 +43,9 @@ fn main() -> Result<()> {
             "wire/wire_iface_ble.c",
             "protob/protob.c",
             "protob/pb/messages.pb.c",
+            "protob/pb/messages-bootloader.pb.c",
+            "protob/pb/messages-common.pb.c",
+            "protob/pb/messages-management.pb.c",
         ]);
 
         if cfg!(not(feature = "emulator")) {

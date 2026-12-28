@@ -23,6 +23,9 @@
 #include <pb.h>
 #include <pb_decode.h>
 #include <pb_encode.h>
+#include "pb/messages-bootloader.pb.h"
+#include "pb/messages-common.pb.h"
+#include "pb/messages-management.pb.h"
 #include "pb/messages.pb.h"
 
 #include <io/usb.h>

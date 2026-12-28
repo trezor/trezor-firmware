@@ -18,6 +18,9 @@ fn main() -> Result<()> {
             "messages.c",
             "version_check.c",
             "protob/pb/messages.pb.c",
+            "protob/pb/messages-bootloader.pb.c",
+            "protob/pb/messages-common.pb.c",
+            "protob/pb/messages-management.pb.c",
         ]);
 
         if cfg!(not(feature = "emulator")) {

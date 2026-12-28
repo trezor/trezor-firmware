@@ -6,12 +6,6 @@
 #error Regenerate this file with the current version of nanopb generator.
 #endif
 
-PB_BIND(DebugLinkGetState, DebugLinkGetState, AUTO)
-
-
-PB_BIND(DebugLinkState, DebugLinkState, AUTO)
-
-
 PB_BIND(DebugLinkDecision, DebugLinkDecision, AUTO)
 
 
@@ -22,6 +16,14 @@ PB_BIND(DebugLinkReseedRandom, DebugLinkReseedRandom, AUTO)
 
 
 PB_BIND(DebugLinkRecordScreen, DebugLinkRecordScreen, AUTO)
+
+
+PB_BIND(DebugLinkGetState, DebugLinkGetState, AUTO)
+
+
+PB_BIND(DebugLinkState, DebugLinkState, AUTO)
+
+
 
 
 

@@ -4,19 +4,14 @@
 #ifndef PB_HW_TREZOR_MESSAGES_DEBUG_MESSAGES_DEBUG_PB_H_INCLUDED
 #define PB_HW_TREZOR_MESSAGES_DEBUG_MESSAGES_DEBUG_PB_H_INCLUDED
 #include <pb.h>
-#include "messages.pb.h"
+#include "messages-common.pb.h"
+#include "messages-management.pb.h"
 
 #if PB_PROTO_HEADER_VERSION != 40
 #error Regenerate this file with the current version of nanopb generator.
 #endif
 
 /* Enum definitions */
-typedef enum _DebugWaitType {
-    DebugWaitType_IMMEDIATE = 0,
-    DebugWaitType_NEXT_LAYOUT = 1,
-    DebugWaitType_CURRENT_LAYOUT = 2
-} DebugWaitType;
-
 typedef enum _DebugSwipeDirection {
     DebugSwipeDirection_UP = 0,
     DebugSwipeDirection_DOWN = 1,
@@ -42,23 +37,13 @@ typedef enum _DebugTouchEventType {
     DebugTouchEventType_TOUCH_END = 2
 } DebugTouchEventType;
 
+typedef enum _DebugWaitType {
+    DebugWaitType_IMMEDIATE = 0,
+    DebugWaitType_NEXT_LAYOUT = 1,
+    DebugWaitType_CURRENT_LAYOUT = 2
+} DebugWaitType;
+
 /* Struct definitions */
-typedef struct _DebugLinkGetState {
-    bool has_wait_word_list;
-    bool wait_word_list;
-    bool has_wait_word_pos;
-    bool wait_word_pos;
-    bool has_wait_layout;
-    DebugWaitType wait_layout;
-    bool has_return_empty_state;
-    bool return_empty_state;
-} DebugLinkGetState;
-
-typedef struct _DebugLinkState {
-    pb_callback_t layout;
-    pb_callback_t tokens;
-} DebugLinkState;
-
 typedef struct _DebugLinkDecision {
     bool has_button;
     DebugButton button;
@@ -94,16 +79,28 @@ typedef struct _DebugLinkRecordScreen {
     uint32_t refresh_index;
 } DebugLinkRecordScreen;
 
+typedef struct _DebugLinkGetState {
+    bool has_wait_word_list;
+    bool wait_word_list;
+    bool has_wait_word_pos;
+    bool wait_word_pos;
+    bool has_wait_layout;
+    DebugWaitType wait_layout;
+    bool has_return_empty_state;
+    bool return_empty_state;
+} DebugLinkGetState;
+
+typedef struct _DebugLinkState {
+    pb_callback_t layout;
+    pb_callback_t tokens;
+} DebugLinkState;
+
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 /* Helper constants for enums */
-#define _DebugWaitType_MIN DebugWaitType_IMMEDIATE
-#define _DebugWaitType_MAX DebugWaitType_CURRENT_LAYOUT
-#define _DebugWaitType_ARRAYSIZE ((DebugWaitType)(DebugWaitType_CURRENT_LAYOUT+1))
-
 #define _DebugSwipeDirection_MIN DebugSwipeDirection_UP
 #define _DebugSwipeDirection_MAX DebugSwipeDirection_RIGHT
 #define _DebugSwipeDirection_ARRAYSIZE ((DebugSwipeDirection)(DebugSwipeDirection_RIGHT+1))
@@ -120,8 +117,9 @@ extern "C" {
 #define _DebugTouchEventType_MAX DebugTouchEventType_TOUCH_END
 #define _DebugTouchEventType_ARRAYSIZE ((DebugTouchEventType)(DebugTouchEventType_TOUCH_END+1))
 
-#define DebugLinkGetState_wait_layout_ENUMTYPE DebugWaitType
-
+#define _DebugWaitType_MIN DebugWaitType_IMMEDIATE
+#define _DebugWaitType_MAX DebugWaitType_CURRENT_LAYOUT
+#define _DebugWaitType_ARRAYSIZE ((DebugWaitType)(DebugWaitType_CURRENT_LAYOUT+1))
 
 #define DebugLinkDecision_button_ENUMTYPE DebugButton
 #define DebugLinkDecision_swipe_ENUMTYPE DebugSwipeDirection
@@ -131,28 +129,25 @@ extern "C" {
 
 
 
+#define DebugLinkGetState_wait_layout_ENUMTYPE DebugWaitType
+
+
 
 /* Initializer values for message structs */
-#define DebugLinkGetState_init_default           {false, 0, false, 0, false, DebugWaitType_IMMEDIATE, false, false}
-#define DebugLinkState_init_default              {{{NULL}, NULL}, {{NULL}, NULL}}
 #define DebugLinkDecision_init_default           {false, _DebugButton_MIN, false, _DebugSwipeDirection_MIN, {{NULL}, NULL}, false, 0, false, 0, false, 0, false, 0, false, _DebugPhysicalButton_MIN, false, _DebugTouchEventType_MIN}
 #define DebugLinkLayout_init_default             {{{NULL}, NULL}}
 #define DebugLinkReseedRandom_init_default       {false, 0}
 #define DebugLinkRecordScreen_init_default       {{{NULL}, NULL}, false, 0u}
-#define DebugLinkGetState_init_zero              {false, 0, false, 0, false, _DebugWaitType_MIN, false, 0}
-#define DebugLinkState_init_zero                 {{{NULL}, NULL}, {{NULL}, NULL}}
+#define DebugLinkGetState_init_default           {false, 0, false, 0, false, DebugWaitType_IMMEDIATE, false, false}
+#define DebugLinkState_init_default              {{{NULL}, NULL}, {{NULL}, NULL}}
 #define DebugLinkDecision_init_zero              {false, _DebugButton_MIN, false, _DebugSwipeDirection_MIN, {{NULL}, NULL}, false, 0, false, 0, false, 0, false, 0, false, _DebugPhysicalButton_MIN, false, _DebugTouchEventType_MIN}
 #define DebugLinkLayout_init_zero                {{{NULL}, NULL}}
 #define DebugLinkReseedRandom_init_zero          {false, 0}
 #define DebugLinkRecordScreen_init_zero          {{{NULL}, NULL}, false, 0}
+#define DebugLinkGetState_init_zero              {false, 0, false, 0, false, _DebugWaitType_MIN, false, 0}
+#define DebugLinkState_init_zero                 {{{NULL}, NULL}, {{NULL}, NULL}}
 
 /* Field tags (for use in manual encoding/decoding) */
-#define DebugLinkGetState_wait_word_list_tag     1
-#define DebugLinkGetState_wait_word_pos_tag      2
-#define DebugLinkGetState_wait_layout_tag        3
-#define DebugLinkGetState_return_empty_state_tag 4
-#define DebugLinkState_layout_tag                1
-#define DebugLinkState_tokens_tag                13
 #define DebugLinkDecision_button_tag             1
 #define DebugLinkDecision_swipe_tag              2
 #define DebugLinkDecision_input_tag              3
@@ -166,22 +161,14 @@ extern "C" {
 #define DebugLinkReseedRandom_value_tag          1
 #define DebugLinkRecordScreen_target_directory_tag 1
 #define DebugLinkRecordScreen_refresh_index_tag  2
+#define DebugLinkGetState_wait_word_list_tag     1
+#define DebugLinkGetState_wait_word_pos_tag      2
+#define DebugLinkGetState_wait_layout_tag        3
+#define DebugLinkGetState_return_empty_state_tag 4
+#define DebugLinkState_layout_tag                1
+#define DebugLinkState_tokens_tag                13
 
 /* Struct field encoding specification for nanopb */
-#define DebugLinkGetState_FIELDLIST(X, a) \
-X(a, STATIC,   OPTIONAL, BOOL,     wait_word_list,    1) \
-X(a, STATIC,   OPTIONAL, BOOL,     wait_word_pos,     2) \
-X(a, STATIC,   OPTIONAL, UENUM,    wait_layout,       3) \
-X(a, STATIC,   OPTIONAL, BOOL,     return_empty_state,   4)
-#define DebugLinkGetState_CALLBACK NULL
-#define DebugLinkGetState_DEFAULT (const pb_byte_t*)"\x20\x00\x00"
-
-#define DebugLinkState_FIELDLIST(X, a) \
-X(a, CALLBACK, OPTIONAL, BYTES,    layout,            1) \
-X(a, CALLBACK, REPEATED, STRING,   tokens,           13)
-#define DebugLinkState_CALLBACK pb_default_field_callback
-#define DebugLinkState_DEFAULT NULL
-
 #define DebugLinkDecision_FIELDLIST(X, a) \
 X(a, STATIC,   OPTIONAL, UENUM,    button,            1) \
 X(a, STATIC,   OPTIONAL, UENUM,    swipe,             2) \
@@ -211,34 +198,45 @@ X(a, STATIC,   OPTIONAL, UINT32,   refresh_index,     2)
 #define DebugLinkRecordScreen_CALLBACK pb_default_field_callback
 #define DebugLinkRecordScreen_DEFAULT (const pb_byte_t*)"\x10\x00\x00"
 
-extern const pb_msgdesc_t DebugLinkGetState_msg;
-extern const pb_msgdesc_t DebugLinkState_msg;
+#define DebugLinkGetState_FIELDLIST(X, a) \
+X(a, STATIC,   OPTIONAL, BOOL,     wait_word_list,    1) \
+X(a, STATIC,   OPTIONAL, BOOL,     wait_word_pos,     2) \
+X(a, STATIC,   OPTIONAL, UENUM,    wait_layout,       3) \
+X(a, STATIC,   OPTIONAL, BOOL,     return_empty_state,   4)
+#define DebugLinkGetState_CALLBACK NULL
+#define DebugLinkGetState_DEFAULT (const pb_byte_t*)"\x20\x00\x00"
+
+#define DebugLinkState_FIELDLIST(X, a) \
+X(a, CALLBACK, OPTIONAL, BYTES,    layout,            1) \
+X(a, CALLBACK, REPEATED, STRING,   tokens,           13)
+#define DebugLinkState_CALLBACK pb_default_field_callback
+#define DebugLinkState_DEFAULT NULL
+
 extern const pb_msgdesc_t DebugLinkDecision_msg;
 extern const pb_msgdesc_t DebugLinkLayout_msg;
 extern const pb_msgdesc_t DebugLinkReseedRandom_msg;
 extern const pb_msgdesc_t DebugLinkRecordScreen_msg;
+extern const pb_msgdesc_t DebugLinkGetState_msg;
+extern const pb_msgdesc_t DebugLinkState_msg;
 
 /* Defines for backwards compatibility with code written before nanopb-0.4.0 */
-#define DebugLinkGetState_fields &DebugLinkGetState_msg
-#define DebugLinkState_fields &DebugLinkState_msg
 #define DebugLinkDecision_fields &DebugLinkDecision_msg
 #define DebugLinkLayout_fields &DebugLinkLayout_msg
 #define DebugLinkReseedRandom_fields &DebugLinkReseedRandom_msg
 #define DebugLinkRecordScreen_fields &DebugLinkRecordScreen_msg
+#define DebugLinkGetState_fields &DebugLinkGetState_msg
+#define DebugLinkState_fields &DebugLinkState_msg
 
 /* Maximum encoded size of messages (where known) */
-/* DebugLinkState_size depends on runtime parameters */
 /* DebugLinkDecision_size depends on runtime parameters */
 /* DebugLinkLayout_size depends on runtime parameters */
 /* DebugLinkRecordScreen_size depends on runtime parameters */
+/* DebugLinkState_size depends on runtime parameters */
 #define DebugLinkGetState_size                   8
 #define DebugLinkReseedRandom_size               6
 #define HW_TREZOR_MESSAGES_DEBUG_MESSAGES_DEBUG_PB_H_MAX_SIZE DebugLinkGetState_size
 
 /* Mapping from canonical names (mangle_names or overridden package name) */
-#define hw_trezor_messages_debug_DebugLinkGetState DebugLinkGetState
-#define hw_trezor_messages_debug_DebugLinkGetState_DebugWaitType DebugWaitType
-#define hw_trezor_messages_debug_DebugLinkState DebugLinkState
 #define hw_trezor_messages_debug_DebugLinkDecision DebugLinkDecision
 #define hw_trezor_messages_debug_DebugLinkDecision_DebugSwipeDirection DebugSwipeDirection
 #define hw_trezor_messages_debug_DebugLinkDecision_DebugButton DebugButton
@@ -247,9 +245,30 @@ extern const pb_msgdesc_t DebugLinkRecordScreen_msg;
 #define hw_trezor_messages_debug_DebugLinkLayout DebugLinkLayout
 #define hw_trezor_messages_debug_DebugLinkReseedRandom DebugLinkReseedRandom
 #define hw_trezor_messages_debug_DebugLinkRecordScreen DebugLinkRecordScreen
-#define _hw_trezor_messages_debug_DebugLinkGetState_DebugWaitType_MIN _DebugWaitType_MIN
-#define _hw_trezor_messages_debug_DebugLinkGetState_DebugWaitType_MAX _DebugWaitType_MAX
-#define _hw_trezor_messages_debug_DebugLinkGetState_DebugWaitType_ARRAYSIZE _DebugWaitType_ARRAYSIZE
+#define hw_trezor_messages_debug_DebugLinkGetState DebugLinkGetState
+#define hw_trezor_messages_debug_DebugLinkGetState_DebugWaitType DebugWaitType
+#define hw_trezor_messages_debug_DebugLinkState DebugLinkState
+#define hw_trezor_messages_debug_DebugLinkGetPairingInfo DebugLinkGetPairingInfo
+#define hw_trezor_messages_debug_DebugLinkPairingInfo DebugLinkPairingInfo
+#define hw_trezor_messages_debug_DebugLinkStop DebugLinkStop
+#define hw_trezor_messages_debug_DebugLinkLog DebugLinkLog
+#define hw_trezor_messages_debug_DebugLinkMemoryRead DebugLinkMemoryRead
+#define hw_trezor_messages_debug_DebugLinkMemory DebugLinkMemory
+#define hw_trezor_messages_debug_DebugLinkMemoryWrite DebugLinkMemoryWrite
+#define hw_trezor_messages_debug_DebugLinkFlashErase DebugLinkFlashErase
+#define hw_trezor_messages_debug_DebugLinkEraseSdCard DebugLinkEraseSdCard
+#define hw_trezor_messages_debug_DebugLinkSetBatteryState DebugLinkSetBatteryState
+#define hw_trezor_messages_debug_DebugLinkWatchLayout DebugLinkWatchLayout
+#define hw_trezor_messages_debug_DebugLinkResetDebugEvents DebugLinkResetDebugEvents
+#define hw_trezor_messages_debug_DebugLinkOptigaSetSecMax DebugLinkOptigaSetSecMax
+#define hw_trezor_messages_debug_DebugLinkGetGcInfo DebugLinkGetGcInfo
+#define hw_trezor_messages_debug_DebugLinkGcInfo DebugLinkGcInfo
+#define hw_trezor_messages_debug_DebugLinkGcInfoItem DebugLinkGcInfoItem
+#define hw_trezor_messages_debug_DebugLinkSetLogFilter DebugLinkSetLogFilter
+#define hw_trezor_messages_debug_DebugLinkK1N1Connected DebugLinkK1N1Connected
+#define hw_trezor_messages_debug_DebugLinkK1N1Write DebugLinkK1N1Write
+#define hw_trezor_messages_debug_DebugLinkK1N1Read DebugLinkK1N1Read
+#define hw_trezor_messages_debug_DebugLinkK1N1Response DebugLinkK1N1Response
 #define _hw_trezor_messages_debug_DebugLinkDecision_DebugSwipeDirection_MIN _DebugSwipeDirection_MIN
 #define _hw_trezor_messages_debug_DebugLinkDecision_DebugSwipeDirection_MAX _DebugSwipeDirection_MAX
 #define _hw_trezor_messages_debug_DebugLinkDecision_DebugSwipeDirection_ARRAYSIZE _DebugSwipeDirection_ARRAYSIZE
@@ -262,18 +281,21 @@ extern const pb_msgdesc_t DebugLinkRecordScreen_msg;
 #define _hw_trezor_messages_debug_DebugLinkDecision_DebugTouchEventType_MIN _DebugTouchEventType_MIN
 #define _hw_trezor_messages_debug_DebugLinkDecision_DebugTouchEventType_MAX _DebugTouchEventType_MAX
 #define _hw_trezor_messages_debug_DebugLinkDecision_DebugTouchEventType_ARRAYSIZE _DebugTouchEventType_ARRAYSIZE
-#define hw_trezor_messages_debug_DebugLinkGetState_init_default DebugLinkGetState_init_default
-#define hw_trezor_messages_debug_DebugLinkState_init_default DebugLinkState_init_default
+#define _hw_trezor_messages_debug_DebugLinkGetState_DebugWaitType_MIN _DebugWaitType_MIN
+#define _hw_trezor_messages_debug_DebugLinkGetState_DebugWaitType_MAX _DebugWaitType_MAX
+#define _hw_trezor_messages_debug_DebugLinkGetState_DebugWaitType_ARRAYSIZE _DebugWaitType_ARRAYSIZE
 #define hw_trezor_messages_debug_DebugLinkDecision_init_default DebugLinkDecision_init_default
 #define hw_trezor_messages_debug_DebugLinkLayout_init_default DebugLinkLayout_init_default
 #define hw_trezor_messages_debug_DebugLinkReseedRandom_init_default DebugLinkReseedRandom_init_default
 #define hw_trezor_messages_debug_DebugLinkRecordScreen_init_default DebugLinkRecordScreen_init_default
-#define hw_trezor_messages_debug_DebugLinkGetState_init_zero DebugLinkGetState_init_zero
-#define hw_trezor_messages_debug_DebugLinkState_init_zero DebugLinkState_init_zero
+#define hw_trezor_messages_debug_DebugLinkGetState_init_default DebugLinkGetState_init_default
+#define hw_trezor_messages_debug_DebugLinkState_init_default DebugLinkState_init_default
 #define hw_trezor_messages_debug_DebugLinkDecision_init_zero DebugLinkDecision_init_zero
 #define hw_trezor_messages_debug_DebugLinkLayout_init_zero DebugLinkLayout_init_zero
 #define hw_trezor_messages_debug_DebugLinkReseedRandom_init_zero DebugLinkReseedRandom_init_zero
 #define hw_trezor_messages_debug_DebugLinkRecordScreen_init_zero DebugLinkRecordScreen_init_zero
+#define hw_trezor_messages_debug_DebugLinkGetState_init_zero DebugLinkGetState_init_zero
+#define hw_trezor_messages_debug_DebugLinkState_init_zero DebugLinkState_init_zero
 
 #ifdef __cplusplus
 } /* extern "C" */

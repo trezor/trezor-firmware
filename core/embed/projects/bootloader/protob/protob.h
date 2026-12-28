@@ -23,6 +23,9 @@
 
 #include <sec/image.h>
 
+#include "pb/messages-bootloader.pb.h"
+#include "pb/messages-common.pb.h"
+#include "pb/messages-management.pb.h"
 #include "pb/messages.pb.h"
 
 #include "fw_check.h"

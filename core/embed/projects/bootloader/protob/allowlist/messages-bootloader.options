@@ -1,0 +1,21 @@
+# The bootloader's subset of common/protob/messages-bootloader.proto.
+#
+# Everything is skipped, then the messages the bootloader handles are
+# allowed back, each with the fields it uses. Anything added to the
+# common definitions stays out of the bootloader until listed here.
+
+*  skip_message:true
+
+FirmwareErase  skip_message:false
+FirmwareErase.*  type:FT_IGNORE
+FirmwareErase.length  type:FT_DEFAULT
+
+FirmwareRequest  skip_message:false
+FirmwareRequest.*  type:FT_IGNORE
+FirmwareRequest.offset  type:FT_DEFAULT
+FirmwareRequest.length  type:FT_DEFAULT
+
+FirmwareUpload  skip_message:false
+FirmwareUpload.*  type:FT_IGNORE
+FirmwareUpload.payload  type:FT_DEFAULT
+FirmwareUpload.hash  type:FT_DEFAULT max_size:32
