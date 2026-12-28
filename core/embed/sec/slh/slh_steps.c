@@ -607,6 +607,7 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
   if (!shuffle(s->fors_perm, p->k)) {  // the first pass's order
     fault_detected();
     memzero(s, sizeof(*s));
+    memzero(sig, n);  // R, written by steps_digest (G14)
     return false;
   }
   TEST_ORDER(1, s->fors_perm, p->k);

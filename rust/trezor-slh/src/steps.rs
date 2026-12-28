@@ -703,6 +703,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 let differ = !again || self.d.a != self.d.b;
                 if differ {
                     fault_detected(plat);
+                    wipe(&mut sig[..n]); // R (G14), as the C does
                     return Err(Error::Fault);
                 }
             }
@@ -757,6 +758,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         }
         if config::SHUFFLE_FORS && !self.draw_fors(plat) {
             fault_detected(plat);
+            wipe(&mut sig[..n]); // R (G14)
             return Err(Error::Fault);
         }
         self.d.mode_w = if redundant { REDUNDANT_W } else { SINGLE_W };
