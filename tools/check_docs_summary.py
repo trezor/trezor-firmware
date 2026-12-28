@@ -14,6 +14,8 @@ from pathlib import Path
 DOCS_DIR = "docs/"
 SUMMARY_FILENAME = "SUMMARY.md"
 RE_MARKDOWN_LINK = r"\[.*?\]\((.+.md)\)"
+# build outputs, see docs/.gitignore
+SKIP_DIRS = ("mdbook/", "rustdoc/")
 
 
 def gen_pat_in_file(
@@ -40,6 +42,14 @@ def gen_ltrim_pat(inputs: Iterable[str], pat: str) -> Generator[str, None, None]
 def gen_skip(inputs: Iterable[str], what: str) -> Generator[str, None, None]:
     for i in inputs:
         if i != what:
+            yield i
+
+
+def gen_skip_prefix(
+    inputs: Iterable[str], prefixes: tuple[str, ...]
+) -> Generator[str, None, None]:
+    for i in inputs:
+        if not i.startswith(prefixes):
             yield i
 
 
@@ -70,6 +80,7 @@ def main() -> None:
     md_files_in_docs_dir = gen_convert_to_str(md_files_in_docs_dir)
     md_files_in_docs_dir = gen_ltrim_pat(md_files_in_docs_dir, DOCS_DIR)
     md_files_in_docs_dir = gen_skip(md_files_in_docs_dir, SUMMARY_FILENAME)
+    md_files_in_docs_dir = gen_skip_prefix(md_files_in_docs_dir, SKIP_DIRS)
 
     md_files_linked_in_summary = gen_pat_in_file(
         DOCS_DIR + SUMMARY_FILENAME, re_md_link, 1
