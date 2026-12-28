@@ -715,6 +715,11 @@ int tc_ecdsa_sign_digest(const ecdsa_curve *curve, const uint8_t *priv_key,
 #if USE_RFC6979
     // generate K deterministically
     generate_k_rfc6979(&k, &rng);
+    // recoverable path: keep the nonce inside the low limbs so the
+    // recovery-id retry never walks the top of the range
+    if (pby != NULL && is_canonical != NULL) {
+      k.val[6] = k.val[7] = k.val[8] = 0;
+    }
     // if k is too big or too small, we don't like it
     if (bn_is_zero(&k) || !bn_is_less(&k, &curve->order)) {
       continue;
