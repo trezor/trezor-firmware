@@ -19,6 +19,11 @@
 tests/device_tests/test_benchmark_slh.py), as a Markdown table: mean, fastest,
 slowest and spread of the runs, and the known-answer check of each set.
 
+With --compare A,B, two parameter sets of the same run instead (say
+leanSPHINCS-160 standard against its SHA-256 variant): per operation both
+have, the fastest C backend and the fastest Rust backend of each, and B's
+time against A's.
+
 With --baseline, a second run (an earlier run, or the other implementation)
 is compared operation by operation; --any-backend matches the operations by
 set and operation alone (sha2-small against sha2-opt); --max-slowdown fails
@@ -55,15 +60,55 @@ def fmt_ms(ms: float, scale: float | None = None) -> str:
     return f"{ms / 1000:,.3f} s" if (scale or ms) >= 10_000 else f"{ms:,.1f} ms"
 
 
+def compare_sets(ms: dict, a: str, b: str) -> None:
+    """Set b against set a: the fastest C and Rust backend of each, per
+    operation both have."""
+    best: dict = {}  # (set, op, signer) -> (ms, backend)
+    for name, v in ms.items():
+        parts = name.split("/")
+        if len(parts) != 4 or parts[1] not in (a, b):
+            continue
+        _, params, backend, op = parts
+        signer = "Rust" if backend.startswith("rust-") else "C"
+        k = (params, op, signer)
+        if k not in best or v < best[k][0]:
+            best[k] = (v, backend)
+    print(f"| operation | signer | {a} | {b} | {b} / {a} |")
+    print("| --- | --- | ---: | ---: | ---: |")
+    rows = 0
+    for op in sorted({k[1] for k in best}):
+        for signer in ("C", "Rust"):
+            x, y = best.get((a, op, signer)), best.get((b, op, signer))
+            if not (x and y):
+                continue
+            u = max(x[0], y[0])
+            print(
+                f"| {op} | {signer} | {fmt_ms(x[0], u)} ({x[1]}) | "
+                f"{fmt_ms(y[0], u)} ({y[1]}) | {y[0] / x[0]:.2f}× |"
+            )
+            rows += 1
+    if not rows:
+        print(f"| (no operation timed in both {a} and {b}) | | | | |")
+
+
 @click.command()
 @click.argument("results", type=click.Path(exists=True, path_type=Path))
 @click.option("--baseline", type=click.Path(exists=True, path_type=Path))
 @click.option("--any-backend", is_flag=True, help="Match by set and operation.")
 @click.option("--max-slowdown", type=float, help="Fail above this many percent.")
+@click.option("--compare", help="Two sets of this run, A,B: B against A.")
 def cli(
-    results: Path, baseline: Path | None, any_backend: bool, max_slowdown: float | None
+    results: Path,
+    baseline: Path | None,
+    any_backend: bool,
+    max_slowdown: float | None,
+    compare: str | None,
 ) -> None:
     res = load(results)
+    if compare:
+        a, b = compare.split(",")
+        compare_sets(res.get("ms", {}), a, b)
+        return
     key = op_key if any_backend else (lambda name: name)
     base = {key(k): (k, v) for k, v in load(baseline)["ms"].items()} if baseline else {}
     samples = res.get("samples", {})
