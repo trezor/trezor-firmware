@@ -1,7 +1,7 @@
 from micropython import const
 from typing import TYPE_CHECKING
 
-from trezor import TR
+from trezor import TR, utils
 from trezor.wire import DataError
 from trezor.wire.context import UnexpectedMessageException
 
@@ -71,6 +71,8 @@ _MAX_NESTED_ARRAYS = const(2)
 _ENUM_WIDE_KEY = const(0xFFFF_FFFF)
 # Max `each` (`.[]`) steps within one path (EthereumERC7730PathStep.each).
 _MAX_EACH_STEPS = const(1)
+# Max fields of a display format on models with less RAM (T2T1, T2B1).
+_MAX_FIELDS_LOW_RAM = const(34)
 
 
 class ClearSigningFailed(Exception):
@@ -1645,21 +1647,36 @@ class DisplayFormat:
 
     @classmethod
     def from_proto(cls, proto: EthereumDisplayFormatInfo) -> Self:
+        """Build the display format. Consumes `proto`: its lists are left empty."""
         # Clear signing needs a 4-byte selector. Name-only definitions (see
         # `lookup_known_address`) use a longer one and must not be used for clear signing.
         if len(proto.func_sig) != SC_FUNC_SIG_BYTES:
             raise DataError("Invalid display format")
+
+        if (
+            utils.INTERNAL_MODEL == "T2T1"  # pylint: disable=consider-using-in
+            or utils.INTERNAL_MODEL == "T2B1"
+        ) and len(proto.field_definitions) > _MAX_FIELDS_LOW_RAM:
+            raise InvalidFormatDefinition
+
+        # Remove its items as they are converted, to save on RAM.
+        parameter_definitions: list[ABIValue] = []
+        while proto.parameter_definitions:
+            parameter = proto.parameter_definitions.pop(0)
+            parameter_definitions.append(ABIValue.from_proto(parameter))
+
+        field_definitions: list[FieldDefinition] = []
+        while proto.field_definitions:
+            field = proto.field_definitions.pop(0)
+            field_definitions.append(FieldDefinition.from_proto(field))
+
         return cls(
             binding_context=BindingContext([(proto.chain_id, bytes(proto.address))]),
             func_sig=bytes(proto.func_sig),
             intent=proto.intent,
             provider_name=proto.provider_name,
-            parameter_definitions=[
-                ABIValue.from_proto(p) for p in proto.parameter_definitions
-            ],
-            field_definitions=[
-                FieldDefinition.from_proto(f) for f in proto.field_definitions
-            ],
+            parameter_definitions=parameter_definitions,
+            field_definitions=field_definitions,
         )
 
 
@@ -2046,9 +2063,14 @@ async def try_confirm(
         )
     else:
         # generic UI for any function that has a `DisplayFormat`
+        properties = await _get_properties(calldata, display_format, msg, defs)
+        intent = display_format.intent
+        provider_name = display_format.provider_name
+        del display_format
         await _handle_generic_ui(
-            calldata,
-            display_format,
+            properties,
+            intent,
+            provider_name,
             contract_address,
             msg,
             defs,
@@ -2198,9 +2220,25 @@ async def _handle_transfer(
         )
 
 
-async def _handle_generic_ui(
+async def _get_properties(
     calldata: memoryview,
     display_format: DisplayFormat,
+    msg: MsgInSignTx,
+    defs: Definitions,
+) -> list[StrPropertyType]:
+    """Parse `calldata` and return the properties to confirm."""
+    _, fields = await display_format.parse_calldata(calldata, msg, defs)
+
+    properties: list[StrPropertyType] = []
+    for field in fields:
+        properties.extend(field.value.to_properties(field.label, defs.network))
+    return properties
+
+
+async def _handle_generic_ui(
+    properties: list[StrPropertyType],
+    intent: str,
+    provider_name: str | None,
     address_bytes: bytes,
     msg: MsgInSignTx,
     defs: Definitions,
@@ -2214,22 +2252,13 @@ async def _handle_generic_ui(
     value = int.from_bytes(msg.value, "big")
     amount = format_ethereum_amount(value, None, defs.network) if value else None
 
-    _, fields = await display_format.parse_calldata(calldata, msg, defs)
-
-    properties_to_confirm: list[StrPropertyType] = []
-
-    for field in fields:
-        properties_to_confirm.extend(
-            field.value.to_properties(field.label, defs.network)
-        )
-
     contract_name = (
         (
             await lookup_known_address(msg.chain_id, bytes_from_address(msg.to), msg)
             or msg.to
         )
-        if display_format.provider_name is None
-        else display_format.provider_name
+        if provider_name is None
+        else provider_name
     )
 
     account, account_path = get_account_and_path(msg.address_n)
@@ -2243,8 +2272,8 @@ async def _handle_generic_ui(
 
     await require_confirm_clear_signing(
         contract_name=contract_name,
-        intent=display_format.intent,
-        properties=properties_to_confirm,
+        intent=intent,
+        properties=properties,
         maximum_fee=maximum_fee,
         contract_address=address_from_bytes(address_bytes, defs.network),
         chain_info=chain_info,
