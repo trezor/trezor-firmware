@@ -720,9 +720,13 @@ jobs:
     # The feature job's leave-one-out builds split the signer's flash by
     # feature in the summary; the benchmarks run without them if it fails.
     needs: [host_tests, feature_footprint]
-    # After the host tests where they ran (a manual run skips them unless
-    # fault_tests is set).
-    if: ${{ !cancelled() && contains(fromJSON('["success", "skipped"]'), needs.host_tests.result) }}
+    # A manual run, or a push whose message asks for the benchmarks; after
+    # the host tests where they ran (a manual run skips them unless
+    # fault_tests is set, a push with the request runs them).
+    if: >-
+      ${{ !cancelled()
+      && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[slh-bench]'))
+      && contains(fromJSON('["success", "skipped"]'), needs.host_tests.result) }}
     runs-on:
       - self-hosted
       - ${{ matrix.model == 'T2B1' && 'hw-t2b1' || matrix.model == 'T3T1' && 'hw-t3t1' || matrix.model == 'T3B1' && 'hw-t3b1' || matrix.model == 'T3W1' && 'hw-t3w1' || 'hw-t2t1' }}
