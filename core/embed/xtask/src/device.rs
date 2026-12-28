@@ -1,7 +1,7 @@
 //! Checks that the device on the debug probe is the model being flashed.
 //!
-//! The debug probe's target config only tells MCU families apart (F4 vs U5),
-//! but several models share one family. Before writing, a short read-only
+//! The debug probe's target config only tells MCU families apart (e.g. F4 vs
+//! U5), but several models share one family. Before writing, a short read-only
 //! session reads two things from the device:
 //!
 //! * the MCU's `DEV_ID`, which tells the U5 variants apart, and
@@ -19,6 +19,7 @@ use std::fs;
 use anyhow::{Context, Result, anyhow, ensure};
 
 use crate::args::Model;
+use crate::mcu::Mcu;
 use crate::{helpers, openocd};
 
 /// Header of the board capabilities block.
@@ -44,20 +45,35 @@ pub fn check(model: Model, skip: bool) -> Result<()> {
     Ok(())
 }
 
+/// Like [`check`], but checks the MCU alone: for a blank device, which has no
+/// boardloader yet to name its model.
+pub fn check_mcu_only(model: Model, skip: bool) -> Result<()> {
+    if skip {
+        println!("Skipping the check of the connected device");
+        return Ok(());
+    }
+
+    println!("Checking the connected MCU");
+    let mcu = check_mcu(model)?;
+
+    println!("Connected MCU: {mcu}");
+    Ok(())
+}
+
 /// Reads the device's `DEV_ID` and fails unless it is the one of `model`'s
-/// MCU. Returns the MCU's name.
-fn check_mcu(model: Model) -> Result<String> {
-    let config = model.config()?;
-    let (idcode_address, expected_dev_id) = config.mcu_dev_id()?;
+/// MCU. Returns the MCU.
+fn check_mcu(model: Model) -> Result<Mcu> {
+    let mcu = model.config()?.mcu;
+    let expected_dev_id = mcu.dev_id();
 
     // OpenOCD connects with the target config of `model`'s MCU family, so
     // this fails as early as that when another family is connected.
-    let idcode = openocd::read_memory(model, idcode_address, 4).with_context(|| {
+    let idcode = openocd::read_memory(model, mcu.info().idcode_address, 4).with_context(|| {
         format!(
             "Failed to connect to the device as an {} -- is a {} connected and \
-             powered? A device of another MCU family (F4 vs U5) cannot be \
-             reached with {}'s target config",
-            config.mcu,
+             powered? A device of another MCU family (e.g. F4 vs U5) cannot \
+             be reached with {}'s target config",
+            mcu,
             model.model_id(),
             model.model_id()
         )
@@ -70,9 +86,9 @@ fn check_mcu(model: Model) -> Result<String> {
          (DEV_ID 0x{expected_dev_id:03X}) -- is another model connected? \
          Pass --skip-device-check to proceed anyway",
         model.model_id(),
-        config.mcu
+        mcu
     );
-    Ok(config.mcu)
+    Ok(mcu)
 }
 
 /// Reads the device's board capabilities and fails unless they name `model`.
