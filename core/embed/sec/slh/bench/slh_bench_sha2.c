@@ -308,7 +308,10 @@ static void chain(const slh_hash_ctx *hc, uint8_t *out, const uint8_t *in,
 }
 
 // The whole WOTS key: a PRF block and a chain block built once, each chain
-// patching the chain index; the chain ends streamed into T_len.
+// patching the chain index. The chains run in p's order (SLH_SHUFFLE_CHAINS:
+// a random start and stride when signing), their ends enter T_len in index
+// order; this slot ran them in index order whatever p said, so the chain
+// shuffle did nothing on this backend.
 static void wots_leaf(const slh_hash_ctx *hc, uint8_t *out,
                       const slh_wots_params *p, uint32_t layer, uint64_t tree,
                       uint32_t keypair) {
@@ -335,8 +338,9 @@ static void wots_leaf(const slh_hash_ctx *hc, uint8_t *out,
   block_init(ch, a.b, al, hc->sk_seed, n);
   SLH_UNINIT slh_sha256_state st;
   SLH_UNINIT uint32_t h[8];
-  sha_begin(&st, hc, &pk);
-  for (unsigned i = 0; i < p->len; i++) {
+  uint8_t tops[SLH_MAX_WOTS_LEN * SLH_MAX_N];
+  unsigned i = slh_wots_first(p);
+  for (unsigned c = 0; c < p->len; c++, i = slh_wots_next(p, i)) {
     block_word(prf, al, 2, i);
     __builtin_memcpy(h, hc->pre.sha256, 32);
     compress(h, prf);
@@ -346,9 +350,12 @@ static void wots_leaf(const slh_hash_ctx *hc, uint8_t *out,
       block_word(ch, al, 3, j);
       block_hash(hc, ch, al);
     }
-    sha_absorb(&st, ch + al, n);
+    memcpy(tops + i * n, ch + al, n);
   }
+  sha_begin(&st, hc, &pk);
+  sha_absorb(&st, tops, p->len * n);
   sha_finish(&st, out, n);
+  memzero(tops, sizeof(tops));
   memzero(h, sizeof(h));
   memzero(prf, sizeof(prf));
   memzero(ch, sizeof(ch));

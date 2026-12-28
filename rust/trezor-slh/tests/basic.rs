@@ -492,3 +492,30 @@ fn key_from_bytes() {
         Some(Error::BadLength)
     );
 }
+
+/// The software SHA-2 backend's WOTS key takes the chain order
+/// (`shuffle-chains`): the same key in a valid order, another with a
+/// stride that shares a factor with len (it repeats chains and leaves
+/// others out). The fast build's slot ran the chains in index order
+/// whatever the order said, so the shuffle did nothing there.
+#[test]
+fn sha2_wots_takes_the_order() {
+    let pk: Vec<u8> = (0..16).collect();
+    let sk: Vec<u8> = (0x80..0x90).collect();
+    let hc = trezor_slh::hash::HashCtx::new(&Sha2, &pk, &sk);
+    let mut w = WotsParams {
+        len: 35,
+        w: 16,
+        bulk: false,
+        start: 0,
+        stride: 0,
+    };
+    let (mut plain, mut x) = ([0u8; 16], [0u8; 16]);
+    assert!(Sha2.wots_leaf(&hc, &mut plain, &w, 3, 0x0001_0203_0405, 9));
+    (w.start, w.stride) = (11, 4);
+    assert!(Sha2.wots_leaf(&hc, &mut x, &w, 3, 0x0001_0203_0405, 9));
+    assert_eq!(x, plain, "a valid order: the same key");
+    (w.start, w.stride) = (1, 5);
+    assert!(Sha2.wots_leaf(&hc, &mut x, &w, 3, 0x0001_0203_0405, 9));
+    assert_ne!(x, plain, "the order was not taken");
+}

@@ -851,6 +851,7 @@ static int layer_order_test(void) {
     slh_wots_params w;
   } keys[] = {
       {&slh_hash_sha2, 16, {35, 16, 0, 0, 0}},
+      {&slh_hash_sha2_opt, 16, {35, 16, 0, 0, 0}},
 #if SLH_HASH_SHA2_HW
       {&slh_hash_sha2_hw_reseed, 16, {35, 16, 0, 0, 0}},
 #endif
@@ -889,6 +890,30 @@ static int layer_order_test(void) {
       slh_wots_leaf(&hc, again, &w, 3, 0x0102030405ull, 9);
       ok &= memcmp(plain, again, keys[b].n) == 0;
     }
+    // The backend takes the order: a stride sharing a factor with len
+    // repeats chains and leaves others out, so the key differs (a backend
+    // that ran the chains in index order whatever the order said gave the
+    // same key: the fast software SHA-2 slot did).
+    slh_wots_params bad = keys[b].w;
+    bad.start = 1;
+    for (unsigned st = 2; st < bad.len; st++) {
+      unsigned a = st, m = bad.len;
+      while (m != 0) {
+        unsigned t = a % m;
+        a = m;
+        m = t;
+      }
+      if (a != 1) {
+        bad.stride = (uint8_t)st;
+        break;
+      }
+    }
+    // Another key first: a slot that keeps its chain ends on the stack
+    // (uninitialised) would otherwise find this key's own ends, from the
+    // plain call, where the bad order skipped a chain.
+    slh_wots_leaf(&hc, again, &keys[b].w, 3, 0x0102030405ull, 10);
+    slh_wots_leaf(&hc, again, &bad, 3, 0x0102030405ull, 9);
+    ok &= bad.stride == 0 || memcmp(plain, again, keys[b].n) != 0;
   }
   printf("WOTS keys in any chain order, every backend: %s\n",
          ok ? "ok" : "FAIL");

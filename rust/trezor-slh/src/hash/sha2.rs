@@ -194,21 +194,31 @@ mod opt {
         a.set_word(1, keypair);
         let mut prf = block_init(sk.bytes(), &hc.sk_seed()[..n]);
         let mut ch = block_init(a.bytes(), &hc.sk_seed()[..n]);
-        let mut st = sha_begin(hc, &pk);
+        // The chains in p's order (`shuffle-chains`: a random start and
+        // stride when signing), their ends into T_len in index order. This
+        // slot ran them in index order whatever p said, so the chain
+        // shuffle did nothing on this backend.
+        let len = usize::from(p.len);
+        let mut tops = [0u8; crate::MAX_WOTS_LEN * crate::MAX_N];
         let mut h = [0u32; 8];
-        for i in 0..u32::from(p.len) {
-            block_word(&mut prf, al, 2, i);
+        let mut i = p.first();
+        for _ in 0..len {
+            block_word(&mut prf, al, 2, i as u32);
             h = hc.pre;
             compress(&mut h, &prf);
             output(&h, &mut ch[al..al + n]);
-            block_word(&mut ch, al, 2, i);
+            block_word(&mut ch, al, 2, i as u32);
             for j in 0..u32::from(p.w) - 1 {
                 block_word(&mut ch, al, 3, j);
                 block_hash(hc, &mut ch, al);
             }
-            st.update(&ch[al..al + n]);
+            tops[i * n..(i + 1) * n].copy_from_slice(&ch[al..al + n]);
+            i = p.next(i);
         }
+        let mut st = sha_begin(hc, &pk);
+        st.update(&tops[..len * n]);
         st.finalize_into(out);
+        wipe(&mut tops);
         wipe_words(&mut h);
         wipe(&mut prf);
         wipe(&mut ch);
