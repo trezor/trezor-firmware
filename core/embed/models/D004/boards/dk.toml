@@ -1,0 +1,8 @@
+header = "D004/boards/stm32h5f5j_dk.h"
+
+# Headless: no display/touch drivers yet.
+[display]
+driver = "io/display_none"
+
+[touch]
+driver = "io/touch_none"

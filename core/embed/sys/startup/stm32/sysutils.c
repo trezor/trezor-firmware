@@ -30,6 +30,14 @@
 #include "../stm32f4/startup_init.h"
 #endif
 
+#if defined(STM32U5)
+#define SAES_CLK_REG RCC->AHB2ENR1
+#define SAES_CLK_EN RCC_AHB2ENR1_SAESEN
+#elif defined(STM32H5)
+#define SAES_CLK_REG RCC->AHB2ENR
+#define SAES_CLK_EN RCC_AHB2ENR_SAESEN
+#endif
+
 __attribute((naked, noreturn, no_stack_protector)) void call_with_new_stack(
     uint32_t arg1, uint32_t arg2, bool clear_bkpregs,
     new_stack_callback_t callback) {
@@ -49,7 +57,7 @@ __attribute((naked, noreturn, no_stack_protector)) void call_with_new_stack(
       "STR     R5, [R4]            \n"  // Disable MPU
   );
 
-#ifdef STM32U5
+#if defined(STM32U5) || defined(STM32H5)
   __asm__ volatile(
       "CMP     R2, #0              \n"  // clear_bkpregs?
       "BEQ     1f                  \n"
@@ -59,9 +67,9 @@ __attribute((naked, noreturn, no_stack_protector)) void call_with_new_stack(
       // tamper events.
       // --------------------------------------------------------------
 
-      // RCC->AHBENR1 &= ~RCC_AHBENR1_SAESEN;
-      "LDR     R4, =%[_RCC_AHB2ENR1] \n"
-      "LDR     R5, =%[_RCC_AHB2ENR1_SAESEN] \n"
+      // RCC->AHB2ENR(1) &= ~SAESEN;
+      "LDR     R4, =%[_SAES_CLK_REG] \n"
+      "LDR     R5, =%[_SAES_CLK_EN] \n"
       "LDR     R6, [R4]            \n"
       "BIC     R6, R6, R5          \n"
       "STR     R6, [R4]            \n"
@@ -74,14 +82,13 @@ __attribute((naked, noreturn, no_stack_protector)) void call_with_new_stack(
       "STR     R6, [R4]            \n"
       "1:                          \n"
       :  // no output
-      : [_RCC_AHB2ENR1] "i"(&RCC->AHB2ENR1),
-        [_RCC_AHB2ENR1_SAESEN] "i"(RCC_AHB2ENR1_SAESEN),
+      : [_SAES_CLK_REG] "i"(&SAES_CLK_REG), [_SAES_CLK_EN] "i"(SAES_CLK_EN),
         [_TAMP_CR2] "i"(&TAMP->CR2),
         [_TAMP_CR2_BKERASE] "i"(TAMP_CR2_BKERASE)
 
       :  // no clobber
   );
-#endif  // STM32U5
+#endif  // STM32U5 || STM32H5
 
   __asm__ volatile(
       // --------------------------------------------------------------
