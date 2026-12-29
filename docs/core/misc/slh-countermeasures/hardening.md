@@ -78,8 +78,9 @@ persistent) is what keeps that out of reach, and this route bypassed it.
 | per-root (default) | every unit, checked against its pass-1 digest, before the final verification |
 | interleaved (per step) | every unit, checked against its in-step twin, before the final verification |
 
-Counting every refusal (`SLH_COUNT_REFUSALS`, abort and an early finish
-included) with the persistent store bounds the attacker to the limit (10
+Counting every refusal (`SLH_COUNT_REFUSALS`, an early finish included;
+`slh_sign_abort`, a new begin and the idle timeout still end uncounted:
+[G35](gaps.md#g35-sessions-that-end-uncounted)) with the persistent store bounds the attacker to the limit (10
 faulty units before a wipe), but counts a user's cancel as an attack and
 still hands out the first faulty units.
 
@@ -94,7 +95,9 @@ default in the per-root mode).**
   K = SHA-256(32 RNG bytes ‖ a count of sessions since boot ‖ SK.prf): never
   a value the caller knows (a skipped draw still leaves SK.prf and the
   count; the seed buffer starts as poison, not zeros) and never the same
-  twice in a boot. Each offset is written once per session, so the buffer
+  twice in a boot. Across boots it is: the count restarts and nothing
+  checks that the draw landed, so one skip a session replays K
+  ([G34](gaps.md#g34-the-mask-key-replayed-across-boots)). Each offset is written once per session, so the buffer
   is a one-time pad: nothing of a unit, nor of the difference between a
   faulty and a correct one, shows.
 - **The copy check** (`SLH_HARDEN_COPY`) unmasks what it wrote back into the
@@ -463,8 +466,11 @@ an R of its choice.
 **What it does.** A production build of the glue refuses those modes (compile
 error; a benchmark build may still measure them, and the footprint CI
 does);
-the per-root and interleaved modes, with H1's masked release, are the ones
-for a caller's buffer.
+the per-root mode, with H1's masked release, is the one for a caller's
+buffer. The interleaved mode writes only checked units too, but it has no
+final verification, so no masked release, R derived twice, first-counter
+scan or set recheck: not a production mode ([G38](gaps.md#g38-the-production-gate)), although the
+production rule still allows it.
 
 ### H12: R wiped on every refusal
 
