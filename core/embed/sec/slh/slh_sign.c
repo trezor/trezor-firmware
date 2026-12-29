@@ -324,6 +324,11 @@ static void fault_detected(void);  // with the steps (slh_steps.c)
 // layer 1's leaf left 0 (parse_positions, a skipped store).
 // slh_test_repeat_hits: the bits whose hooks changed something.
 uint32_t slh_test_repeat, slh_test_repeat_hits;
+// Repeat bit 64: the WOTS+C zero test skipped in the search and in the
+// verifier (hardening.md H25).
+#define ZERO_SKIPPED() ((slh_test_repeat & 64) != 0)
+#else
+#define ZERO_SKIPPED() false
 #endif
 
 #if SLH_DECODE_TWICE
@@ -345,6 +350,11 @@ static uint32_t digits_diff(const slh_params *p, const uint8_t *src,
   unsigned lw = log2_w(p), w = p->wots.w, len = p->wots.len;
   unsigned m = WOTSC_SUM(p) ? len : 8 * p->n / lw;  // digits from src
   uint32_t d = 0, sum = 0;
+  // WOTS+C: the leading bits before off must be zero too (hardening.md
+  // H25): decoded once, a zero test skipped in both passes and the
+  // verifier signed a counter below the first acceptable one with another
+  // digit vector, and the first-counter scan passed it.
+  for (size_t b = 0; b < off; b++) d |= (src[b >> 3] >> (7 - (b & 7))) & 1u;
   size_t at = off;
   volatile unsigned i;
   for (i = 0; i < m; i++) {
@@ -426,7 +436,9 @@ static bool wots_digits(const slh_params *p, const slh_hash_ctx *hc,
     {
       slh_thash(hc, enc, &a, in, p->n + 4);
     }
-    if (WOTSC_ZERO(p) && bits(enc, 0, WOTSC_ZERO(p)) != 0) continue;
+    if (WOTSC_ZERO(p) && bits(enc, 0, WOTSC_ZERO(p)) != 0 && !ZERO_SKIPPED()) {
+      continue;
+    }
     unsigned sum = 0;
     if (lw == 4 && WOTSC_ZERO(p) == 0 && (len & 1u) == 0) {
       // Each byte holds two base-16 digits, most significant nibble first.
@@ -444,6 +456,11 @@ static bool wots_digits(const slh_params *p, const slh_hash_ctx *hc,
     }
     if (sum == WOTSC_SUM(p)) {
 #ifdef SLH_TEST_HOOKS
+      // Host tests (repeat bit 64): a counter with a leading bit set, its
+      // digits summing to the target, taken.
+      if (WOTSC_ZERO(p) && bits(enc, 0, WOTSC_ZERO(p)) != 0) {
+        slh_test_repeat_hits |= 64;
+      }
       // Host tests (repeat bit 32): the key's first acceptable counter
       // passed over in every pass, a later one taken (hardening.md H23).
       if ((slh_test_repeat & 32) && !passed_over) {
@@ -699,7 +716,9 @@ static bool wots_pk_from_sig(const slh_params *p, const slh_hash_ctx *hc,
       slh_thash(hc, enc, &a, in, p->n + 4);
     }
     unsigned lw = log2_w(p), sum = 0;
-    if (WOTSC_ZERO(p) && bits(enc, 0, WOTSC_ZERO(p)) != 0) return false;
+    if (WOTSC_ZERO(p) && bits(enc, 0, WOTSC_ZERO(p)) != 0 && !ZERO_SKIPPED()) {
+      return false;
+    }
     for (unsigned i = 0; i < p->wots.len; i++) {
       digits[i] = (uint8_t)bits(enc, WOTSC_ZERO(p) + i * lw, lw);
       sum += digits[i];

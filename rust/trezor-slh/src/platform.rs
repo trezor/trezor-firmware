@@ -23,6 +23,10 @@ pub struct State {
     /// Masked releases begun since boot (`mask-output`: in each key, so no
     /// two sessions' keys repeat).
     pub(crate) mask_count: u32,
+    /// A secret drawn once per boot, in each mask key (hardening.md H26),
+    /// and `MASK_BOOT_W` once it is drawn.
+    pub(crate) mask_boot: [u8; 32],
+    pub(crate) mask_boot_w: u32,
     /// Fault injection for host tests.
     #[cfg(slh_test_hooks)]
     pub hooks: TestHooks,
@@ -44,6 +48,8 @@ impl State {
             pool: 0,
             pool_bits: 0,
             mask_count: 0,
+            mask_boot: [0; 32],
+            mask_boot_w: 0,
             #[cfg(slh_test_hooks)]
             hooks: TestHooks::new(),
         }

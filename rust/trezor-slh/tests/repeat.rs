@@ -145,6 +145,47 @@ fn repeated_faults() {
             .map(|i| (i * 13 + 5) as u8)
             .collect();
         let key = trezor_slh::keygen(p, b, &ks, None).unwrap();
+        if bit == 8 {
+            // Route A over 16 messages: the passes skip the same parent only
+            // where their random orders put the same one first (1/8 for
+            // 128s's 8 parents: the shuffle's limit, gaps.md G31); every
+            // refusal counted, the releases about that rate (one sample
+            // passed or failed by the RNG stream).
+            let (mut released, mut uncounted) = (0, 0);
+            for t in 0..16u8 {
+                let mut m = MSG.to_vec();
+                m[0] ^= t;
+                TEST_REPEAT.store(bit, Relaxed);
+                TEST_REPEAT_HITS.store(0, Relaxed);
+                let mut sig = vec![0u8; p.sig_bytes()];
+                let mut plat = Mock::new();
+                // Its own RNG stream: a fresh Mock repeats the same one, so
+                // every run drew the same orders.
+                plat.reseed(0x9E37_79B9 ^ u32::from(t).wrapping_mul(0x0100_0193));
+                let r = trezor_slh::sign_checked(
+                    p,
+                    b,
+                    &mut *plat,
+                    trezor_slh::SignMode::Redundant,
+                    &key,
+                    &m,
+                    Some(&ks[..usize::from(p.n)]),
+                    None,
+                    &mut sig,
+                );
+                TEST_REPEAT.store(0, Relaxed);
+                assert_ne!(TEST_REPEAT_HITS.load(Relaxed) & bit, 0, "{what}: the hook");
+                if r.is_ok() {
+                    released += 1;
+                } else if plat.state.fault_count() == 0 {
+                    uncounted += 1;
+                }
+            }
+            println!("repeated fault ({what}): {released} of 16 released, {uncounted} uncounted");
+            assert_eq!(uncounted, 0, "{what}: a refusal not counted");
+            assert!(released <= 6, "{what}: {released} of 16 released");
+            continue;
+        }
         TEST_REPEAT.store(bit, Relaxed);
         TEST_REPEAT_HITS.store(0, Relaxed);
         let mut sig = vec![0u8; p.sig_bytes()];
@@ -223,6 +264,42 @@ fn repeated_faults() {
             );
             assert!(r.is_err(), "{what}: released");
             assert!(plat.state.fault_count() >= 1, "{what}: not counted");
+            // hardening.md H25: a counter whose digits sum to the target but
+            // whose leading bit is set, taken by the search and the verifier
+            // alike (bit 64: the zero test skipped); the second decoding
+            // refuses it.
+            if p.wotsc_zero != 0 {
+                TEST_REPEAT.store(64, Relaxed);
+                TEST_REPEAT_HITS.store(0, Relaxed);
+                let mut plat = Mock::new();
+                let r = trezor_slh::sign_checked(
+                    p,
+                    b,
+                    &mut *plat,
+                    trezor_slh::SignMode::Redundant,
+                    &key,
+                    MSG,
+                    Some(&ks[..usize::from(p.n)]),
+                    None,
+                    &mut sig,
+                );
+                TEST_REPEAT.store(0, Relaxed);
+                println!(
+                    "{what}, a counter with its zero bit set taken everywhere: {}, {} counted",
+                    if r.is_err() { "refused" } else { "RELEASED" },
+                    plat.state.fault_count()
+                );
+                assert_ne!(
+                    TEST_REPEAT_HITS.load(Relaxed) & 64,
+                    0,
+                    "{what}: zero bit hook"
+                );
+                assert!(r.is_err(), "{what}: zero bit: released");
+                assert!(
+                    plat.state.fault_count() >= 1,
+                    "{what}: zero bit: not counted"
+                );
+            }
         }
     }
 }

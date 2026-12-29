@@ -1004,6 +1004,9 @@ static uint32_t g_ecc, g_windows, g_ecc_in = UINT32_MAX;
 static uint32_t g_ecc_val = 2;
 // A window whose flags rise late, at its second read (UINT32_MAX: none).
 static uint32_t g_ecc_late = UINT32_MAX, g_ecc_reads;
+// A window whose flags rise only as it closes, after every read
+// (UINT32_MAX: none).
+static uint32_t g_ecc_end = UINT32_MAX;
 static bool g_ecc_open;
 void slh_memory_begin(void) {
   g_ecc = 0;
@@ -1017,6 +1020,7 @@ uint32_t slh_memory_errors(void) {
 }
 uint32_t slh_memory_end(void) {
   uint32_t e = g_ecc;
+  if (g_windows - 1 == g_ecc_end) e |= g_ecc_val;
   g_ecc = 0;
   g_ecc_open = false;
   return e;
@@ -1092,13 +1096,81 @@ static int memory_window_test(void) {
   bool outside = windowed(p, &key, msg, sizeof(msg), seed, sig, other,
                           UINT32_MAX, true, false) == len &&
                  slh_fault_count() == 0;
-  bool ok = clean && caught && kept && outside && !g_ecc_open;
+  // hardening.md H27: (a) an error in a step's window, then an abort before
+  // the final check: counted once (it was dropped with the session);
+  // (b) an error in the window of the step that refuses as the caller's
+  // (the message changed before pass 2: uncounted without the error):
+  // counted once.
+  bool aborted, refused;
+  {
+    static slh_sign_session st;
+    slh_fault_reset();
+    STORE_WIPE();
+    g_windows = 0;
+    g_ecc_in = 3;
+    bool b = slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed,
+                            NULL, sig, SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT);
+    for (int k = 0; b && k < 4; k++) (void)slh_sign_step(&st);
+    g_ecc_in = UINT32_MAX;
+    slh_sign_abort(&st);
+    aborted = b && slh_fault_count() == 1;
+    slh_fault_reset();
+    STORE_WIPE();
+    static uint8_t m2[sizeof(msg)];
+    memcpy(m2, msg, sizeof(msg));
+    g_windows = 0;
+    b = slh_sign_begin(&st, p, &fault_vt, &key, m2, sizeof(m2), seed, NULL, sig,
+                       SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT);
+    int r = b ? 1 : -1;
+    // The step that completes pass 1 checks the message before pass 2.
+    for (unsigned k = 0; r == 1 && k + 1 < st.pass_steps; k++) {
+      r = slh_sign_step(&st);
+    }
+    m2[0] ^= 1;  // the caller changes its message before pass 2
+    g_ecc_in = g_windows;  // the next step's window
+    if (r == 1) r = slh_sign_step(&st);
+    g_ecc_in = UINT32_MAX;
+    if (r > 0) slh_sign_abort(&st);
+    refused = b && r < 0 && slh_fault_count() == 1;
+#if SLH_COUNT_REFUSALS
+    // Every refusal counts here, the message check included: case (b) has
+    // no uncounted refusal to test.
+    refused = true;
+#endif
+  }
+  // (c) an error that rises in the last step's window after the final check
+  // (the release runs there; the window closes later): finish refuses and
+  // counts it, instead of releasing.
+  bool late;
+  {
+    static slh_sign_session st;
+    slh_fault_reset();
+    STORE_WIPE();
+    g_windows = 0;
+    bool b = slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed,
+                            NULL, sig, SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT);
+    int r = b ? 1 : -1;
+    while (r == 1) {
+      // Only the last step's window (the final check runs in it).
+      g_ecc_end = st.step + 1 == st.steps ? g_windows : UINT32_MAX;
+      r = slh_sign_step(&st);
+    }
+    g_ecc_end = UINT32_MAX;
+    size_t lf = slh_sign_finish(&st);
+    late = b && r == 0 && lf == 0 && slh_fault_count() == 1;
+  }
+  bool ok = clean && caught && kept && outside && aborted && refused && late &&
+            !g_ecc_open;
   printf(
       "memory windows: an error in a step %s, %s across a one-shot "
-      "signature; flags between the steps %s  %s\n",
+      "signature; flags between the steps %s; then an abort %s; in a step "
+      "refused as the caller's %s  %s\n",
       caught ? "refused, counted" : "NOT CAUGHT",
       kept ? "still caught" : "LOST", outside ? "ignored" : "REFUSED",
+      aborted ? "counted" : "NOT COUNTED", refused ? "counted" : "NOT COUNTED",
       ok ? "ok" : "FAIL");
+  printf("memory windows: an error after the final check %s\n",
+         late ? "refused at finish, counted" : "RELEASED OR NOT COUNTED");
   slh_fault_reset();
   STORE_WIPE();
   return !ok;
@@ -1107,6 +1179,61 @@ static int memory_window_test(void) {
 #endif
 
 #if SLH_MASK_OUTPUT
+#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_MASK_OUTPUT
+// hardening.md H26, the mask key: a session whose draw is skipped (skip
+// 4096: the seed left as poison) or whose seed is not absorbed in one of the
+// two derivations (skip 8192) is refused at begin and counted; a normal
+// session after them begins.
+static int mask_key_test(void) {
+  const slh_params *p = &FAULT_SET;
+  fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
+  fault_vt.msg_family = FAULT_BACKEND.msg_family;
+  uint8_t seed[3 * SLH_MAX_N];
+  for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 9 + 2);
+  const uint8_t msg[] = "mask key";
+  static uint8_t sig[17408];
+  slh_key key;
+  slh_keygen(p, &fault_vt, &key, seed, NULL);
+  g_calls = 0;
+  g_fault_at = UINT64_MAX;
+  bool ok = true;
+  const uint32_t skips[2] = {4096, 8192};
+  const char *what[2] = {"the draw skipped", "the seed not absorbed"};
+  for (int i = 0; i < 2; i++) {
+    slh_fault_reset();
+    STORE_WIPE();
+    slh_test_skip = skips[i];
+    slh_test_hits = 0;
+    slh_sign_session st;
+    bool begun = slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg),
+                                seed, NULL, sig, SLH_STEPS_REDUNDANT);
+    slh_test_skip = 0;
+    bool hit = (slh_test_hits & skips[i]) != 0;
+    bool c = hit && !begun && slh_fault_count() == 1;
+    if (begun) slh_sign_abort(&st);
+    printf("mask key, %s: %s  %s\n", what[i],
+           !hit     ? "HOOK NOT HIT"
+           : begun  ? "BEGUN"
+                    : (slh_fault_count() ? "refused, counted"
+                                         : "refused, NOT COUNTED"),
+           c ? "ok" : "FAIL");
+    ok &= c;
+  }
+  slh_fault_reset();
+  STORE_WIPE();
+  slh_sign_session st;
+  bool normal = slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed,
+                               NULL, sig, SLH_STEPS_REDUNDANT);
+  if (normal) slh_sign_abort(&st);
+  printf("mask key, a normal session after them: %s  %s\n",
+         normal ? "begun" : "REFUSED", normal ? "ok" : "FAIL");
+  ok &= normal;
+  slh_fault_reset();
+  STORE_WIPE();
+  return !ok;
+}
+#endif
+
 // Bytes of a and b that agree, of len.
 static size_t agreeing(const uint8_t *a, const uint8_t *b, size_t len) {
   size_t same = 0;
@@ -1502,19 +1629,36 @@ static int layer_routes_test(void) {
   g_calls = 0;
   g_fault_at = UINT64_MAX;
   bool ok = true;
-  // A.
-  slh_fault_reset();
-  STORE_WIPE();
-  slh_test_repeat = 8;
-  slh_test_repeat_hits = 0;
-  size_t l = slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, &key, msg,
-                              sizeof(msg), seed, NULL, sig);
-  slh_test_repeat = 0;
-  bool a = (slh_test_repeat_hits & 8) && l == 0 && slh_fault_count() >= 1;
-  printf("layer tree, a fixed-point store skipped in every pass: %s  %s\n",
-         l ? "RELEASED"
-           : (slh_fault_count() ? "refused, counted" : "refused, NOT COUNTED"),
-         a ? "ok" : "FAIL");
+  // A, over 16 messages: the passes skip the same parent only where their
+  // random orders put the same one first (1/8 for 128s's 8 parents: the
+  // shuffle's limit, gaps.md G31); every refusal counted, the releases
+  // about that rate (one sample used to pass or fail by the RNG stream).
+  size_t l = 0;
+  unsigned released = 0, refused = 0, uncounted = 0, hits = 0;
+  for (int t = 0; t < 16; t++) {
+    uint8_t mt[sizeof(msg)];
+    memcpy(mt, msg, sizeof(msg));
+    mt[0] ^= (uint8_t)t;
+    slh_fault_reset();
+    STORE_WIPE();
+    slh_test_repeat = 8;
+    slh_test_repeat_hits = 0;
+    l = slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, &key, mt,
+                         sizeof(mt), seed, NULL, sig);
+    slh_test_repeat = 0;
+    hits += (slh_test_repeat_hits & 8) != 0;
+    if (l) {
+      released++;
+    } else {
+      refused++;
+      uncounted += slh_fault_count() == 0;
+    }
+  }
+  bool a = hits == 16 && uncounted == 0 && released <= 6;
+  printf(
+      "layer tree, a fixed-point store skipped in every pass: %u of 16 "
+      "refused (%u uncounted), %u released (the shuffle's limit, G31)  %s\n",
+      refused, uncounted, released, a ? "ok" : "FAIL");
   ok &= a;
 #if SLH_HAVE_BONSAI
   // B.
@@ -1741,6 +1885,28 @@ static int wotsc_first_test(void) {
     ok &= g;
     slh_fault_reset();
     STORE_WIPE();
+    // hardening.md H25: a counter whose digits sum to the target but whose
+    // leading bit is set, taken by the search and the verifier alike (repeat
+    // bit 64: the zero test skipped in both); the second decoding refuses it.
+    if (p->wotsc_zero != 0) {
+      slh_test_repeat = 64;
+      slh_test_repeat_hits = 0;
+      l = slh_sign_checked(p, vt, SLH_SIGN_REDUNDANT, &key, m, sizeof(m), NULL,
+                           NULL, sig);
+      slh_test_repeat = 0;
+      bool zh = (slh_test_repeat_hits & 64) != 0;
+      bool z = zh && l == 0 && slh_fault_count() >= 1;
+      printf("%s, a counter with its zero bit set taken everywhere: %s  %s\n",
+             p->name,
+             !zh  ? "HOOK NOT HIT"
+             : l  ? "RELEASED"
+                  : (slh_fault_count() ? "refused, counted"
+                                       : "refused, NOT COUNTED"),
+             z ? "ok" : "FAIL");
+      ok &= z;
+      slh_fault_reset();
+      STORE_WIPE();
+    }
 #endif
   }
   return !ok;
@@ -2234,6 +2400,9 @@ int main(int argc, char **argv) {
 #endif
 #if SLH_MASK_OUTPUT
     failed += mask_test();
+#endif
+#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_MASK_OUTPUT
+    failed += mask_key_test();
 #endif
 #if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_HAVE_VERIFY
     failed += r_twice_test();

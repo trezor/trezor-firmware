@@ -645,6 +645,13 @@ pub(crate) fn digits_diff(p: &Params, src: &[u8], off: usize, digits: &[u8; MAX_
         (8 * p.n() / lw).min(len)
     };
     let (mut d, mut sum) = (0u32, 0u32);
+    // WOTS+C: the leading bits before off must be zero too (hardening.md
+    // H25): decoded once, a zero test skipped in both passes and the
+    // verifier signed a counter below the first acceptable one with another
+    // digit vector, and the first-counter scan passed it.
+    if p.wotsc() {
+        d |= bits_slow(src, 0, off) as u32;
+    }
     let mut i = 0;
     while black_box(i) < m {
         let v = bits_slow(src, off + i * lw, lw) as u32;
@@ -756,7 +763,13 @@ pub(crate) fn wots_digits<B: Backend + ?Sized>(
 /// its digits sum to the target but read a second way differ (a fault).
 fn wotsc_encode(p: &Params, enc: &[u8], digits: &mut [u8; MAX_WOTS_LEN]) -> Option<bool> {
     let (lw, zero) = (p.log2_w(), usize::from(p.wotsc_zero));
-    if zero != 0 && bits(enc, 0, zero) != 0 {
+    // Host tests (repeat bit 64): the zero test skipped, in the search and
+    // the verifier (both come here).
+    #[cfg(slh_test_hooks)]
+    let skipped = TEST_REPEAT.load(core::sync::atomic::Ordering::Relaxed) & 64 != 0;
+    #[cfg(not(slh_test_hooks))]
+    let skipped = false;
+    if zero != 0 && bits(enc, 0, zero) != 0 && !skipped {
         return Some(false);
     }
     let mut sum = 0u32;
@@ -776,6 +789,12 @@ fn wotsc_encode(p: &Params, enc: &[u8], digits: &mut [u8; MAX_WOTS_LEN]) -> Opti
     }
     if sum != u32::from(p.wotsc_sum) {
         return Some(false);
+    }
+    // Host tests (repeat bit 64): a counter with a leading bit set, its
+    // digits summing to the target, taken.
+    #[cfg(slh_test_hooks)]
+    if zero != 0 && bits(enc, 0, zero) != 0 {
+        let _ = test_repeat(64);
     }
     // Host tests (repeat bit 4): a decoded digit changed after the sum, in
     // every computation; the second decoding must refuse it.

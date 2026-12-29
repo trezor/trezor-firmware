@@ -896,7 +896,7 @@ fn masked_release() {
                 assert_eq!(sig, good, "a good signature released whole");
             }
             1 => {
-                st.abort(&mut sig);
+                st.abort(&mut *plat, &mut sig);
                 assert!(agreeing(&sig) <= chance, "readable after an abort");
             }
             _ => {
@@ -1332,4 +1332,55 @@ fn parameter_set() {
         assert!(r.is_err(), "signed under another set than the key's");
         assert_eq!(plat.state.fault_count(), 1, "not counted");
     }
+}
+
+/// hardening.md H26, the mask key (test_slh_sign.c's mask_key_test): a
+/// session whose draw is skipped (skip 4096) or whose seed is not absorbed
+/// in one of the two derivations (skip 8192) is refused at begin and
+/// counted; a normal session after them begins.
+#[test]
+fn mask_key() {
+    if !(config::HAVE_REDUNDANT && config::MASK_OUTPUT) {
+        return;
+    }
+    let p = FAULT_SET;
+    let ks: Vec<u8> = (0..2 * p.sk_bytes() + usize::from(p.n))
+        .map(|i| (i * 9 + 2) as u8)
+        .collect();
+    let key = trezor_slh::keygen(p, &Sha2, &ks, None).unwrap();
+    let mut sig = vec![0u8; p.sig_bytes()];
+    for (skip, what) in [(4096, "the draw skipped"), (8192, "the seed not absorbed")] {
+        let mut plat = Mock::new();
+        plat.state.hooks.skip = skip;
+        let mut s = trezor_slh::SignSession::new(p, &Sha2);
+        let r = s.begin(
+            &mut *plat,
+            &key,
+            b"mask key",
+            Some(&ks[..16]),
+            None,
+            &mut sig,
+            Steps::REDUNDANT,
+        );
+        plat.state.hooks.skip = 0;
+        println!(
+            "mask key, {what}: {r:?}, {} counted",
+            plat.state.fault_count()
+        );
+        assert_ne!(plat.state.hooks.hits & skip, 0, "{what}: hook");
+        assert!(r.is_err(), "{what}: begun");
+        assert_eq!(plat.state.fault_count(), 1, "{what}: not counted once");
+    }
+    let mut plat = Mock::new();
+    let mut s = trezor_slh::SignSession::new(p, &Sha2);
+    let r = s.begin(
+        &mut *plat,
+        &key,
+        b"mask key",
+        Some(&ks[..16]),
+        None,
+        &mut sig,
+        Steps::REDUNDANT,
+    );
+    assert!(r.is_ok(), "a normal session: {r:?}");
 }

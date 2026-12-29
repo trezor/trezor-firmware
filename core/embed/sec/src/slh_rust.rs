@@ -1049,7 +1049,7 @@ pub unsafe extern "C" fn slh_rust_sign_abort(sig: *mut u8, sig_len: usize) {
     if s.signing != 0 {
         let sig = unsafe { opt_mut(sig, sig_len) }.unwrap_or(&mut []);
         // SAFETY: the mark says a session is there.
-        unsafe { s.sign.assume_init_mut() }.abort(sig);
+        unsafe { s.sign.assume_init_mut() }.abort(plat(), sig);
     }
     sign_end(s);
 }

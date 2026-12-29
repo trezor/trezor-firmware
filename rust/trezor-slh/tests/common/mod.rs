@@ -226,9 +226,16 @@ pub struct Mock {
     /// A window whose flags rise late, at its second read.
     pub ecc_late: Option<u32>,
     pub ecc_reads: u32,
+    /// A window whose flags rise only as it closes (after every read).
+    pub ecc_end: Option<u32>,
 }
 
 impl Mock {
+    /// Another RNG stream (each run of a statistical test its own).
+    pub fn reseed(&mut self, seed: u32) {
+        self.x = seed | 1;
+    }
+
     pub fn new() -> Box<Self> {
         Box::new(Mock {
             state: State::new(),
@@ -241,6 +248,7 @@ impl Mock {
             ecc_val: 2,
             ecc_late: None,
             ecc_reads: 0,
+            ecc_end: None,
         })
     }
 
@@ -286,7 +294,10 @@ impl Platform for Mock {
         self.ecc
     }
     fn memory_end(&mut self) -> u32 {
-        let e = self.ecc;
+        let mut e = self.ecc;
+        if self.ecc_end == Some(self.windows.wrapping_sub(1)) {
+            e |= self.ecc_val;
+        }
         self.ecc = 0;
         self.ecc_open = false;
         e

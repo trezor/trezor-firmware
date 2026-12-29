@@ -40,6 +40,9 @@ want it. What remains open, and the limits of these measures:
 | [H22](#h22-the-benchmark-interface-refused-in-production) | The benchmark interface refused in production | an `#error` under `SLH_PRODUCTION` | SK returned and signing under a caller's key in a production build |
 | [H23](#h23-the-first-wotsc-counter) | The first WOTS+C counter | the signer's final verification hashes every counter below the signed one and refuses if one is acceptable, by a test written apart from the search's | a fault on the first acceptable counter in both passes: one key signing one root with two digit vectors (Bonsai, leanSPHINCS) |
 | [H24](#h24-the-parameter-set-bound-to-the-key) | The parameter set bound to the key | only admissible sets (a table of each set with its digest); the key records its set's digest; begin checks the stored pointer, the final check hashes the set again into the error word and the release key | a set or a pointer changed by one fault, before or after begin's checks, signing under a set the key was not made for |
+| [H25](#h25-the-wotsc-zero-bits-decoded-twice) | The WOTS+C zero bits decoded twice | the second decoding checks the leading zero bits as well as the digits and their sum | a counter with a leading bit set, taken by both passes and the verifier, signing a second digit vector |
+| [H26](#h26-the-mask-key-unique-across-boots) | The mask key unique across boots | the draw checked to have landed, a secret drawn once per boot, the key derived twice and compared | one skip replaying the mask key across boots, so that an aborted session's buffer became readable |
+| [H27](#h27-memory-errors-counted-when-a-session-ends) | Memory errors counted when a session ends | a window's flags counted when its step refuses, a session's collected flags counted at abort and early finish | ECC flags dropped with a refused or aborted session, so RAM flips went uncounted |
 
 ## Release
 
@@ -97,7 +100,7 @@ default in the per-root mode).**
   count; the seed buffer starts as poison, not zeros) and never the same
   twice in a boot. Across boots it is: the count restarts and nothing
   checks that the draw landed, so one skip a session replays K
-  ([G34](gaps.md#g34-the-mask-key-replayed-across-boots)). Each offset is written once per session, so the buffer
+  ([H26](#h26-the-mask-key-unique-across-boots), now closed). Each offset is written once per session, so the buffer
   is a one-time pad: nothing of a unit, nor of the difference between a
   faulty and a correct one, shows.
 - **The copy check** (`SLH_HARDEN_COPY`) unmasks what it wrote back into the
@@ -816,6 +819,105 @@ fell back to SHA-2 for an unknown variant.
 **Left.** The backend is not in the digest (another hash changes PK.root;
 the same hash in another backend is the same signature); Rust's backend is a
 trait object with no inverse.
+
+### H25: The WOTS+C zero bits decoded twice
+
+**Why.** The second decoding of WOTS+C digits (`digits_diff`, Rust the
+same; [SLH_DECODE_TWICE](#h23-the-first-wotsc-counter)) read the digits from bit `wotsc_zero` on and checked
+them and their sum, not the leading zero bits (Bonsai has one). An attacker
+computes offline, from public data, a counter below the signer's first
+acceptable one whose digits sum to the target but whose zero bit is set;
+skipping the zero test there in both passes' searches and in the verifier
+made all three take it, the first-counter scan ([H23](#h23-the-first-wotsc-counter)) passed (no counter
+below is acceptable), and a key signed a second digit vector: three faults,
+about half of messages. Found by the review of 2026-12-29 (G37);
+reproduced: with the test hook below and the check removed, the signature
+is released.
+
+**What it does.** `digits_diff` ORs the leading `off` bits into its
+difference (`off` is `wotsc_zero` for WOTS+C, 0 for WOTS): a set bit is a
+difference, refused and counted.
+
+**Tests.** C `wotsc_first_test`, Rust `repeated_faults`: repeat bit 64 skips
+the zero test in the search and the verifier; a Bonsai signature that takes
+a counter with its zero bit set is refused and counted (released without
+the check).
+
+**Cost.** A loop over one bit, per decoding.
+
+### H26: The mask key unique across boots
+
+**Why.** The masked release ([H1](#h1-masked-release)) is a one-time pad only while the
+mask key K never repeats: a clean release under the same K gives the
+keystream, and with it every aborted session's buffer. K was SHA-256(8 RNG
+words ‖ a count ‖ SK.prf), the count restarting at every boot: one skipped
+draw loop left the poisoned seed (the same K in the first session of every
+boot), one skipped absorption of the seed left SK.prf alone (the same K in
+every session). One skip a session, after one clean run, made an aborted
+session's units readable, so a fault repeated in both passes was read out
+before the final verification would refuse it, uncounted (G35). Found by
+the review of 2026-12-29 (G34).
+
+**What it does.**
+- **The draw checked.** `mask_draw` fills a poisoned buffer from the RNG
+  and refuses unless the loop ran to its end, no word is still the poison
+  and the words are not all equal (an RNG stuck on a value).
+- **A secret drawn once per boot**, with the same check, goes into K with
+  the session's seed and count: K differs across boots even where a
+  session's draw is skipped, unless the boot's draw is attacked too.
+- **K derived twice.** The same bytes hashed again in a separate context,
+  split another way; a difference (a skipped update in either) refuses.
+
+A refusal here is a fault, counted, before anything is written but R
+(wiped). Rust the same (`State::mask_boot`).
+
+**Tests.** C `mask_key_test`, Rust `mask_key`: the draw skipped (skip 4096)
+and the seed not absorbed (skip 8192) are each refused at begin and counted
+once; a normal session after them begins.
+
+**Cost.** Eight more RNG words once a boot, one more SHA-256 of 100 bytes
+a session.
+
+**Left.** Uniqueness across boots still rests on the RNG (the session's
+draw and the boot secret): a repeat now needs both draws defeated, the
+boot's at boot, against one skip before. A rollback-resistant boot epoch (a
+persistent counter, the Optiga's or flash) as the key's nonce would not
+rest on the RNG (Codex's design review of 2026-12-29); it costs a
+persistent write per boot.
+
+### H27: Memory errors counted when a session ends
+
+**Why.** A memory-check window's ECC flags ([H5](#h5-memory-check-windows)) went into the session
+only while it was still active, and only the final check counted them: a
+step that refused dropped its window's flags with the session, and an
+abort, a new begin, the idle timeout or an early finish dropped all of
+them. A double-bit flip of state kept in RAM between steps, timed the same
+in both passes, was therefore never counted when the session ended before
+the final check (with G35, at will). Found by the review of 2026-12-29
+(G36).
+
+**What it does.** When a window closes on a step (or a begin) that ended
+the session, its flags are counted unless that step already counted a
+fault (so one event is counted once); `slh_sign_abort` and a finish before
+the last step count the flags the session collected (Rust `abort` now takes
+the platform to count). A flip made between steps is flagged when the next
+step reads it, inside that step's window (ECC detects on read; the flags do
+not rise outside a window anyway, ST's erratum). The release runs in the
+last step after the final check, so a flag raised there after the check
+reached the session only as the window closed, and a finish that succeeded
+discarded it uncounted, with no injected fault (Codex's design review of
+2026-12-29): such a finish now counts it and refuses, wiping the buffer (a
+flag present at the final check refused there, so each event counts
+once).
+
+**Tests.** C `memory_window_test`: an error in a step's window, then an
+abort, counted once; an error in the window of the step that refuses as the
+caller's (the message changed before pass 2), counted once; an error that
+rises as the last step's window closes, after the final check, refused at
+finish and counted. Rust `memory_error_then_abort`,
+`memory_error_after_final_check`.
+
+**Cost.** None measurable.
 
 ## Cost
 

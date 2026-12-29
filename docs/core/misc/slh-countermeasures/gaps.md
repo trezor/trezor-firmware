@@ -41,12 +41,9 @@ counting it.
 | [G29](#g29-open-items-of-the-second-review) | keygen computed once (route D); decode-twice checks the decoded positions, not the copies used (E); R grinding trusts pass 1's candidate (F); the RAMCFG interrupt routed non-secure; the stack scrub test blind to the entry's frame; the HASH guard one way | various | medium to low | listed | open |
 | [G30](#g30-what-the-hardening-leaves-open) | what the hardening measures leave open (interleaved mode, a skipped count, the memory check's reach, the store's provisioning, RNG recovery, TAMPPRIV, public defines) | various | low to medium | listed per item | open |
 | [G31](#g31-the-node-below-a-layer-root) | the layer tree's near-root levels have one or two parents: the same H call skipped in both passes leaves a stale node in the authentication path, which the verifier climbs too | physical, 2 faults, 1/4 an attempt | high: breaks the hardened level, every set with d >= 2 | the authentication-path nodes of the top cut levels recomputed apart and compared | open |
-| [G32](#g32-a-fors-trees-inner-nodes) | FORS trees are built in index order: one skipped `thash` at the same index in both passes puts a stale node into the authentication path | physical, 2 faults, about 1/35 an attempt | high for Bonsai and leanSPHINCS-160 | an order inside each FORS tree and the near-root recheck of G31 | open |
-| [G33](#g33-r-derived-twice-by-the-same-code) | both derivations of R run the same function: one skip of the message absorption in each makes R independent of the message, every signature valid | physical, 2 faults a signature, nothing counted | medium to high (Bonsai, leanSPHINCS-160) | the second derivation built another way; absorbed lengths checked into `r_diff` | open |
-| [G34](#g34-the-mask-key-replayed-across-boots) | the mask key repeats across boots: its count restarts at boot and nothing checks that the RNG words landed | physical + coreapp, 1 skip a session after one clean run | high: removes the masked release | the mask base derived twice and compared, the draw checked, a per-boot secret | open |
-| [G35](#g35-sessions-that-end-uncounted) | abort, a new begin, the idle timeout, a mismatched finish and "caller changed" end a session uncounted; the lockout is in RAM | coreapp, 0 faults | high with G34, medium alone: free, unlimited tries | count every end without a release once pass 2 has written; the persistent store required | open |
-| [G36](#g36-memory-errors-dropped-with-a-refused-step) | a window's ECC flags are kept only while the session is active and counted only in the final check: a refused step or an abort drops them | physical + coreapp, 2 RAM flips | high with G35 | flags counted when each window closes | open |
-| [G37](#g37-the-wotsc-zero-bit-decoded-once) | WOTS+C's leading zero bits are not in `digits_diff`: a counter that fails only on them, skipped in both passes and the verifier, signs a second digit vector | physical, 3 faults (Bonsai) | medium (the level of H23) | the zero bits in the second decoding | open |
+| [G32](#g32-a-fors-trees-inner-nodes) | FORS trees are built in index order: one skipped `thash` at the same index in both passes puts a stale node into the authentication path | physical, 2 faults, about 1/35 an attempt | high for Bonsai and leanSPHINCS-160 | an independent replay of the authentication path (4 faults), or an in-tree order with a top recheck (1/290 an attempt): by measurement | open |
+| [G33](#g33-r-derived-twice-by-the-same-code) | both derivations of R run the same function: one skip of the message absorption in each makes R independent of the message, every signature valid | physical, 2 faults a signature, nothing counted | medium to high (Bonsai, leanSPHINCS-160) | absorbed lengths checked into `r_diff` and pass 2's own absorption loop (4 faults for a skipped update or block call); a skip inside the shared primitive stays at 2 (no second implementation: flash, and SHA-2 on the peripheral in both passes) | open |
+| [G35](#g35-sessions-that-end-uncounted) | abort, a new begin, the idle timeout, a mismatched finish and "caller changed" end a session uncounted; the lockout is in RAM | coreapp, 0 faults | medium: free, unlimited tries (high before H26 closed the mask key's replay) | count every end without a release once pass 2 has written; the persistent store required | open |
 | [G38](#g38-the-production-gate) | the production rule requires only redundancy and the digest length: interleaved mode, every other countermeasure off, the RAM lockout, half-applied defines, `SLH_TEST_HOOKS=0`, C and Rust parsing apart | developer, then 1-2 faults | high (latent: no production image yet) | one production gate in C and Rust requiring every countermeasure; switches parsed once | open |
 | [G39](#g39-what-the-production-interface-must-do) | what the production interface must do: approve the message in secmon, derive keys per set, copy the message in, no mode flags, the schemes' framing, a per-key count | coreapp/kernel, 0 faults | critical for a production interface | listed | requirement |
 
@@ -281,9 +278,38 @@ through the same bottom leaf is cheap: Bonsai and leanSPHINCS-160 (2^20 to
 route (the FORS public key's compression) is the same consequence through
 three faults.
 
-**What would close it.** An order inside each FORS tree (the two-level
-in-tree shuffle in [shuffles](shuffles.md) estimates 1/57,344 for 128s) and the
-recheck of [G31](#g31-the-node-below-a-layer-root) near the tree's root.
+**What would not close it.** Hashing each inner node twice and comparing
+catches a skipped hash only: a skipped store onto the treehash stack (a
+stale left child), a skipped load of the left child into the pair and a
+wrong leaf in a sibling subtree each give a consistent wrong node that a
+second hash over the same inputs agrees with. The authentication path's
+sibling subtrees hold every leaf but the revealed one, so nearly the whole
+tree needs coverage (Codex's design review of 2026-12-29, checked against
+`tree_build`).
+
+**What would close it.** Two designs, to be chosen by measurement:
+
+- **D, an independent replay of the authentication path:** once a tree's
+  slice is written, rebuild every sibling subtree from scratch (its own
+  leaves, a separate stack, a separate entry point to the hash, the
+  addresses derived again from the tree and leaf index) and compare with
+  the serialized path; refuse and count a difference. Four faults,
+  deterministic, covering hashes, stores and leaves. Cost: about one more
+  FORS tree a tree and pass (2^a - 1 - a parents and 2^a - 1 leaves): an
+  estimated 10-25 % of a signature, more with the top cache; the hardware
+  `fors_tree` routine stays the producer.
+- **B, an order inside each FORS tree with a top recheck:** build each
+  tree's 2^4 subtrees in a random order (the backend's `fors_tree` at each
+  subtree's offset, so the hardware path stays) and combine the top four
+  levels in a buffer, recomputing them from their children at another
+  moment ([G31](#g31-the-node-below-a-layer-root)'s fix). Still two faults, but the passes must hit the same
+  subtree: about 1/16 x 1/k an attempt (1/290 for Bonsai, against 1/35),
+  misses counted; 15 extra H calls a tree. It relies on the lockout bounding
+  the attempts ([G35](#g35-sessions-that-end-uncounted)).
+
+Plan: build D behind a switch, measure it on the Safe 7 for 128s, Bonsai
+and leanSPHINCS-160 (with the flash column), adopt it if the cost is
+acceptable, else B.
 
 ### G33: R derived twice by the same code
 
@@ -303,37 +329,24 @@ about 2,000 such signatures, Li et al.). Two precise faults a signature,
 on Bonsai and leanSPHINCS-160 (R deterministic). The same holds for
 `h_msg`: its three computations run the same code.
 
-**What would close it.** Build the second derivation another way (the
-message absorbed in other pieces, through another call path), and after
-each absorption check the hash state's length counter (BLAKE2b's `t`, the
-SHA-256 bit count) against the expected length, into `r_diff` (and the
-error word for `h_msg`): a skipped update is then a counted difference.
+**What would close it, within the constraints.** Both passes keep SHA-2
+on the HASH peripheral (signing time), and there is no flash for a second
+BLAKE2b or Keccak (Bonsai, leanSPHINCS-160): a different implementation in
+pass 2, which would close every case, is not available. What is (design
+discussed with Codex, 2026-12-29):
 
-### G34: the mask key replayed across boots
+| skip defended | measure | faults then |
+|---|---|---|
+| a whole update of the message (the route above) | after absorbing, the hash state's own count against the expected total, into `r_diff` (into the error word for `h_msg`, `zip_digest` and leanSPHINCS-160's digest): the HMAC's inner `bitcount` before `hmac_sha256_Final` (which reuses the context for the outer hash), BLAKE2b's `t` plus `buflen`, a block count kept by the Keccak and SHAKE wrappers (their `pos` is only the position in a block), the peripheral's own input count where readable | 4 |
+| the call that processes one block, in the absorption loop | pass 2 absorbs through its own loop and call site into the same compression routine (that loop only duplicated, about 100-200 bytes), the message in other pieces (bit-exact: the same byte stream) | 4 |
+| a skip inside the shared compression routine or the peripheral's driver (its message-word load) | the same code in both passes: no structural defence; a random delay before each derivation (`SLH_RANDOM_DELAYS`) so that the same skip at the same moment needs a precise trigger | 2 (harder in practice) |
 
-Found by the review of 2026-12-29 (release path); the code checked.
-
-**Where.** `slh_steps.c` `begin_body` (Rust `steps.rs` the same): K =
-SHA-256(8 RNG words ‖ count ‖ SK.prf), the count a RAM static
-(`mask_count`) that restarts at 1 every boot; the RNG words are written into
-a seed buffer poisoned with 0x6D, and nothing checks that they landed.
-
-**The issue.** One skipped draw loop leaves K = f(poison, count, SK.prf):
-the same in the first session of every boot. One skipped
-`sha256_Update(&c, seed, ...)` leaves K = SHA-256(SK.prf): the same in
-every session. A clean signature with the same skip gives the keystream
-(masked buffer XOR released signature). From then on, every session the
-attacker gives the same skip has a readable buffer: a faulty unit that both
-passes agreed on (a fault repeated in both passes, which only the final
-verification would refuse) is read out and the session aborted, uncounted
-([G35](#g35-sessions-that-end-uncounted)). This removes [H1](hardening.md#h1-masked-release)'s barrier for one fault a session: H1's
-"never the same twice in a boot" is true, and beside the point.
-
-**What would close it.** Derive the mask base twice through separate calls
-and compare (refuse and count a difference); check positively that the
-draw landed (the seed is not the poison, a word that counts the draws);
-mix in a secret drawn at secmon start (or derived from a device key), so
-that K cannot repeat across boots even with the RNG skipped.
+The last row stays open for the deterministic-R sets: an R that no longer
+depends on part of the message lets the attacker vary that part and grind
+digests offline. The FIPS sets with a random `opt_rand` are not exposed (R
+stays unpredictable unless the draw is attacked too). Each row to be
+confirmed by a fault-simulation campaign that skips the same instruction in
+both derivations.
 
 ### G35: sessions that end uncounted
 
@@ -354,7 +367,7 @@ repeated in both passes: [G31](#g31-the-node-below-a-layer-root), [G32](#g32-a-f
 being counted: abort before the last step, or change a byte so the final
 check blames the caller. Misses that are counted are cleared by a power
 cycle. Together with the step-refusal oracle of the benchmark interface,
-the attacker calibrates without limit. With [G34](#g34-the-mask-key-replayed-across-boots), the aborted session's
+the attacker calibrates without limit. With [H26](hardening.md#h26-the-mask-key-unique-across-boots), the aborted session's
 units are readable.
 
 **What would close it.** Count every end without a release once pass 2 has
@@ -363,47 +376,6 @@ mismatched finish, `caller_changed`), persistently: `SLH_FAULT_STORE` with
 `SLH_COUNT_REFUSALS` in production ([G38](#g38-the-production-gate)). A user's cancel after confirming,
 during pass 2, is rare enough to count. Bound the caller's
 "changed" refusals per boot.
-
-### G36: memory errors dropped with a refused step
-
-Found by the review of 2026-12-29 (release path); the code checked.
-
-**Where.** `slh_sign_step` keeps a window's ECC flags (`slh_memory_end`) in
-`s->mem_err` only while the session is still active, and `final_check`
-counts them. A step that refuses zeroes the session first; an abort drops
-everything.
-
-**The issue.** State that stays in RAM between steps (`s->a.node`,
-`s->a.digest`) can be flipped at the same step boundary in both passes (the
-caller sets the timing): a double-bit flip that ECC detects but nothing
-counts, because the session never reaches the final check ([G35](#g35-sessions-that-end-uncounted)), gives
-consistent faulty units (a layer's WOTS signature over a flipped node, FORS
-secrets at flipped indices). On T3T2 (no ECC, [G30](#g30-what-the-hardening-leaves-open)) single-bit flips leave
-no flag at all. Between steps no window is open at all ([H5](hardening.md#h5-memory-check-windows)).
-
-**What would close it.** Count the flags when each window closes (in
-`slh_sign_step` and begin), including in steps that refuse; read them once
-more at the start of each step for what happened between steps.
-
-### G37: the WOTS+C zero bit decoded once
-
-Found by the review of 2026-12-29 (shared values); read from the code.
-
-**Where.** `slh_sign.c` `digits_diff` (the second decoding,
-`SLH_DECODE_TWICE`), Rust `core.rs` the same: for WOTS+C it reads the digits
-from bit `wotsc_zero` on and checks them and their sum, not the leading
-zero bits. Bonsai has `wotsc_zero` = 1.
-
-**The issue.** The attacker computes offline, from public data, a counter
-c' below the signer's first acceptable counter whose digits sum to the
-target but whose zero bit is set. Skipping the zero test at c' in both
-passes' searches and in the verifier's check makes all three accept c'; the
-first-counter scan ([H23](hardening.md#h23-the-first-wotsc-counter)) passes, as no counter below c' is acceptable; a
-key signs a second digit vector. About half of messages have such a c'.
-Three faults, the level of H23's route.
-
-**What would close it.** The zero bits read and checked in `digits_diff`
-(a few instructions, C and Rust).
 
 ### G38: the production gate
 

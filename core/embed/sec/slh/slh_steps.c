@@ -489,15 +489,52 @@ bool slh_sign_begin_pre(slh_sign_session *s, const slh_params *p,
                         slh_sign_steps steps) {
 #if SLH_MEMORY_CHECK
   slh_memory_begin();
+  uint32_t faults = g_faults;
 #endif
   bool ok = begin_body(s, p, vt, key, pre, pre_len, msg, msg_len, opt_rand,
                        top_cache, sig, steps);
 #if SLH_MEMORY_CHECK
   uint32_t e = slh_memory_end();
-  if (ok) s->mem_err |= e;
+  if (ok) {
+    s->mem_err |= e;
+  } else if (e != 0 && g_faults == faults) {
+    // Refused with a memory error in the window: counted here, as no final
+    // check will see it (hardening.md H27).
+    fault_detected();
+  }
 #endif
   return ok;
 }
+
+#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_MASK_OUTPUT
+#define MASK_BOOT_W 0xB0075EEDu
+// len bytes (a multiple of 4) from the RNG into out, checked to have landed
+// (hardening.md H26): out starts as poison, and every word must differ from
+// it, the words must not all be equal, and the loop must have run to its
+// end. False otherwise (a skipped draw or store, an RNG stuck on a value).
+// A true word equal to the poison is a 2^-32 chance per word.
+static bool mask_draw(uint8_t *out, size_t len) {
+  memset(out, 0x6D, len);
+  volatile size_t i;
+  for (i = 0; i < len; i += 4) {
+#ifdef SLH_TEST_HOOKS
+    if (TEST_SKIP(4096)) {  // host tests: the draw skipped
+      TEST_HIT(4096);
+      continue;
+    }
+#endif
+    slh_store32(out + i, slh_rand32());
+  }
+  uint32_t bad = (uint32_t)(i ^ len), same = 1;
+  uint32_t first = slh_load32(out);
+  for (size_t j = 0; j < len; j += 4) {
+    uint32_t w = slh_load32(out + j);
+    bad |= (uint32_t)(w == 0x6D6D6D6Du);
+    same &= (uint32_t)(w == first);
+  }
+  return bad == 0 && same == 0;
+}
+#endif
 
 static bool begin_body(slh_sign_session *s, const slh_params *p,
                        const slh_hash_vt *vt, const slh_key *key,
@@ -644,22 +681,59 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
 #endif
 #if SLH_MASK_OUTPUT
     {
-      // K: never a value the caller knows (a skipped draw leaves SK.prf and
-      // the count, the seed buffer starts as poison, not zeros) and never
-      // the same twice in a boot (the count), so the masked bytes are a
-      // one-time pad: each offset is written once per session.
+      // K (hardening.md H26): unique per session even across boots, or the
+      // session refused and counted. The masked bytes are a one-time pad
+      // only while K never repeats: a clean release with the same K gives
+      // the keystream, and with it every aborted session's buffer. K used to
+      // repeat across boots with one skip (the count restarts at boot, and a
+      // skipped draw left the poison, a skipped absorption of the seed left
+      // SK.prf alone). Now: the draw is checked to have landed
+      // (mask_draw), a secret drawn once per boot goes in too (so the count
+      // and the boot secret make K unique across boots even with a session's
+      // draw skipped), and K is derived twice through separate calls and
+      // compared.
       static uint32_t mask_count;
+      static uint8_t mask_boot[32];
+      static uint32_t mask_boot_w;  // MASK_BOOT_W once mask_boot is drawn
       uint8_t seed[36];
-      memset(seed, 0x6D, sizeof(seed));
-      for (size_t i = 0; i < 32; i += 4) slh_store32(seed + i, slh_rand32());
+      bool drawn = mask_draw(seed, 32);
+      if (mask_boot_w != MASK_BOOT_W) {
+        drawn = drawn && mask_draw(mask_boot, sizeof(mask_boot));
+        if (drawn) mask_boot_w = MASK_BOOT_W;
+      }
       slh_store32(seed + 32, ++mask_count);
+      uint8_t k2[32];
       SHA256_CTX c;
       sha256_Init(&c);
-      sha256_Update(&c, seed, sizeof(seed));
+#ifdef SLH_TEST_HOOKS
+      if (TEST_SKIP(8192)) {  // host tests: the seed's absorption skipped
+        TEST_HIT(8192);
+      } else
+#endif
+        sha256_Update(&c, seed, sizeof(seed));
+      sha256_Update(&c, mask_boot, sizeof(mask_boot));
       sha256_Update(&c, key->sk_prf, sizeof(key->sk_prf));
       sha256_Final(&c, s->mask_base);
+      // The same bytes again, split another way, in a separate context.
+      SHA256_CTX c2;
+      sha256_Init(&c2);
+      sha256_Update(&c2, seed, 17);
+      sha256_Update(&c2, seed + 17, sizeof(seed) - 17);
+      sha256_Update(&c2, mask_boot, 32);
+      sha256_Update(&c2, key->sk_prf, sizeof(key->sk_prf));
+      sha256_Final(&c2, k2);
+      uint32_t kd = 0;
+      for (size_t i = 0; i < sizeof(k2); i++) kd |= s->mask_base[i] ^ k2[i];
       memzero(seed, sizeof(seed));
+      memzero(k2, sizeof(k2));
       memzero(&c, sizeof(c));
+      memzero(&c2, sizeof(c2));
+      if (!drawn || kd != 0 || mask_boot_w != MASK_BOOT_W) {
+        memzero(s, sizeof(*s));
+        memzero(sig, n);  // R, written by steps_digest
+        fault_detected();
+        return false;
+      }
       mask_key(s->mask_key, s->mask_base, key->pk_root, n, 0);
       // Until the final verification computes one: no root's key.
       for (size_t i = 0; i < n; i++) s->vroot[i] = (uint8_t)~key->pk_root[i];
@@ -1695,11 +1769,20 @@ static int step_body(slh_sign_session *s);
 int slh_sign_step(slh_sign_session *s) {
 #if SLH_MEMORY_CHECK
   slh_memory_begin();
+  uint32_t faults = g_faults;
 #endif
   int r = step_body(s);
 #if SLH_MEMORY_CHECK
   uint32_t e = slh_memory_end();
-  if (s->active) s->mem_err |= e;
+  if (s->active) {
+    s->mem_err |= e;
+  } else if (e != 0 && g_faults == faults) {
+    // The step ended the session with a memory error in its window, and
+    // counted nothing for it: counted here (hardening.md H27). It was
+    // dropped with the session: a double-bit flip made at the same step
+    // boundary in both passes was never counted.
+    fault_detected();
+  }
 #endif
   return r;
 }
@@ -1886,6 +1969,20 @@ size_t slh_sign_finish(slh_sign_session *s) {
     g_counted = 0;
     fault_detected();
   }
+#elif SLH_MEMORY_CHECK
+  // Finished early with memory errors collected (hardening.md H27).
+  if (!done && s->active && s->mem_err != 0) fault_detected();
+#endif
+#if SLH_MEMORY_CHECK
+  // Done, with a memory error raised after the final check (the release
+  // runs in the last step, after it; the last window closed later): counted
+  // and refused, as the released bytes may be wrong (hardening.md H27). A
+  // flag present at the final check already refused there.
+  if (done && s->active && s->mem_err != 0) {
+    fault_detected();
+    done = false;
+    memzero(s->sig, slh_sig_bytes(s->p));
+  }
 #endif
   if (!done && s->active && secure_output(s)) {
     memzero(s->sig, slh_sig_bytes(s->p));
@@ -1899,6 +1996,11 @@ size_t slh_sign_finish(slh_sign_session *s) {
 }
 
 void slh_sign_abort(slh_sign_session *s) {
+#if SLH_MEMORY_CHECK
+  // Memory errors the session collected and no final check will count
+  // (hardening.md H27).
+  if (s->active && s->mem_err != 0) fault_detected();
+#endif
   if (s->active && secure_output(s)) memzero(s->sig, slh_sig_bytes(s->p));
   memzero(s, sizeof(*s));
 }

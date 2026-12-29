@@ -258,7 +258,7 @@ fn session_refusals() {
     s.begin(&mut *plat, &key, msg, None, None, &mut sig, mode)
         .unwrap();
     assert_eq!(s.step(&mut *plat, msg, &mut sig), Ok(Step::More));
-    s.abort(&mut sig);
+    s.abort(&mut *plat, &mut sig);
     assert!(!s.is_active());
     assert_eq!(s.progress(), (0, 0));
     assert_eq!(s.step(&mut *plat, msg, &mut sig), Err(Error::Inactive));
@@ -432,4 +432,85 @@ fn memory_windows() {
     assert_eq!(run(Some(5), false, false), (0, 1, false));
     assert_eq!(run(Some(2), false, true), (0, 1, false));
     assert_eq!(run(None, true, false), (p.sig_bytes(), 0, false));
+}
+
+/// hardening.md H27 (test_slh_sign.c's memory_window_test): an error in a
+/// step's window, then an abort before the final check, is counted once (it
+/// was dropped with the session).
+#[test]
+fn memory_error_then_abort() {
+    if !config::MEMORY_CHECK || !config::HAVE_REDUNDANT || config::REDUNDANT_PER_STEP {
+        return;
+    }
+    let p = &tiny(false);
+    let b: &dyn Backend = &Sha2;
+    let key = trezor_slh::keygen(p, b, &seed(p), None).unwrap();
+    let msg = b"m";
+    let mut plat = Mock::new();
+    let mut sig = vec![0u8; p.sig_bytes()];
+    let mut s = SignSession::new(p, b);
+    plat.ecc_in = Some(2);
+    s.begin(
+        &mut *plat,
+        &key,
+        msg,
+        None,
+        None,
+        &mut sig,
+        Steps::REDUNDANT,
+    )
+    .unwrap();
+    for _ in 0..3 {
+        let _ = s.step(&mut *plat, msg, &mut sig);
+    }
+    plat.ecc_in = None;
+    assert_eq!(plat.state.fault_count(), 0, "counted before the abort");
+    s.abort(&mut *plat, &mut sig);
+    assert_eq!(
+        plat.state.fault_count(),
+        1,
+        "an abort dropped the memory error"
+    );
+}
+
+/// hardening.md H27: a memory error that rises in the last step's window
+/// after the final check (the release runs there; the window closes later)
+/// makes finish refuse and count it, instead of releasing.
+#[test]
+fn memory_error_after_final_check() {
+    if !config::MEMORY_CHECK || !config::HAVE_REDUNDANT || config::REDUNDANT_PER_STEP {
+        return;
+    }
+    let p = &tiny(false);
+    let b: &dyn Backend = &Sha2;
+    let key = trezor_slh::keygen(p, b, &seed(p), None).unwrap();
+    let msg = b"m";
+    let mut plat = Mock::new();
+    let mut sig = vec![0u8; p.sig_bytes()];
+    let mut s = SignSession::new(p, b);
+    s.begin(
+        &mut *plat,
+        &key,
+        msg,
+        None,
+        None,
+        &mut sig,
+        Steps::REDUNDANT,
+    )
+    .unwrap();
+    // The flags rise only as the last step's window closes, after the
+    // final check (which runs in that step).
+    let steps = s.steps();
+    for k in 0..steps {
+        plat.ecc_end = (k + 1 == steps).then_some(plat.windows);
+        let r = s.step(&mut *plat, msg, &mut sig);
+        assert!(r.is_ok(), "step {k}: {r:?}");
+    }
+    plat.ecc_end = None;
+    let len = s.finish(&mut *plat, &mut sig);
+    assert_eq!(
+        len, 0,
+        "released despite a memory error after the final check"
+    );
+    assert_eq!(plat.state.fault_count(), 1, "not counted once");
 }

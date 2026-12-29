@@ -94,6 +94,36 @@ const R_UNSET: u32 = 0xA55A_C33C;
 #[cfg(slh_mask_output)]
 const REL_UNSET: u32 = 0x3CC3_5AA5;
 
+/// `State::mask_boot_w` once the boot secret is drawn (hardening.md H26).
+#[cfg(slh_mask_output)]
+const MASK_BOOT_W: u32 = 0xB007_5EED;
+
+/// `out.len()` bytes (a multiple of 4) from the RNG, checked to have landed
+/// (hardening.md H26): `out` starts as poison, every word must differ from
+/// it, the words must not all be equal, and the loop must have run to its
+/// end. False otherwise (a skipped draw or store, an RNG stuck on a value).
+#[cfg(slh_mask_output)]
+fn mask_draw<P: Platform + ?Sized>(plat: &mut P, out: &mut [u8]) -> bool {
+    out.fill(0x6D);
+    let len = out.len();
+    let mut i = 0;
+    while black_box(i) < len {
+        // (Host tests, bit 4096: the draw skipped.)
+        if !test_skip(plat, 4096) {
+            out[i..i + 4].copy_from_slice(&plat.rand32().to_le_bytes());
+        }
+        i += 4;
+    }
+    let word = |c: &[u8]| u32::from_le_bytes([c[0], c[1], c[2], c[3]]);
+    let first = word(&out[..4]);
+    let (mut bad, mut same) = ((black_box(i) ^ len) as u32, 1u32);
+    for c in out.chunks_exact(4) {
+        bad |= u32::from(word(c) == 0x6D6D_6D6D);
+        same &= u32::from(word(c) == first);
+    }
+    bad == 0 && same == 0
+}
+
 // Why a pass's unit failed, when not for a fault (0): kept as a byte, so
 // the session's data is plain.
 const WHY_GRINDING: u8 = 1;
@@ -579,6 +609,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         sig: &mut [u8],
         steps: Steps,
     ) -> Result<(), Error> {
+        let faults = plat.state().faults;
         if config::MEMORY_CHECK {
             plat.memory_begin();
         }
@@ -587,6 +618,10 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             let e = plat.memory_end();
             if r.is_ok() {
                 self.d.mem_err |= e;
+            } else if e != 0 && plat.state().faults == faults {
+                // Refused with a memory error in the window: counted here,
+                // as no final check will see it (hardening.md H27).
+                fault_detected(plat);
             }
         }
         r
@@ -808,23 +843,64 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             }
             #[cfg(slh_mask_output)]
             {
-                // K: never a value the caller knows (a skipped draw leaves
-                // SK.prf and the count, the seed starts as poison, not
-                // zeros) and never the same twice in a boot (the count), so
-                // the masked bytes are a one-time pad: each offset is
-                // written once per session.
-                let mut seed = [0x6Du8; 36];
-                for c in seed[..32].as_chunks_mut::<4>().0 {
-                    *c = plat.rand32().to_le_bytes();
+                // K (hardening.md H26): unique per session even across
+                // boots, or the session refused and counted. The masked
+                // bytes are a one-time pad only while K never repeats: a
+                // clean release with the same K gives the keystream, and
+                // with it every aborted session's buffer. K used to repeat
+                // across boots with one skip (the count restarts at boot, a
+                // skipped draw left the poison, a skipped absorption of the
+                // seed left SK.prf alone). Now the draw is checked to have
+                // landed (mask_draw), a secret drawn once per boot goes in
+                // too, and K is derived twice through separate calls and
+                // compared.
+                let mut seed = [0u8; 36];
+                let mut drawn = mask_draw(plat, &mut seed[..32]);
+                if plat.state().mask_boot_w != MASK_BOOT_W {
+                    let mut boot = [0u8; 32];
+                    drawn = drawn && mask_draw(plat, &mut boot);
+                    if drawn {
+                        let st = plat.state();
+                        st.mask_boot = boot;
+                        st.mask_boot_w = MASK_BOOT_W;
+                    }
+                    wipe(&mut boot);
                 }
                 let st = plat.state();
                 st.mask_count = st.mask_count.wrapping_add(1);
                 seed[32..].copy_from_slice(&st.mask_count.to_be_bytes());
+                let boot = plat.state().mask_boot;
                 let mut h = Sha256::new();
-                h.update(&seed);
+                // (Host tests, bit 8192: the seed's absorption skipped.)
+                if !test_skip(plat, 8192) {
+                    h.update(&seed);
+                }
+                h.update(&boot);
                 h.update(&key.sk_prf);
                 h.finalize_into(&mut self.d.mask_base);
+                // The same bytes again, split another way, in another
+                // context.
+                let mut h2 = Sha256::new();
+                h2.update(&seed[..17]);
+                h2.update(&seed[17..]);
+                h2.update(&boot);
+                h2.update(&key.sk_prf);
+                let mut k2 = [0u8; 32];
+                h2.finalize_into(&mut k2);
+                let kd = self
+                    .d
+                    .mask_base
+                    .iter()
+                    .zip(&k2)
+                    .fold(0u32, |a, (x, y)| a | u32::from(x ^ y));
                 wipe(&mut seed);
+                wipe(&mut k2);
+                if !drawn || kd != 0 || plat.state().mask_boot_w != MASK_BOOT_W {
+                    wipe(&mut sig[..n]); // R (hardening.md H12)
+                    self.clear(plat);
+                    fault_detected(plat);
+                    return Err(Error::Fault);
+                }
                 self.d.mask_key = crate::core::mask_key(&self.d.mask_base, &key.pk_root[..n], 0);
                 // Until the final verification computes one: no root's key.
                 for (v, k) in self.d.vroot.iter_mut().zip(key.pk_root.iter()) {
@@ -1022,6 +1098,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         msg: Msg<'_>,
         sig: &mut [u8],
     ) -> Result<Step, Error> {
+        let faults = plat.state().faults;
         if config::MEMORY_CHECK {
             plat.memory_begin();
         }
@@ -1030,6 +1107,11 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             let e = plat.memory_end();
             if self.d.active {
                 self.d.mem_err |= e;
+            } else if e != 0 && plat.state().faults == faults {
+                // The step ended the session with a memory error in its
+                // window, and counted nothing for it: counted here
+                // (hardening.md H27).
+                fault_detected(plat);
             }
         }
         r
@@ -2140,6 +2222,18 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             // checks).
             done = done
                 && (!(whole && d.mode_w == REDUNDANT_W) || *black_box(&d.checked_w) == CHECKED_W);
+            // Done, with a memory error raised after the final check (the
+            // release runs in the last step, after it; the last window
+            // closed later): counted and refused, as the released bytes may
+            // be wrong (hardening.md H27). A flag present at the final check
+            // already refused there.
+            if done && config::MEMORY_CHECK && d.mem_err != 0 {
+                done = false;
+                fault_detected(plat);
+                let l = total.min(sig.len());
+                wipe(&mut sig[..l]);
+            }
+            let d = &self.d;
             if done {
                 len = d.off;
             } else {
@@ -2147,6 +2241,10 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                     // Finished before its last step (abort cancels): a
                     // refusal.
                     plat.state().counted = 0;
+                    fault_detected(plat);
+                } else if config::MEMORY_CHECK && d.mem_err != 0 {
+                    // Finished early with memory errors collected
+                    // (hardening.md H27).
                     fault_detected(plat);
                 }
                 // An unfinished signature in the signer's own buffer.
@@ -2178,8 +2276,12 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     }
 
     /// Ends an unfinished session (`slh_sign_abort`): zeroed, and a
-    /// signature in the signer's own buffer wiped.
-    pub fn abort(&mut self, sig: &mut [u8]) {
+    /// signature in the signer's own buffer wiped. Memory errors the session
+    /// collected are counted (hardening.md H27).
+    pub fn abort(&mut self, plat: &mut plat_ty!(), sig: &mut [u8]) {
+        if config::MEMORY_CHECK && self.d.active && self.d.mem_err != 0 {
+            fault_detected(plat);
+        }
         if self.d.active && self.secure_output() && sig.as_ptr() as usize == self.d.sig_addr {
             let l = self.p.sig_bytes().min(sig.len());
             wipe(&mut sig[..l]);
