@@ -923,7 +923,9 @@ fn masked_release() {
 ///   f. a memory error and later a caller's change: counted (a memory
 ///      error is never the caller's), refused;
 ///   g. a corrected memory error in the last step, raised after the final
-///      check's first read: refused and counted, not only a spoiled token.
+///      check's first read: refused and counted, not only a spoiled token;
+///      the last step itself refuses (without `e |= me2` the check passed,
+///      the token alone was spoiled).
 #[test]
 fn release_gate() {
     if !(config::MASK_OUTPUT && config::R_TWICE && config::MEMORY_CHECK) || config::COUNT_REFUSALS {
@@ -966,7 +968,7 @@ fn release_gate() {
         )
         .unwrap();
         let mut k = 0;
-        loop {
+        let last = loop {
             let switching = k + 1 == pass;
             let saved = sig[0];
             if how == 'e' && switching {
@@ -981,8 +983,11 @@ fn release_gate() {
             }
             k += 1;
             if r != Ok(Step::More) {
-                break;
+                break r;
             }
+        };
+        if how == 'g' {
+            assert!(last.is_err(), "case g: the last step did not refuse");
         }
         plat.ecc_in = None;
         plat.ecc_late = None;

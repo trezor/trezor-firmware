@@ -234,6 +234,31 @@ static uint32_t agree_word(const uint8_t x[DIGEST_LEN],
   return OK_WORD + d * 0x01000193u;
 }
 
+// The release token from the final check, encoded positively: CHECKED_W
+// only when w2, the error word read again from memory, is OK_WORD, and the
+// folds agree and no late memory error was read. Its history (hardening.md
+// H19): XORed as CHECKED_W ^ w2 ^ ok_word ^ vw2 ^ vr2, the agreement word's
+// offset (OK_WORD + D) ^ OK_WORD equalled the folds' difference D whenever
+// the addition carried nowhere, and one skipped `if (ok)` set it; ORed as
+// CHECKED_W ^ (differences), it was CHECKED_W whenever the differences were
+// not computed, and one glitch over `if (ok)` and the seven instructions
+// after it left their register at 0 (the fault simulation's final step, the
+// Bonsai, leanSPHINCS-160 and SHRINCS builds). Now w2 goes in itself, so
+// the token is right only where the word is (w2 holds every term of the
+// check, the verification's difference included), and the folds' difference
+// and the late memory errors are added after an odd multiplication, never
+// XORed, and rotated (an odd multiple keeps the top bit alone, and adding
+// the top bit flips it as XOR does: D = 0x80000000 cancelled for every odd
+// constant): no carry pattern cancels them against w2's offset (checked for
+// every carry-free D and every memory-error value below 2^16), a skipped
+// addend leaves the w2 term to decide, and a skipped `e |= vw ^ vr` with a
+// skipped `if (ok)` still leaves the product.
+static inline uint32_t token_word(uint32_t w2, uint32_t va, uint32_t vb,
+                                  uint32_t me) {
+  uint32_t x = ((va ^ vb) | me) * 0x9E3779B1u;
+  return ((CHECKED_W ^ OK_WORD) ^ w2) + ((x << 13) | (x >> 19));
+}
+
 #if SLH_HARDEN_INFECT
 // Randomized infective computation (Gierlichs, Schmidt, Tunstall 2012; the
 // nonce answers the breaks of deterministic infection, Lomne, Roche,
@@ -1473,8 +1498,14 @@ static bool final_check(slh_sign_session *s) {
   e |= lockout_word(true);  // still under the limits, the store read again
 #endif
 #if SLH_FINAL_VERIFY
-  uint32_t vr = ~fold_root(s->pk_root, p->n);
+  // The verification first, PK.root's fold after it: folded first, its
+  // result can be left in the registers both values come from, and one
+  // glitch skipping the call to verify_word and the inversion made them
+  // agree (the fault simulation of the Rust small build's final step; the
+  // C the same, for the same shape). Now a skipped verification leaves vw
+  // unrelated to vr, and a skipped fold leaves vr the inverse of vw.
   uint32_t vw = verify_word(s);
+  uint32_t vr = ~fold_root(s->pk_root, p->n);
   e |= vw ^ vr;
   volatile uint32_t vw2 = vw, vr2 = vr;  // checked again, from memory
 #endif
@@ -1513,17 +1544,11 @@ static bool final_check(slh_sign_session *s) {
   s->rel_e = me2;
 #endif
 #endif
-  // The token: its parts ORed, so that it is CHECKED_W only when each is 0.
-  // XORed, the verdict's offset (OK_WORD + D) ^ OK_WORD equalled the folds'
-  // difference D whenever the addition carried nowhere, the two cancelled,
-  // and one skipped `if (ok)` set the token on a signature that does not
-  // verify (hardening.md H19; the fault simulation found it in a Rust build).
   if (ok) {  // the token, gated by value as well
 #if SLH_FINAL_VERIFY
-    s->checked_w =
-        CHECKED_W ^ ((w2 ^ ok_word) | (vw2 ^ vr2) | MEMORY_ERRORS(s));
+    s->checked_w = token_word(w2, vw2, vr2, MEMORY_ERRORS(s));
 #else
-    s->checked_w = CHECKED_W ^ ((w2 ^ ok_word) | MEMORY_ERRORS(s));
+    s->checked_w = token_word(w2, 0, 0, MEMORY_ERRORS(s));
 #endif
   }
   return ok;
@@ -1559,18 +1584,21 @@ static bool final_check(slh_sign_session *s) {
 #if SLH_HARDEN_LOCKOUT
   e |= lockout_word(true);  // still under the limits, the store read again
 #endif
+#if SLH_HAVE_VERIFY
+  // The verification's verdict as two folds that must agree (verify_word),
+  // in the error word too, so that the token carries it in w2 (token_word).
+  // The verification first, PK.root's fold after it (see the per-root
+  // branch).
+  uint32_t vw = verify_word(s);
+  uint32_t vr = ~fold_root(s->pk_root, p->n);
+  volatile uint32_t vw2 = vw, vr2 = vr;
+  e |= vw ^ vr;
+#endif
   uint32_t w = OK_WORD + e;
   static const volatile uint32_t ok_word = OK_WORD;
   volatile uint32_t w2 = w;  // checked again, from memory
   bool ok = w == OK_WORD;
   bool faulty = !ok;
-#if SLH_HAVE_VERIFY
-  // The verification's verdict as two folds that must agree (verify_word).
-  uint32_t vr = ~fold_root(s->pk_root, p->n);
-  uint32_t vw = verify_word(s);
-  volatile uint32_t vw2 = vw, vr2 = vr;
-  ok = ok && vw == vr;
-#endif
   // The memory errors again, after the verification (counted below).
   uint32_t me2 = MEMORY_ERRORS(s);
   // Checked again: one skipped comparison does not release it.
@@ -1589,13 +1617,11 @@ static bool final_check(slh_sign_session *s) {
   // now is a fault.
   if (faulty && g_faults == faults) fault_detected();
 #endif
-  // The token's parts ORed (see the per-root branch).
   if (ok) {  // the token, gated by value as well
 #if SLH_HAVE_VERIFY
-    s->checked_w =
-        CHECKED_W ^ ((w2 ^ ok_word) | (vw2 ^ vr2) | MEMORY_ERRORS(s));
+    s->checked_w = token_word(w2, vw2, vr2, MEMORY_ERRORS(s));
 #else
-    s->checked_w = CHECKED_W ^ ((w2 ^ ok_word) | MEMORY_ERRORS(s));
+    s->checked_w = token_word(w2, 0, 0, MEMORY_ERRORS(s));
 #endif
   }
   return ok;

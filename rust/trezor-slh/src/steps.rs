@@ -57,6 +57,25 @@ const OK_WORD: u32 = 0x5AC3_A53C;
 static SINGLE_MEM: u32 = SINGLE_W;
 static OK_WORD_MEM: u32 = OK_WORD;
 
+/// The release token from the final check, encoded positively: CHECKED_W
+/// only when w2, the error word read again, is OK_WORD, the folds agree and
+/// no late memory error was read. XORed with the folds (CHECKED_W ^ w2 ^
+/// ok_word ^ vw ^ vr), the word's offset (OK_WORD + D) ^ OK_WORD cancelled
+/// the folds' difference D whenever the addition carried nowhere; ORed as
+/// CHECKED_W ^ (differences), it was CHECKED_W whenever the differences were
+/// not computed (hardening.md H19; the fault simulation's final step found
+/// both). Now w2 goes in itself, and the folds' difference and the late
+/// memory errors are added after an odd multiplication and a rotation,
+/// never XORed (the rotation: an odd multiple keeps the top bit alone, which
+/// an addition flips as XOR does): no carry pattern cancels them, a skipped addend leaves the w2 term to
+/// decide, and a skipped `e |= vw ^ vr` with a skipped `if ok` still leaves
+/// the product. The C token_word is the same.
+#[inline(always)]
+fn token_word(w2: u32, va: u32, vb: u32, me: u32) -> u32 {
+    let x = ((va ^ vb) | me).wrapping_mul(0x9E37_79B1).rotate_left(13);
+    ((CHECKED_W ^ OK_WORD) ^ w2).wrapping_add(x)
+}
+
 /// OK_WORD read from memory: a fresh load for each check that calls it. One
 /// loaded value shared by two checks (or with the first check's literal)
 /// let one skipped load leave them all comparing the verdict word with
@@ -1864,8 +1883,15 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             }
             #[cfg(slh_final_verify)]
             let (vw, vr) = {
-                let vr = !crate::core::fold_root(&self.d.pk_root[..p.n()]);
-                let vw = self.verify_word(plat, msg, sig);
+                // The verification first, PK.root's fold after it: folded
+                // first, its result was left in both registers the two
+                // values came from, and one glitch skipping the call to
+                // verify_word and the inversion made them agree (the fault
+                // simulation of the small build's final step). Now a skipped
+                // verification leaves vw unrelated to vr, and a skipped fold
+                // leaves vr the inverse of vw.
+                let vw = black_box(self.verify_word(plat, msg, sig));
+                let vr = !crate::core::fold_root(black_box(&self.d.pk_root[..p.n()]));
                 e |= vw ^ vr;
                 (vw, vr)
             };
@@ -1906,19 +1932,13 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 }
             }
             if ok {
-                // The token: its parts ORed, so that it is CHECKED_W only
-                // when each is 0, from fresh loads of the folds. XORed, the
-                // verdict's offset (OK_WORD + D) ^ OK_WORD equalled the
-                // folds' difference D whenever the addition carried nowhere,
-                // the two cancelled, and one skipped branch set the token on
-                // a signature that does not verify (hardening.md H19; found by the
-                // fault simulation of the small build's final step).
+                // The token, from fresh loads of the folds (token_word).
                 #[cfg(slh_final_verify)]
-                let agree = *black_box(&vw) ^ *black_box(&vr);
+                let (va, vb) = (*black_box(&vw), *black_box(&vr));
                 #[cfg(not(slh_final_verify))]
-                let agree = 0u32;
+                let (va, vb) = (0u32, 0u32);
                 self.d.checked_w =
-                    CHECKED_W ^ ((w2 ^ ok_word()) | agree | memory_errors(plat, self.d.mem_err));
+                    token_word(*black_box(&w2), va, vb, memory_errors(plat, self.d.mem_err));
             }
             return ok;
         }
@@ -1952,19 +1972,22 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             // Still under the limits (the store read again).
             e |= lockout_word(plat, true);
         }
+        // The verification's verdict as two folds that must agree
+        // (verify_word), in the error word too, so that the token carries it
+        // in w2 (token_word).
+        #[cfg(slh_verify)]
+        let (vw, vr) = {
+            // The verification first, PK.root's fold after it (see the
+            // per-root branch).
+            let vw = black_box(self.verify_word(plat, msg, sig));
+            let vr = !crate::core::fold_root(black_box(&self.d.pk_root[..p.n()]));
+            e |= vw ^ vr;
+            (vw, vr)
+        };
         let w = OK_WORD.wrapping_add(e);
         let w2 = black_box(w); // checked again, from memory
         let mut ok = w == OK_WORD;
         let faulty = !ok;
-        // The verification's verdict as two folds that must agree
-        // (verify_word).
-        #[cfg(slh_verify)]
-        let (vw, vr) = {
-            let vr = !crate::core::fold_root(&self.d.pk_root[..p.n()]);
-            let vw = self.verify_word(plat, msg, sig);
-            ok = ok && vw == vr;
-            (vw, vr)
-        };
         // The memory errors again, after the verification (counted below).
         let me2 = memory_errors(plat, self.d.mem_err);
         // Checked again: one skipped comparison does not release it.
@@ -1984,13 +2007,13 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             fault_detected(plat);
         }
         if ok {
-            // The token's parts ORed, from fresh loads (see above).
+            // The token, from fresh loads (token_word).
             #[cfg(slh_verify)]
-            let agree = *black_box(&vw) ^ *black_box(&vr);
+            let (va, vb) = (*black_box(&vw), *black_box(&vr));
             #[cfg(not(slh_verify))]
-            let agree = 0u32;
+            let (va, vb) = (0u32, 0u32);
             self.d.checked_w =
-                CHECKED_W ^ ((w2 ^ ok_word()) | agree | memory_errors(plat, self.d.mem_err));
+                token_word(*black_box(&w2), va, vb, memory_errors(plat, self.d.mem_err));
         }
         ok
     }
@@ -2810,5 +2833,29 @@ impl<'a, B: Backend + ?Sized> KeygenSession<'a, B> {
 impl<B: Backend + ?Sized> Drop for KeygenSession<'_, B> {
     fn drop(&mut self) {
         self.d.zero();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The release token cannot cancel to CHECKED_W through a failed check
+    /// (hardening.md H19): for every difference D within the bits OK_WORD
+    /// leaves clear (where OK_WORD + D carries nowhere, the case that
+    /// cancelled the XORed token) and every late memory-error value below
+    /// 2^16, read into the error word and again into the token.
+    #[test]
+    fn token_never_cancels() {
+        assert_eq!(token_word(OK_WORD, 7, 7, 0), CHECKED_W);
+        let free = !OK_WORD;
+        let mut d = free;
+        while d != 0 {
+            assert_ne!(token_word(OK_WORD.wrapping_add(d), d, 0, 0), CHECKED_W, "D {d:#x}");
+            d = (d - 1) & free;
+        }
+        for m in 1..1u32 << 16 {
+            assert_ne!(token_word(OK_WORD.wrapping_add(m), 0, 0, m), CHECKED_W, "m {m:#x}");
+        }
     }
 }

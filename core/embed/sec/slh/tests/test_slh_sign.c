@@ -1196,7 +1196,9 @@ static int mask_test(void) {
 //      is never the caller's), refused;
 //   g. a corrected memory error in the last step, raised after the final
 //      check's first read (during the verification): refused and counted,
-//      not only a spoiled token.
+//      not only a spoiled token; the last step itself refuses (without
+//      `e |= me2` the check passed, the token alone was spoiled).
+static int g_gate_last;  // the last step's return
 static size_t gate_run(const slh_params *p, const slh_key *key,
                        const uint8_t *msg, size_t msg_len, const uint8_t *opt,
                        uint8_t *sig, uint32_t skip, uint32_t ecc_at,
@@ -1228,6 +1230,7 @@ static size_t gate_run(const slh_params *p, const slh_key *key,
     if (how == 'e' && switching) sig[0] = saved;
     k++;
   }
+  g_gate_last = r;
   g_ecc_in = UINT32_MAX;
   g_ecc_late = UINT32_MAX;
   g_ecc_val = 2;
@@ -1273,7 +1276,8 @@ static int release_gate_test(void) {
     bool hit = (slh_test_hits & c[i].hit) == c[i].hit;
     bool good = hit &&
                 (c[i].released ? l == len && verifies : l == 0 && !verifies) &&
-                counted == c[i].counted;
+                counted == c[i].counted &&
+                (c[i].how != 'g' || g_gate_last < 0);
     printf("release gate %c: finish %zu, buffer %s, %u counted  %s\n", c[i].how,
            l, verifies ? "verifies" : "noise", counted, good ? "ok" : "FAIL");
     ok &= good;
