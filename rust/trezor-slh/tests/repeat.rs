@@ -91,6 +91,7 @@ fn repeated_faults() {
     if !p.is_valid() {
         return; // no WOTS+C or pruning in this build
     }
+    trezor_slh::test_admit(&p); // the test's own set (hardening.md H24)
     let b = &trezor_slh::Sha2;
     let key = trezor_slh::keygen(&p, b, &s[..48], None).unwrap();
     TEST_REPEAT.store(4, Relaxed);

@@ -116,6 +116,9 @@ pub use params::PARAMS_LEANSPHINCS128;
 pub use params::PARAMS_LEANSPHINCS160;
 #[cfg(slh_shrincs)]
 pub use params::PARAMS_SHRINCS;
+/// Admits a set of a test's own (test builds only; hardening.md H24).
+#[cfg(slh_test_hooks)]
+pub use params::test_admit;
 pub use params::{MsgMode, PARAMS_128S, PARAMS_ALL, Params};
 #[cfg(slh_bonsai)]
 pub use params::{PARAMS_BONSAI, PARAMS_BONSAI_CUSTODY};
@@ -230,6 +233,11 @@ pub struct Key {
     pub pk_seed: [u8; MAX_N],
     /// PK.root (n bytes used).
     pub pk_root: [u8; MAX_N],
+    /// The digest of the set the key was made for ([`Params::digest`]):
+    /// keygen writes it, [`Key::from_bytes`] and [`Key::bind`] for a key put
+    /// together from its parts; signing refuses a set whose digest differs
+    /// (hardening.md H24).
+    pub set_digest: [u8; 32],
 }
 
 impl Key {
@@ -240,7 +248,18 @@ impl Key {
             sk_prf: [0; MAX_SK],
             pk_seed: [0; MAX_N],
             pk_root: [0; MAX_N],
+            set_digest: [0; 32],
         }
+    }
+
+    /// Binds a key put together from its parts to set `p`: an error, and
+    /// the digest cleared, for a set that is not admissible.
+    pub fn bind(&mut self, p: &Params) -> Result<(), Error> {
+        if p.inadmissible(&mut self.set_digest) != 0 {
+            self.set_digest = [0; 32];
+            return Err(Error::InvalidParams);
+        }
+        Ok(())
     }
 
     /// A key from its FIPS 205 encoding SK.seed || SK.prf || PK.seed ||
@@ -255,6 +274,7 @@ impl Key {
         k.sk_prf[..sl].copy_from_slice(&sk[sl..2 * sl]);
         k.pk_seed[..n].copy_from_slice(&sk[2 * sl..2 * sl + n]);
         k.pk_root[..n].copy_from_slice(&sk[2 * sl + n..]);
+        k.bind(p)?;
         Ok(k)
     }
 }

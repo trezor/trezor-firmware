@@ -291,6 +291,190 @@ pub const PARAMS_ALL: &[&Params] = &[
     &PARAMS_LEANSPHINCS160_SHA2HW,
 ];
 
+/// The admissible sets (hardening.md H24): every set this build has, each
+/// with its digest ([`Params::digest`]) as reviewed, the C signer's table
+/// (slh_params.c). A set changed in this file no longer matches its digest
+/// and is refused, until its digest here is changed too (the test
+/// `params::tests::digests` prints the new one).
+pub(crate) const ADMISSIBLE: &[(&Params, [u8; 32])] = &[
+    (
+        &PARAMS_128S,
+        [
+            0xdd, 0xbe, 0xae, 0x54, 0xb6, 0x09, 0x63, 0x11, 0xa9, 0x79, 0xc8, 0xbf, 0x6d, 0xf1,
+            0x35, 0x2f, 0x5d, 0xc9, 0xcf, 0x8f, 0xc5, 0x9e, 0x43, 0x80, 0xc5, 0x1f, 0x48, 0x12,
+            0x75, 0x1a, 0xcc, 0x80,
+        ],
+    ),
+    #[cfg(slh_p128f)]
+    (
+        &PARAMS_128F,
+        [
+            0xa5, 0x15, 0x73, 0x95, 0x38, 0x3a, 0xb0, 0xa0, 0xbd, 0xf6, 0x88, 0xe7, 0xa4, 0xa0,
+            0x16, 0xb3, 0x2b, 0xec, 0xfb, 0x64, 0x59, 0xeb, 0x4b, 0xdd, 0xc5, 0x43, 0x82, 0x22,
+            0xb0, 0x6f, 0xd3, 0xaf,
+        ],
+    ),
+    #[cfg(slh_p128_24)]
+    (
+        &PARAMS_128_24,
+        [
+            0xb7, 0x05, 0xa9, 0x85, 0xa5, 0xb4, 0x73, 0xa9, 0x06, 0x4c, 0x44, 0x6c, 0x77, 0x78,
+            0x79, 0x48, 0x9f, 0xe6, 0x03, 0xbf, 0x3e, 0x31, 0x42, 0x53, 0x10, 0x96, 0x08, 0xb3,
+            0x3a, 0x26, 0xa5, 0x14,
+        ],
+    ),
+    #[cfg(slh_shrincs)]
+    (
+        &PARAMS_SHRINCS,
+        [
+            0xf3, 0xc1, 0x37, 0x60, 0x17, 0xa4, 0x97, 0x77, 0x08, 0x0e, 0x3e, 0x01, 0x09, 0x06,
+            0x17, 0xec, 0x89, 0xd6, 0xe6, 0x87, 0x1f, 0x9e, 0x60, 0x8f, 0x64, 0xd7, 0xf7, 0x17,
+            0xa3, 0x35, 0x08, 0x77,
+        ],
+    ),
+    #[cfg(slh_bonsai)]
+    (
+        &PARAMS_BONSAI,
+        [
+            0x8c, 0x04, 0x47, 0x01, 0xc0, 0xe5, 0xeb, 0xc0, 0xd2, 0x05, 0x9e, 0xe6, 0x33, 0x40,
+            0x6e, 0x6c, 0x7f, 0xea, 0xc7, 0xcd, 0xbe, 0x45, 0xea, 0x02, 0xea, 0xe8, 0xbb, 0x62,
+            0x80, 0xa8, 0x7c, 0x47,
+        ],
+    ),
+    #[cfg(slh_bonsai)]
+    (
+        &PARAMS_BONSAI_CUSTODY,
+        [
+            0xd9, 0xeb, 0x18, 0x16, 0xb3, 0xf9, 0x94, 0xb3, 0xc0, 0xaa, 0xa6, 0xea, 0x02, 0x79,
+            0x46, 0x6a, 0xf1, 0xaf, 0x5d, 0x0d, 0xbc, 0x25, 0xbc, 0x86, 0x82, 0x4a, 0x20, 0xfb,
+            0xbe, 0x6d, 0x19, 0xc0,
+        ],
+    ),
+    #[cfg(slh_leansphincs160)]
+    (
+        &PARAMS_LEANSPHINCS160,
+        [
+            0x90, 0xcc, 0x17, 0x91, 0x30, 0xe5, 0xde, 0x39, 0x5d, 0x9b, 0x2b, 0xd4, 0xca, 0x11,
+            0xfd, 0xe2, 0xfb, 0x04, 0x60, 0xad, 0xdc, 0xac, 0x17, 0x8a, 0xff, 0xa2, 0xed, 0x35,
+            0x2a, 0x3c, 0xa3, 0xea,
+        ],
+    ),
+    #[cfg(slh_sha2hw_sets)]
+    (
+        &PARAMS_BONSAI_SHA2HW,
+        [
+            0x02, 0x0a, 0x22, 0xc2, 0x60, 0x8e, 0x2c, 0x21, 0x08, 0x52, 0x74, 0x9e, 0x6c, 0xda,
+            0x5b, 0x39, 0xfe, 0xd3, 0x15, 0xcc, 0xcd, 0xb4, 0xc8, 0x4e, 0x74, 0x1f, 0xc1, 0xa3,
+            0xff, 0xa7, 0x04, 0xbb,
+        ],
+    ),
+    #[cfg(slh_sha2hw_sets)]
+    (
+        &PARAMS_LEANSPHINCS160_SHA2HW,
+        [
+            0x89, 0x13, 0x0c, 0x93, 0xa8, 0xb0, 0xca, 0x59, 0xa1, 0xd7, 0x52, 0x18, 0x52, 0x64,
+            0x90, 0x9c, 0xc4, 0xc5, 0xbe, 0x33, 0x89, 0x6c, 0x61, 0x2f, 0xe9, 0x7e, 0xd7, 0x0d,
+            0x9d, 0xa1, 0xec, 0x3d,
+        ],
+    ),
+    #[cfg(slh_leansphincs128)]
+    (
+        &PARAMS_LEANSPHINCS128,
+        [
+            0xf7, 0xe4, 0xd7, 0x93, 0x74, 0x44, 0x1f, 0xfe, 0x23, 0x62, 0x59, 0xa7, 0x2a, 0x34,
+            0xd2, 0x2c, 0xdb, 0x75, 0x95, 0xca, 0x44, 0xc9, 0x33, 0xbb, 0x1d, 0x10, 0x95, 0x13,
+            0x4f, 0xd6, 0x3a, 0x54,
+        ],
+    ),
+];
+
+impl Params {
+    /// SHA-256 of a canonical encoding of every field but the name (the C
+    /// signer's slh_params_digest, the same bytes).
+    pub fn digest(&self) -> [u8; 32] {
+        let mut h = crate::hash::sha256::Sha256::new();
+        h.update(b"SLH set v1");
+        let d = usize::from(self.d).min(MAX_D);
+        h.update(&[self.n, self.d]);
+        h.update(&self.height[..d]);
+        h.update(&self.live[..d]);
+        let mode = match self.msg_mode {
+            MsgMode::Default => 0u8,
+            MsgMode::LeanSphincs128 => 1,
+            MsgMode::Zip274 => 2,
+            MsgMode::LeanSphincs160 => 3,
+        };
+        h.update(&[
+            self.wots.len,
+            self.wots.w,
+            u8::from(self.wots.bulk),
+            self.wots.start,
+            self.wots.stride,
+        ]);
+        let [hi, lo] = self.wotsc_sum.to_be_bytes();
+        h.update(&[hi, lo, self.wotsc_zero, self.k, self.a, self.sk_len, mode]);
+        let mut out = [0u8; 32];
+        h.finalize_into(&mut out);
+        out
+    }
+
+    /// 0 when the set is admissible: its digest is one of [`ADMISSIBLE`]'s
+    /// (the contents: an exact copy is the same set), else nonzero; `digest`
+    /// gets the set's digest either way. No early exit.
+    pub(crate) fn inadmissible(&self, digest: &mut [u8; 32]) -> u32 {
+        *digest = self.digest();
+        let mut miss = 1u32;
+        for (_, want) in ADMISSIBLE {
+            let d = digest
+                .iter()
+                .zip(want)
+                .fold(0u32, |a, (x, y)| a | u32::from(x ^ y));
+            miss &= u32::from(d != 0);
+        }
+        #[cfg(slh_test_hooks)]
+        {
+            miss &= test_admitted(digest);
+        }
+        miss
+    }
+}
+
+/// Host tests only: sets of their own (small trees) admitted by digest.
+#[cfg(slh_test_hooks)]
+static TEST_ADMITTED: [[core::sync::atomic::AtomicU32; 8]; 64] =
+    [const { [const { core::sync::atomic::AtomicU32::new(0) }; 8] }; 64];
+#[cfg(slh_test_hooks)]
+static TEST_COUNT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+/// Admits a set of a test's own (test builds only).
+#[cfg(slh_test_hooks)]
+pub fn test_admit(p: &Params) {
+    use core::sync::atomic::Ordering::Relaxed;
+    let dg = p.digest();
+    let i = TEST_COUNT.load(Relaxed);
+    if i == TEST_ADMITTED.len() || test_admitted(&dg) == 0 {
+        return;
+    }
+    for (w, c) in TEST_ADMITTED[i].iter().zip(dg.chunks_exact(4)) {
+        w.store(u32::from_le_bytes([c[0], c[1], c[2], c[3]]), Relaxed);
+    }
+    TEST_COUNT.store(i + 1, Relaxed);
+}
+
+/// 0 when a test admitted the digest, else 1.
+#[cfg(slh_test_hooks)]
+fn test_admitted(dg: &[u8; 32]) -> u32 {
+    use core::sync::atomic::Ordering::Relaxed;
+    let mut miss = 1u32;
+    for e in TEST_ADMITTED.iter().take(TEST_COUNT.load(Relaxed)) {
+        let d = e.iter().zip(dg.chunks_exact(4)).fold(0u32, |a, (w, c)| {
+            a | (w.load(Relaxed) ^ u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        });
+        miss &= u32::from(d != 0);
+    }
+    miss
+}
+
 /// The hash bytes of a stored n: every valid set has n in 16..=MAX_N, so a
 /// build limited to 16 (the firmware's 128s and SHRINCS profile) has one n,
 /// a constant: its n-byte copies are fixed-size and the offsets of nodes
@@ -534,5 +718,23 @@ impl Params {
             Some(m) => self.msg_mode == m,
             None => self.msg_mode == MsgMode::Default,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each admissible set's digest is the table's (and the C's).
+    #[test]
+    fn digests() {
+        for (p, want) in ADMISSIBLE {
+            let got = p.digest();
+            assert_eq!(&got, want, "{}: digest {:02x?}", p.name, got);
+            assert_eq!(p.inadmissible(&mut [0; 32]), 0, "{}", p.name);
+        }
+        let mut lower = PARAMS_128S;
+        lower.k -= 1;
+        assert_ne!(lower.inadmissible(&mut [0; 32]), 0);
     }
 }

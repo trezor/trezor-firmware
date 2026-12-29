@@ -45,11 +45,21 @@ fn eip_sets() -> [Params; 2] {
         msg_mode: MsgMode::LeanSphincs128,
         ..e8141
     };
+    // The tests' own sets (hardening.md H24).
+    trezor_slh::test_admit(&e8141);
+    trezor_slh::test_admit(&e8504);
     [e8141, e8504]
 }
 
 /// A small pruned WOTS+C set with bulk secrets (as rust_xcheck.c's).
 fn tiny() -> Params {
+    // The test's own set (hardening.md H24).
+    let p = tiny_set();
+    trezor_slh::test_admit(&p);
+    p
+}
+
+fn tiny_set() -> Params {
     let mut height = [0; MAX_D];
     let mut live = [0; MAX_D];
     height[..3].copy_from_slice(&[3, 4, 5]);
@@ -365,6 +375,7 @@ fn scheme_modes_need_their_backends() {
         sk_len: 32,
         ..tiny()
     };
+    trezor_slh::test_admit(&p); // the test's own set (hardening.md H24)
     assert_eq!(
         trezor_slh::keygen(&p, &Sha2, &seed(&p), None).err(),
         Some(Error::BackendMismatch)

@@ -359,6 +359,7 @@ static void scheme_shrincs(void) {
       memcpy(sl.sk_prf, key.sk_prf, 16);
       memcpy(sl.pk_seed, key.pk_seed, 16);
       memcpy(sl.pk_root, key.sl_root, 16);
+      slh_key_bind(&slh_params_shrincs, &sl);
       static uint8_t inner[SLH_MAX_SIG_BYTES];
       memcpy(inner, sig + 1, len - 1);
       check_modes(&slh_params_shrincs, &slh_hash_sha2_opt, &sl, framed, fl,
@@ -713,7 +714,14 @@ static void bench_schemes(int iters) {
   }
 }
 
+void slh_test_admit(const slh_params *p);
+
 int main(int argc, char **argv) {
+  // The small sets are the test's own: admitted (slh_params.c, test builds
+  // only; hardening.md H24).
+  for (size_t i = 0; i < sizeof(sets) / sizeof(sets[0]); i++) {
+    slh_test_admit(&sets[i]);
+  }
   if (argc > 1 && strcmp(argv[1], "prof") == 0) {
     // One keygen and one signature (instruction counts under callgrind).
     uint8_t seed[48];

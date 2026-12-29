@@ -188,6 +188,13 @@ fn hash_level() {
 }
 
 fn set(name: &'static str, hl: &[(u8, u8)], len: u8, w: u8, sum: u16, k: u8, a: u8) -> Params {
+    // The test's own set (hardening.md H24).
+    let p = set_of(name, hl, len, w, sum, k, a);
+    trezor_slh::test_admit(&p);
+    p
+}
+
+fn set_of(name: &'static str, hl: &[(u8, u8)], len: u8, w: u8, sum: u16, k: u8, a: u8) -> Params {
     let mut height = [0; MAX_D];
     let mut live = [0; MAX_D];
     for (i, &(h, l)) in hl.iter().enumerate() {

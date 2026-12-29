@@ -162,6 +162,10 @@ typedef struct {
   uint8_t sk_prf[SLH_MAX_SK];
   uint8_t pk_seed[SLH_MAX_N];
   uint8_t pk_root[SLH_MAX_N];
+  // The digest of the set the key was made for (slh_params_digest): keygen
+  // writes it, slh_key_bind for a key put together from its parts; signing
+  // refuses a set whose digest differs (hardening.md H24).
+  uint8_t set_digest[32];
 } slh_key;
 
 // A message as two parts hashed one after the other: a prefix (a scheme's
@@ -174,6 +178,17 @@ typedef struct {
   const uint8_t *msg;
   size_t msg_len;
 } slh_msgv;
+
+// The parameter set as data (hardening.md H24): SHA-256 of a canonical
+// encoding of every field but the name. A set is admissible when it is one
+// of the sets this build has (the pointer) and its digest is that set's in
+// the build's table of admissible sets (slh_params.c): 0, else nonzero;
+// digest gets the set's digest either way.
+void slh_params_digest(const slh_params *p, uint8_t digest[32]);
+uint32_t slh_params_inadmissible(const slh_params *p, uint8_t digest[32]);
+// Binds a key put together from its parts (stored, from test vectors) to
+// set p: false, and the key's digest cleared, for a set not admissible.
+bool slh_key_bind(const slh_params *p, slh_key *key);
 
 size_t slh_sig_bytes(const slh_params *p);
 // Bytes of the top-layer cache: the 2^live leaves of the top tree.
@@ -340,8 +355,12 @@ typedef struct {
   // that could be faulted, never after a detection.
   uint8_t cache_sha[32];
   bool changed;
-  uintptr_t p_inv;    // ~(uintptr_t)p
+  uintptr_t p_inv;    // ~(uintptr_t)p, from the stored pointer
+  uintptr_t vt_inv;   // ~(uintptr_t)hc.vt, the same
   uintptr_t sig_inv;  // ~(uintptr_t)sig
+  // The key's set digest as begin copied it: the final check compares the
+  // set it signed with, hashed again, against it (hardening.md H24).
+  uint8_t set_digest[32];
   // The top layer's root must equal it before its auth path is released
   // (cached nodes are checked: ZIP 274, "Signing").
   uint8_t pk_root[SLH_MAX_N];

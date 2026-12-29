@@ -21,6 +21,59 @@
 
 #include "slh_core.h"
 
+// The admissible sets' digests (slh_params_digest), one per set (see
+// ADMISSIBLE below; params_test checks them).
+#define DIGEST_128S \
+  0xdd, 0xbe, 0xae, 0x54, 0xb6, 0x09, 0x63, 0x11, \
+  0xa9, 0x79, 0xc8, 0xbf, 0x6d, 0xf1, 0x35, 0x2f, \
+  0x5d, 0xc9, 0xcf, 0x8f, 0xc5, 0x9e, 0x43, 0x80, \
+  0xc5, 0x1f, 0x48, 0x12, 0x75, 0x1a, 0xcc, 0x80
+#define DIGEST_128F \
+  0xa5, 0x15, 0x73, 0x95, 0x38, 0x3a, 0xb0, 0xa0, \
+  0xbd, 0xf6, 0x88, 0xe7, 0xa4, 0xa0, 0x16, 0xb3, \
+  0x2b, 0xec, 0xfb, 0x64, 0x59, 0xeb, 0x4b, 0xdd, \
+  0xc5, 0x43, 0x82, 0x22, 0xb0, 0x6f, 0xd3, 0xaf
+#define DIGEST_128_24 \
+  0xb7, 0x05, 0xa9, 0x85, 0xa5, 0xb4, 0x73, 0xa9, \
+  0x06, 0x4c, 0x44, 0x6c, 0x77, 0x78, 0x79, 0x48, \
+  0x9f, 0xe6, 0x03, 0xbf, 0x3e, 0x31, 0x42, 0x53, \
+  0x10, 0x96, 0x08, 0xb3, 0x3a, 0x26, 0xa5, 0x14
+#define DIGEST_SHRINCS \
+  0xf3, 0xc1, 0x37, 0x60, 0x17, 0xa4, 0x97, 0x77, \
+  0x08, 0x0e, 0x3e, 0x01, 0x09, 0x06, 0x17, 0xec, \
+  0x89, 0xd6, 0xe6, 0x87, 0x1f, 0x9e, 0x60, 0x8f, \
+  0x64, 0xd7, 0xf7, 0x17, 0xa3, 0x35, 0x08, 0x77
+#define DIGEST_BONSAI \
+  0x8c, 0x04, 0x47, 0x01, 0xc0, 0xe5, 0xeb, 0xc0, \
+  0xd2, 0x05, 0x9e, 0xe6, 0x33, 0x40, 0x6e, 0x6c, \
+  0x7f, 0xea, 0xc7, 0xcd, 0xbe, 0x45, 0xea, 0x02, \
+  0xea, 0xe8, 0xbb, 0x62, 0x80, 0xa8, 0x7c, 0x47
+#define DIGEST_BONSAI_CUSTODY \
+  0xd9, 0xeb, 0x18, 0x16, 0xb3, 0xf9, 0x94, 0xb3, \
+  0xc0, 0xaa, 0xa6, 0xea, 0x02, 0x79, 0x46, 0x6a, \
+  0xf1, 0xaf, 0x5d, 0x0d, 0xbc, 0x25, 0xbc, 0x86, \
+  0x82, 0x4a, 0x20, 0xfb, 0xbe, 0x6d, 0x19, 0xc0
+#define DIGEST_LEANSPHINCS160 \
+  0x90, 0xcc, 0x17, 0x91, 0x30, 0xe5, 0xde, 0x39, \
+  0x5d, 0x9b, 0x2b, 0xd4, 0xca, 0x11, 0xfd, 0xe2, \
+  0xfb, 0x04, 0x60, 0xad, 0xdc, 0xac, 0x17, 0x8a, \
+  0xff, 0xa2, 0xed, 0x35, 0x2a, 0x3c, 0xa3, 0xea
+#define DIGEST_BONSAI_SHA2HW \
+  0x02, 0x0a, 0x22, 0xc2, 0x60, 0x8e, 0x2c, 0x21, \
+  0x08, 0x52, 0x74, 0x9e, 0x6c, 0xda, 0x5b, 0x39, \
+  0xfe, 0xd3, 0x15, 0xcc, 0xcd, 0xb4, 0xc8, 0x4e, \
+  0x74, 0x1f, 0xc1, 0xa3, 0xff, 0xa7, 0x04, 0xbb
+#define DIGEST_LEANSPHINCS160_SHA2HW \
+  0x89, 0x13, 0x0c, 0x93, 0xa8, 0xb0, 0xca, 0x59, \
+  0xa1, 0xd7, 0x52, 0x18, 0x52, 0x64, 0x90, 0x9c, \
+  0xc4, 0xc5, 0xbe, 0x33, 0x89, 0x6c, 0x61, 0x2f, \
+  0xe9, 0x7e, 0xd7, 0x0d, 0x9d, 0xa1, 0xec, 0x3d
+#define DIGEST_LEANSPHINCS128 \
+  0xf7, 0xe4, 0xd7, 0x93, 0x74, 0x44, 0x1f, 0xfe, \
+  0x23, 0x62, 0x59, 0xa7, 0x2a, 0x34, 0xd2, 0x2c, \
+  0xdb, 0x75, 0x95, 0xca, 0x44, 0xc9, 0x33, 0xbb, \
+  0x1d, 0x10, 0x95, 0x13, 0x4f, 0xd6, 0x3a, 0x54
+
 // ---------------------------------------------------------------------------
 // Parameter sets (layers bottom to top)
 // ---------------------------------------------------------------------------
@@ -222,6 +275,122 @@ const slh_params *const slh_params_all[] = {
 };
 const size_t slh_params_count =
     sizeof(slh_params_all) / sizeof(slh_params_all[0]);
+
+// The admissible sets (hardening.md H24): every set this build has, each
+// with its digest (slh_params_digest) as reviewed. A set changed in this
+// file no longer matches its digest and is refused, until its digest here
+// is changed too (the host test params_test prints the new one).
+static const struct {
+  const slh_params *p;
+  uint8_t digest[32];
+} ADMISSIBLE[] = {
+#if SLH_HAVE_128S
+    {&slh_params_128s, {DIGEST_128S}},
+#endif
+#if SLH_HAVE_128F
+    {&slh_params_128f, {DIGEST_128F}},
+#endif
+#if SLH_HAVE_128_24
+    {&slh_params_128_24, {DIGEST_128_24}},
+#endif
+#if SLH_HAVE_SHRINCS
+    {&slh_params_shrincs, {DIGEST_SHRINCS}},
+#endif
+#if SLH_HAVE_BONSAI
+    {&slh_params_bonsai, {DIGEST_BONSAI}},
+    {&slh_params_bonsai_custody, {DIGEST_BONSAI_CUSTODY}},
+#endif
+#if SLH_HAVE_LEANSPHINCS160
+    {&slh_params_leansphincs160, {DIGEST_LEANSPHINCS160}},
+#endif
+#if SLH_HAVE_SHA2HW_SETS
+    {&slh_params_bonsai_sha2hw, {DIGEST_BONSAI_SHA2HW}},
+    {&slh_params_leansphincs160_sha2hw, {DIGEST_LEANSPHINCS160_SHA2HW}},
+#endif
+#if SLH_HAVE_LEANSPHINCS128
+    {&slh_params_leansphincs128, {DIGEST_LEANSPHINCS128}},
+#endif
+};
+#define ADMISSIBLE_COUNT (sizeof(ADMISSIBLE) / sizeof(ADMISSIBLE[0]))
+
+void slh_params_digest(const slh_params *p, uint8_t digest[32]) {
+  static const uint8_t TAG[10] = {'S', 'L', 'H', ' ', 's', 'e', 't', ' ', 'v', '1'};
+  uint8_t e[sizeof(TAG) + 2 + 2 * SLH_MAX_D + 12];
+  size_t l = 0;
+  memcpy(e, TAG, sizeof(TAG));
+  l += sizeof(TAG);
+  unsigned d = p->d <= SLH_MAX_D ? p->d : SLH_MAX_D;
+  e[l++] = p->n;
+  e[l++] = p->d;
+  for (unsigned j = 0; j < d; j++) e[l++] = p->height[j];
+  for (unsigned j = 0; j < d; j++) e[l++] = p->live[j];
+  e[l++] = p->wots.len;
+  e[l++] = p->wots.w;
+  e[l++] = p->wots.bulk;
+  e[l++] = p->wots.start;
+  e[l++] = p->wots.stride;
+  e[l++] = (uint8_t)(p->wotsc_sum >> 8);
+  e[l++] = (uint8_t)p->wotsc_sum;
+  e[l++] = p->wotsc_zero;
+  e[l++] = p->k;
+  e[l++] = p->a;
+  e[l++] = p->sk_len;
+  e[l++] = p->msg_mode;
+  sha256_Raw(e, l, digest);
+}
+
+#ifdef SLH_TEST_HOOKS
+// Host tests only: small sets of their own (rust_xcheck.c) admitted by
+// pointer and digest as they are now. No firmware build has the hooks.
+#define TEST_SETS 64
+static const slh_params *g_test_sets[TEST_SETS];
+static uint8_t g_test_digests[TEST_SETS][32];
+static size_t g_test_count;
+// The table's sets, for params_test.
+const slh_params *slh_test_admissible_set(size_t i) {
+  return i < ADMISSIBLE_COUNT ? ADMISSIBLE[i].p : NULL;
+}
+void slh_test_admit(const slh_params *p) {
+  if (g_test_count == TEST_SETS) return;
+  g_test_sets[g_test_count] = p;
+  slh_params_digest(p, g_test_digests[g_test_count]);
+  g_test_count++;
+}
+#endif
+
+// 0 when entry (set, digest) is p with digest d, else nonzero.
+static uint32_t entry_differs(const slh_params *p, const uint8_t d[32],
+                              const slh_params *set, const uint8_t want[32]) {
+  uintptr_t x = (uintptr_t)p ^ (uintptr_t)set;
+  uint32_t r = (uint32_t)x | (uint32_t)(x >> 16 >> 16);
+  for (size_t b = 0; b < 32; b++) r |= d[b] ^ want[b];
+  return r;
+}
+
+uint32_t slh_params_inadmissible(const slh_params *p, uint8_t digest[32]) {
+  slh_params_digest(p, digest);
+  // Each entry: the pointer and the digest both; no early exit.
+  uint32_t miss = 1;
+  for (size_t i = 0; i < ADMISSIBLE_COUNT; i++) {
+    miss &= (uint32_t)(entry_differs(p, digest, ADMISSIBLE[i].p,
+                                     ADMISSIBLE[i].digest) != 0);
+  }
+#ifdef SLH_TEST_HOOKS
+  for (size_t i = 0; i < g_test_count; i++) {
+    miss &= (uint32_t)(entry_differs(p, digest, g_test_sets[i],
+                                     g_test_digests[i]) != 0);
+  }
+#endif
+  return miss;
+}
+
+bool slh_key_bind(const slh_params *p, slh_key *key) {
+  if (slh_params_inadmissible(p, key->set_digest) != 0) {
+    memset(key->set_digest, 0, sizeof(key->set_digest));
+    return false;
+  }
+  return true;
+}
 
 // ---------------------------------------------------------------------------
 // Sizes and validation

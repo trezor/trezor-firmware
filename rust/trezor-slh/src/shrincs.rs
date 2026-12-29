@@ -125,6 +125,8 @@ impl ShrincsKey {
         k.sk_prf[..16].copy_from_slice(&self.sk_prf);
         k.pk_seed[..16].copy_from_slice(&self.pk_seed);
         k.pk_root[..16].copy_from_slice(&self.sl_root);
+        // The fallback's own set, always admissible where SHRINCS is built.
+        let _ = k.bind(&crate::params::PARAMS_SHRINCS);
         k
     }
 }

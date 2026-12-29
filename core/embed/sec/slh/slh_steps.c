@@ -513,7 +513,27 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
   if (g_pending != 0) fault_detected();
   g_counted = 0;
 #endif
+  // The parameter set (hardening.md H24): stored first, then checked as
+  // stored, and only the stored pointer used from here on, so that what is
+  // checked is what every computation reads (a fault between a check of the
+  // argument and its store went unseen: the store's own pointer then made
+  // p_inv). Admissible (one of the build's sets, with its digest) and the
+  // key's (the digest keygen recorded): a set the key was not made for is
+  // refused and counted. The final check hashes it again.
+  s->p = p;
+  p = *(const slh_params *const volatile *)&s->p;
   if (!slh_params_valid(p)) return false;
+  {
+    uint8_t dg[32];
+    uint32_t bad = slh_params_inadmissible(p, dg);
+    for (size_t i = 0; i < sizeof(dg); i++) bad |= dg[i] ^ key->set_digest[i];
+    if (bad != 0) {
+      memzero(s, sizeof(*s));
+      fault_detected();
+      return false;
+    }
+    memcpy(s->set_digest, key->set_digest, sizeof(s->set_digest));
+  }
 #if SLH_HARDEN_LOCKOUT
   if (g_faults >= SLH_FAULT_LIMIT) {  // too many detected
 #ifdef SLH_TEST_HOOKS
@@ -548,7 +568,6 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
     memzero(s, sizeof(*s));
     return false;
   }
-  s->p = p;
   s->top_cache = top_cache;
   memcpy(s->pk_root, key->pk_root, n);
 #if SLH_HAVE_VERIFY
@@ -680,7 +699,10 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
   TEST_ORDER(1, s->fors_perm, p->k);
 #endif
   s->mode_w = s->redundant ? REDUNDANT_W : SINGLE_W;
-  s->p_inv = ~(uintptr_t)p;
+  // From the stored pointers, read back (a pointer faulted on its way to
+  // the store is then caught by the digest above, not agreed with here).
+  s->p_inv = ~(uintptr_t)*(const slh_params *const volatile *)&s->p;
+  s->vt_inv = ~(uintptr_t)*(const slh_hash_vt *const volatile *)&s->hc.vt;
   s->sig_inv = ~(uintptr_t)sig;
   for (unsigned i = 0; i < s->steps; i++) s->total += step_units(s, i);
   s->active = true;
@@ -1072,6 +1094,7 @@ static bool session_intact(const slh_sign_session *s) {
               : s->mode_w == SINGLE_W  ? !s->redundant
                                        : false;
   return mode && ((uintptr_t)s->p ^ s->p_inv) == UINTPTR_MAX &&
+         ((uintptr_t)s->hc.vt ^ s->vt_inv) == UINTPTR_MAX &&
          ((uintptr_t)s->sig ^ s->sig_inv) == UINTPTR_MAX;
 }
 
@@ -1482,9 +1505,23 @@ static bool caller_changed(slh_sign_session *s) {
 }
 #endif
 
+// 0 when the set the session signed with, hashed again now through the
+// session's pointer, is the key's (the digest begin copied from the key),
+// else nonzero (hardening.md H24): checked where the set was used, not only
+// where it was chosen, into the error word and the release key.
+static uint32_t set_word(const slh_sign_session *s) {
+  uint8_t dg[32];
+  slh_params_digest(s->p, dg);
+  uint32_t d = 0;
+  for (size_t i = 0; i < sizeof(dg); i++) d |= dg[i] ^ s->set_digest[i];
+  return d;
+}
+
 static bool final_check(slh_sign_session *s) {
   const slh_params *p = s->p;
   (void)p;
+  // The set, hashed again (set_word); a difference is a fault.
+  uint32_t sw = set_word(s);
   // One fault, counted once: the verifier counts a decoding difference
   // itself, and the refusal below would count it again.
   uint32_t faults = g_faults;
@@ -1500,7 +1537,7 @@ static bool final_check(slh_sign_session *s) {
   // refusal (hardening.md H5: that would be a free probe).
   uint32_t me = MEMORY_ERRORS(s);
   uint32_t e = (uint32_t)(s->a.unit ^ (uint16_t)(p->k + p->d)) |
-               (uint32_t)(s->off ^ slh_sig_bytes(p)) | me;
+               (uint32_t)(s->off ^ slh_sig_bytes(p)) | me | sw;
 #if SLH_R_TWICE
   e |= s->r_diff;  // R as derived twice
 #endif
@@ -1557,9 +1594,9 @@ static bool final_check(slh_sign_session *s) {
   // The release key's word (hardening.md H1): what only a fault changes and a
   // verifying signature does not show, as this check saw it.
 #if SLH_R_TWICE
-  s->rel_e = me2 | s->r_diff;
+  s->rel_e = me2 | s->r_diff | sw;
 #else
-  s->rel_e = me2;
+  s->rel_e = me2 | sw;
 #endif
 #endif
   if (ok) {  // the token, gated by value as well
@@ -1579,7 +1616,7 @@ static bool final_check(slh_sign_session *s) {
   sha256_Raw(s->sig, s->off, second);
   // The passes' difference as an error word: agree_word's offset from
   // OK_WORD (d * an odd constant, 0 only for d = 0).
-  uint32_t e = agree_word(second, s->first) - OK_WORD;
+  uint32_t e = (agree_word(second, s->first) - OK_WORD) | sw;
 #if SLH_HARDEN_COUNTS
   // The second pass did every unit once.
   e |= (uint32_t)(s->a.unit ^ (uint16_t)(p->k + p->d)) |

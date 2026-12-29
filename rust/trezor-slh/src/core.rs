@@ -1704,6 +1704,10 @@ fn keygen_key_into<B: Backend + ?Sized>(
     if !p.is_valid() {
         return Err(Error::InvalidParams);
     }
+    // Only an admissible set (hardening.md H24); the key records its digest.
+    if p.inadmissible(&mut key.set_digest) != 0 {
+        return Err(Error::InvalidParams);
+    }
     let (n, sl) = (p.n(), p.sk_bytes());
     // SK.seed, SK.prf, PK.seed.
     let Some((sk, pk_seed)) = seed.split_at_checked(2 * sl) else {

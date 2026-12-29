@@ -11,6 +11,13 @@ use trezor_slh::{
 
 /// A small pruned WOTS+C set with bulk secrets.
 fn tiny(bulk: bool) -> Params {
+    // The test's own set (hardening.md H24).
+    let p = tiny_set(bulk);
+    trezor_slh::test_admit(&p);
+    p
+}
+
+fn tiny_set(bulk: bool) -> Params {
     let mut height = [0; MAX_D];
     let mut live = [0; MAX_D];
     height[..3].copy_from_slice(&[3, 4, 5]);

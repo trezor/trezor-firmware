@@ -544,12 +544,13 @@ const KEY_SK: usize = trezor_slh::MAX_SK;
 const KEY_N: usize = trezor_slh::MAX_N;
 const _: () = {
     use core::mem::{align_of, offset_of, size_of};
-    assert!(size_of::<Key>() == 2 * KEY_SK + 2 * KEY_N && align_of::<Key>() == 1);
-    assert!(size_of::<Key>() <= 128); // SLH_RUST_KEY_MAX
+    assert!(size_of::<Key>() == 2 * KEY_SK + 2 * KEY_N + 32 && align_of::<Key>() == 1);
+    assert!(size_of::<Key>() <= 160); // SLH_RUST_KEY_MAX
     assert!(offset_of!(Key, sk_seed) == 0);
     assert!(offset_of!(Key, sk_prf) == KEY_SK);
     assert!(offset_of!(Key, pk_seed) == 2 * KEY_SK);
     assert!(offset_of!(Key, pk_root) == 2 * KEY_SK + KEY_N);
+    assert!(offset_of!(Key, set_digest) == 2 * KEY_SK + 2 * KEY_N);
 };
 
 /// The caller's key.
@@ -575,16 +576,22 @@ unsafe fn key_out(k: Key, out: *mut u8) {
 /// runs on it).
 macro_rules! with_backend {
     ($set:expr, $b:ident => $e:expr, $none:expr) => {{
-        let $b = $set.backend();
-        $e
+        match $set.backend() {
+            Some($b) => $e,
+            None => $none,
+        }
     }};
 }
 
 impl Set {
-    /// The set's backend (SHA-2 for a variant that is none of the others:
-    /// SETS has no such set).
-    fn backend(&self) -> &'static dyn Backend {
-        match u32::from(self.variant) {
+    /// The set's backend; None for a set that is not an entry of SETS (a
+    /// pointer from C that is not one of ours) or a variant this build does
+    /// not have (hardening.md H24: no fallback to SHA-2).
+    fn backend(&self) -> Option<&'static dyn Backend> {
+        if !SETS.iter().any(|s| core::ptr::eq(s, self)) {
+            return None;
+        }
+        Some(match u32::from(self.variant) {
             #[cfg(slh_rust_bonsai)]
             RUST_BLAKE2 => &Blake2,
             #[cfg(slh_rust_leansphincs128)]
@@ -596,10 +603,11 @@ impl Set {
             #[cfg(slh_rust_blake2s)]
             RUST_BLAKE2S => &SlhBlake2s,
             #[cfg(not(slh_rust_hw))]
-            _ => &Sha2,
+            SHA2 => &Sha2,
             #[cfg(slh_rust_hw)]
-            _ => hw::backend(),
-        }
+            SHA2 => hw::backend(),
+            _ => return None,
+        })
     }
 }
 
@@ -628,13 +636,15 @@ fn keygen_session(p: &'static Params, b: &'static dyn Backend) -> Keygen {
 
 /// An inactive signing session for `set`, in `slot`.
 fn signing<'a>(slot: &'a mut MaybeUninit<Signing>, set: &'static Set) -> Option<&'a mut Signing> {
-    Some(slot.write(sign_session(set.p, set.backend())))
+    let b = set.backend()?;
+    Some(slot.write(sign_session(set.p, b)))
 }
 
 /// An inactive keygen session for `set`, in `slot`.
 #[cfg(not(slh_rust_min))]
 fn keygen<'a>(slot: &'a mut MaybeUninit<Keygen>, set: &'static Set) -> Option<&'a mut Keygen> {
-    Some(slot.write(keygen_session(set.p, set.backend())))
+    let b = set.backend()?;
+    Some(slot.write(keygen_session(set.p, b)))
 }
 
 /// The sessions, of their size (the signer's world may be a kernel with

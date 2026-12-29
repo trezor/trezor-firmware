@@ -306,6 +306,9 @@ pub struct SessionData {
     cache_sha: [u8; 32],
     changed: bool,
     p_inv: usize,
+    // The key's set digest as begin copied it: the final check compares the
+    // set it signed with, hashed again, against it (hardening.md H24).
+    set_digest: [u8; 32],
     // The whole-signature redundant mode writes to one buffer, the
     // signer's own: its address.
     sig_addr: usize,
@@ -384,6 +387,7 @@ impl SessionData {
         cache_sha: [0; 32],
         changed: false,
         p_inv: 0,
+        set_digest: [0; 32],
         sig_addr: 0,
         sig_inv: 0,
         done: 0,
@@ -611,6 +615,23 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         let p = self.p;
         if !p.is_valid() {
             return Err(Error::InvalidParams);
+        }
+        // The parameter set (hardening.md H24): admissible (its digest one of
+        // the build's sets') and the key's (the digest keygen recorded): a
+        // set the key was not made for is refused and counted. p is the
+        // session's own pointer, the one every computation reads and
+        // params_intact holds to p_inv; the final check hashes it again.
+        {
+            let mut dg = [0u8; 32];
+            let bad = p.inadmissible(&mut dg)
+                | dg.iter()
+                    .zip(&key.set_digest)
+                    .fold(0u32, |a, (x, y)| a | u32::from(x ^ y));
+            if bad != 0 {
+                fault_detected(plat);
+                return Err(Error::Fault);
+            }
+            self.d.set_digest = key.set_digest;
         }
         // (Host tests, bit 256: this branch skipped.)
         if config::HARDEN_LOCKOUT
@@ -917,6 +938,18 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     }
 
     /// Whether the session still holds the parameters begin was given.
+    /// 0 when the set the session signed with, hashed again now through the
+    /// session's pointer, is the key's (the digest begin copied), else
+    /// nonzero (hardening.md H24): checked where the set was used, not only
+    /// where it was chosen, into the error word and the release key.
+    fn set_word(&self) -> u32 {
+        self.p
+            .digest()
+            .iter()
+            .zip(&self.d.set_digest)
+            .fold(0u32, |a, (x, y)| a | u32::from(x ^ y))
+    }
+
     fn params_intact(&self) -> bool {
         (self.p as *const Params as usize ^ self.d.p_inv) == usize::MAX
     }
@@ -1910,6 +1943,8 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         // One fault, counted once: the verifier counts a decoding difference
         // itself, and the refusal below would count it again.
         let faults = plat.state().faults;
+        // The set, hashed again through the session's pointer (set_word).
+        let sw = self.set_word();
         if config::WHOLE_UNIT_CHECK {
             // What only a fault changes, never the caller: the second pass's
             // count and length, a memory error, R as derived twice. Counted
@@ -1918,7 +1953,8 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             #[allow(unused_mut)]
             let mut e = u32::from(self.d.a.unit ^ all)
                 | (self.d.off ^ p.sig_bytes()) as u32
-                | memory_errors(plat, self.d.mem_err);
+                | memory_errors(plat, self.d.mem_err)
+                | sw;
             #[cfg(slh_r_twice)]
             {
                 e |= self.d.r_diff; // R as derived twice
@@ -1981,7 +2017,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             // verifying signature does not show, as this check saw it.
             #[cfg(slh_mask_output)]
             {
-                self.d.rel_e = me2;
+                self.d.rel_e = me2 | sw;
                 #[cfg(slh_r_twice)]
                 {
                     self.d.rel_e |= self.d.r_diff;
@@ -2005,7 +2041,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         let mut second = Sha256::digest(&sig[..off]);
         // The passes' difference as an error word: agree_word's offset from
         // OK_WORD (d times an odd constant, 0 only for d = 0).
-        let mut e = agree_word(&second, &self.d.first).wrapping_sub(OK_WORD);
+        let mut e = agree_word(&second, &self.d.first).wrapping_sub(OK_WORD) | sw;
         if config::HARDEN_COUNTS {
             // The second pass did every unit once.
             e |= u32::from(self.d.a.unit ^ all) | (off ^ p.sig_bytes()) as u32;
@@ -2871,6 +2907,7 @@ impl<'a, B: Backend + ?Sized> KeygenSession<'a, B> {
                 sk_prf: d.key.sk_prf,
                 pk_seed: d.key.pk_seed,
                 pk_root: d.key.pk_root,
+                set_digest: d.key.set_digest,
             })
         } else {
             Err(Error::Inactive)

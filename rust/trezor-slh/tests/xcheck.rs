@@ -130,10 +130,12 @@ fn base_sets() -> usize {
 }
 
 fn find(name: &str) -> Params {
-    *sets()
+    let p = *sets()
         .iter()
         .find(|p| p.name == name)
-        .unwrap_or_else(|| panic!("no set {name}"))
+        .unwrap_or_else(|| panic!("no set {name}"));
+    trezor_slh::test_admit(&p); // the test's own set (hardening.md H24)
+    p
 }
 
 /// The backend of a C family, if this build has it.

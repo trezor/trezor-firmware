@@ -28,6 +28,8 @@ void ref_slh_sign(unsigned char *pk, unsigned char *sig,
 #define FAULT_BACKEND slh_hash_keccak
 #define FAULT_NAME "keccak-fault"
 #endif
+// Admits a set of the test's own (slh_params.c, test builds only).
+void slh_test_admit(const slh_params *p);
 static uint64_t g_calls, g_fault_at = UINT64_MAX, g_fired;
 #if SLH_FAULT_STORE
 // The simulated persistent store (fault_store_test): what the Optiga
@@ -1745,6 +1747,97 @@ static int wotsc_first_test(void) {
 }
 #endif
 
+// hardening.md H24, the parameter set:
+//   - each built set's digest is the table's (a mismatch prints the line to
+//     put in slh_params.c);
+//   - a copy of a set, exact or with wotsc_sum lower, is not admissible (the
+//     pointer; the digest), and a key's set digest binds it: keygen and
+//     signing under the copy are refused, signing under another built set
+//     than the key's is refused and counted;
+//   - a set changed after begin's checks, with its inverse kept (a fault
+//     past begin's checks): the final check's digest refuses it, counted.
+const slh_params *slh_test_admissible_set(size_t i);
+
+static int params_test(void) {
+  bool ok = true;
+  size_t count = 0;
+  for (size_t i = 0; slh_test_admissible_set(i) != NULL; i++, count++) {
+    const slh_params *p = slh_test_admissible_set(i);
+    uint8_t dg[32];
+    bool adm = slh_params_inadmissible(p, dg) == 0;
+    if (!adm) {
+      printf("#define DIGEST_%s", p->name);
+      for (int b = 0; b < 32; b++) printf("%s0x%02x", b ? ", " : " ", dg[b]);
+      printf("\n");
+    }
+    ok &= adm;
+  }
+  printf("parameter sets: %zu, each admissible by its digest  %s\n", count,
+         ok ? "ok" : "FAIL");
+  const slh_params *p = &slh_params_128s;
+  slh_params copy = *p, lower = *p;
+  lower.k = (uint8_t)(p->k - 1);
+  uint8_t dg[32];
+  bool c1 = slh_params_inadmissible(&copy, dg) != 0 &&
+            slh_params_inadmissible(&lower, dg) != 0;
+  uint8_t seed[3 * SLH_MAX_N];
+  for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 5 + 1);
+  slh_key key, bad;
+  bool c2 = !slh_keygen(&lower, &slh_hash_sha2, &bad, seed, NULL) &&
+            slh_keygen(p, &slh_hash_sha2, &key, seed, NULL);
+  static uint8_t sig[SLH_MAX_SIG_BYTES];
+  const uint8_t msg[] = "parameter set";
+  slh_fault_reset();
+  STORE_WIPE();
+  size_t l = slh_sign_checked(&copy, &slh_hash_sha2, SLH_SIGN_REDUNDANT, &key,
+                              msg, sizeof(msg), seed, NULL, sig);
+  bool c3 = l == 0 && slh_fault_count() == 1;
+#if SLH_HAVE_SHRINCS
+  slh_fault_reset();
+  STORE_WIPE();
+  l = slh_sign_checked(&slh_params_shrincs, &slh_hash_sha2, SLH_SIGN_REDUNDANT,
+                       &key, msg, sizeof(msg), seed, NULL, sig);
+  c3 = c3 && l == 0 && slh_fault_count() == 1;
+#endif
+  printf(
+      "a copy of a set, exact or changed: %s; keygen under it %s; signing "
+      "under it or another set than the key's: %s  %s\n",
+      c1 ? "not admissible" : "ADMITTED", c2 ? "refused" : "NOT REFUSED",
+      c3 ? "refused, counted" : "NOT REFUSED OR NOT COUNTED",
+      c1 && c2 && c3 ? "ok" : "FAIL");
+  ok &= c1 && c2 && c3;
+#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_HAVE_VERIFY
+  // Past begin's checks: the session's set swapped for one differing in
+  // a field PK.root does not depend on (k), its inverse kept. The passes
+  // and the verifier then agree; the final check's digest is what refuses.
+  slh_fault_reset();
+  STORE_WIPE();
+  slh_sign_session st;
+  bool c4 = false;
+  if (slh_sign_begin(&st, p, &slh_hash_sha2, &key, msg, sizeof(msg), seed,
+                     NULL, sig, SLH_STEPS_REDUNDANT)) {
+    lower = *p;
+    lower.wots.start = 1;  // only the chain order: the same keys, digest
+                           // changed
+    st.p = &lower;
+    st.p_inv = ~(uintptr_t)&lower;
+    int r;
+    while ((r = slh_sign_step(&st)) > 0) {
+    }
+    size_t lf = r < 0 ? 0 : slh_sign_finish(&st);
+    c4 = lf == 0 && slh_fault_count() >= 1;
+    printf("the set changed past begin's checks: %s  %s\n",
+           lf ? "RELEASED"
+              : (slh_fault_count() ? "refused, counted" : "refused, NOT COUNTED"),
+           c4 ? "ok" : "FAIL");
+  }
+  ok &= c4;
+#endif
+  slh_fault_reset();
+  STORE_WIPE();
+  return !ok;
+}
+
 // hardening.md H8: the Rust signer's detections go through slh_fault_note: the
 // one count in RAM (its lockout reads slh_fault_detections) and the store.
 static int fault_note_test(void) {
@@ -1902,6 +1995,7 @@ int main(int argc, char **argv) {
     };
     const slh_hash_vt *w4vt[] = {&slh_hash_sha2, &slh_hash_sha2_hw_reseed,
                                  &slh_hash_sha2_opt, &slh_hash_shake};
+    slh_test_admit(&w4);  // the test's own set (hardening.md H24)
     bool ok = slh_params_valid(&w4);
     size_t len0 = 0;
     for (size_t b = 0; b < 4 && ok; b++) {
@@ -2157,6 +2251,7 @@ int main(int argc, char **argv) {
 #if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_WHOLE_UNIT_CHECK
     failed += layer_routes_test();
 #endif
+    failed += params_test();
 #if SLH_WOTSC_FIRST && SLH_HAVE_VERIFY && \
     (SLH_HAVE_BONSAI || SLH_HAVE_LEANSPHINCS160)
     failed += wotsc_first_test();

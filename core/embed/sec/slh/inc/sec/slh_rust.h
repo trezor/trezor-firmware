@@ -66,7 +66,7 @@ typedef struct {
   uint8_t key_n;
 } slh_rust_info;
 
-#define SLH_RUST_KEY_MAX 128
+#define SLH_RUST_KEY_MAX 160
 
 // The entry points, F(result, name, parameters); in SLH_RUST_MIN builds
 // only those of SLH_RUST_ENTRIES_MIN exist.

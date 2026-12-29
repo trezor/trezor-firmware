@@ -39,6 +39,7 @@ want it. What remains open, and the limits of these measures:
 | [H21](#h21-the-layer-trees) | The layer trees | alternating node buffers, surrogates derived twice, top-root mismatches counted | two-fault routes through the layer trees; free calibration tries |
 | [H22](#h22-the-benchmark-interface-refused-in-production) | The benchmark interface refused in production | an `#error` under `SLH_PRODUCTION` | SK returned and signing under a caller's key in a production build |
 | [H23](#h23-the-first-wotsc-counter) | The first WOTS+C counter | the signer's final verification hashes every counter below the signed one and refuses if one is acceptable, by a test written apart from the search's | a fault on the first acceptable counter in both passes: one key signing one root with two digit vectors (Bonsai, leanSPHINCS) |
+| [H24](#h24-the-parameter-set-bound-to-the-key) | The parameter set bound to the key | only admissible sets (a table of each set with its digest); the key records its set's digest; begin checks the stored pointer, the final check hashes the set again into the error word and the release key | a set or a pointer changed by one fault, before or after begin's checks, signing under a set the key was not made for |
 
 ## Release
 
@@ -739,6 +740,76 @@ stub, so it does not run the scan.
 
 **Cost.** The search's hashes once more, in the last step: about 4,100 per
 key for Bonsai and 2,000 for leanSPHINCS-160, three keys a signature.
+
+### H24: The parameter set bound to the key
+
+**Why.** Every computation of a signature reads the set through one
+pointer, so a fault that gives the session another set makes the passes
+and the final verification agree on it. The final verification compares
+with PK.root, and PK.root depends only on the top layer (n, d, the top
+layer's height and kept leaves, WOTS, `sk_len`, `msg_mode`, the hash):
+`wotsc_sum`, `wotsc_zero`, `k`, `a` and the lower layers bind nothing. A
+set differing only there verifies and is released; a lower `wotsc_sum`
+makes the top key's one-time signature forgeable. No two sets built today
+share a top layer, and the sets are constants in flash, so no single fault
+did it yet; the protection was an accident of the table, not a check: a set
+built at run time, a copy in RAM or a future set with the same top layer
+would have made it one fault. Besides (the independent review of
+2026-12-29): a pointer faulted between `slh_params_valid` and its store
+was used unchecked (`p_inv` was made from the same register), a wrong set
+was refused uncounted (free tries), the backend pointer had no inverse, and
+`slh_params_valid` checks shape, not admissibility (it accepts
+`wotsc_sum` 104).
+
+**What it does.**
+- **Admissible sets.** `slh_params_digest` (Rust `Params::digest`): SHA-256
+  of a canonical encoding of every field but the name. A set is admissible
+  when it is one of the table's (`ADMISSIBLE` in `slh_params.c`, the same
+  digests in Rust `params.rs`): in C the pointer and the digest both, in
+  Rust the digest (an exact copy is the same set). A set changed in the
+  source no longer matches its digest and is refused until the table is
+  changed too, so a change to a set is a reviewed change.
+- **Bound to the key.** keygen refuses a set that is not admissible and
+  records its digest in the key (`set_digest`); a key put together from its
+  parts is bound with `slh_key_bind` (Rust `Key::bind`, `from_bytes`).
+- **Begin checks what it stored.** The pointer is stored first and read
+  back; the stored one is validated, checked admissible and against the
+  key's digest, and only it is used from there (a mismatch is refused and
+  counted). `p_inv` and the new `vt_inv` are made from the stored pointers,
+  so a pointer faulted on its way is caught by the digest, not agreed with;
+  every step checks both (`session_intact`).
+- **Checked at the point of use (no TOCTOU).** The final check hashes the
+  set again through the session's pointer and compares it with the key's
+  digest as begin copied it, not with begin's own result: the difference
+  goes into the error word and into the release key (`rel_e`), so a skipped
+  comparison releases noise.
+
+For a key from keygen, a set the key was not made for now needs a fault at
+begin and another on the final check and the release key: the MVP level. A
+key put together from its parts is bound to the set its caller names, so
+the binding holds only where secmon derives the key itself
+([G39](gaps.md#g39-what-the-production-interface-must-do)). In host tests only,
+`slh_test_admit` (Rust `test_admit`) admits a test's own small sets.
+
+**Tests.** C `params_test`, Rust `parameter_set` and `params::tests::digests`:
+every set's digest is the table's (C and Rust the same bytes); a changed
+copy is not admissible, keygen refuses it and no key binds to it; signing
+under another set than the key's is refused and counted; in C a set
+swapped past begin's checks with its inverse kept (only the chain order
+changed, so the passes and the verifier agree) is refused at the final
+check and counted.
+
+**Cost.** Two SHA-256 compressions of about 40 bytes a signature (begin and
+the final check), the table's 32 bytes a set, 32 bytes in the key and the
+session.
+
+The Rust glue (`sec/src/slh_rust.rs`) takes a set from C only if it is an
+entry of its own table (the pointer) and its variant one the build has: it
+fell back to SHA-2 for an unknown variant.
+
+**Left.** The backend is not in the digest (another hash changes PK.root;
+the same hash in another backend is the same signature); Rust's backend is a
+trait object with no inverse.
 
 ## Cost
 

@@ -1270,3 +1270,66 @@ fn caller_changes() {
         assert_eq!(plat.state.fault_count(), want, "case {how}: counted");
     }
 }
+
+/// hardening.md H24, the parameter set (test_slh_sign.c's params_test): a
+/// changed copy of a set is not admissible (keygen refuses it, a key cannot
+/// be bound to it), an exact copy is the same set; signing under a set
+/// other than the key's is refused and counted.
+#[test]
+fn parameter_set() {
+    let p = &trezor_slh::PARAMS_128S;
+    let mut lower = *p;
+    lower.k -= 1;
+    let ks: Vec<u8> = (0..48).map(|i| (i * 5 + 1) as u8).collect();
+    assert!(
+        trezor_slh::keygen(&lower, &Sha2, &ks, None).is_err(),
+        "keygen under a changed set"
+    );
+    let mut k = Key::zero();
+    assert!(k.bind(&lower).is_err(), "a key bound to a changed set");
+    let key = trezor_slh::keygen(p, &Sha2, &ks, None).unwrap();
+    // The check is in begin, which every mode goes through.
+    let mode = if config::HAVE_REDUNDANT {
+        SignMode::Redundant
+    } else {
+        SignMode::Fast
+    };
+    let copy = *p;
+    let mut sig = vec![0u8; p.sig_bytes()];
+    let mut plat = Mock::new();
+    let r = trezor_slh::sign_checked(
+        &copy,
+        &Sha2,
+        &mut *plat,
+        mode,
+        &key,
+        b"parameter set",
+        Some(&ks[..16]),
+        None,
+        &mut sig,
+    );
+    assert!(r.is_ok(), "an exact copy is the same set: {r:?}");
+    #[cfg(feature = "shrincs")]
+    {
+        let s = &trezor_slh::PARAMS_SHRINCS;
+        let mut sig = vec![0u8; s.sig_bytes()];
+        let mut plat = Mock::new();
+        let r = trezor_slh::sign_checked(
+            s,
+            &Sha2,
+            &mut *plat,
+            mode,
+            &key,
+            b"parameter set",
+            Some(&ks[..16]),
+            None,
+            &mut sig,
+        );
+        println!(
+            "another set than the key's: {r:?}, {} counted",
+            plat.state.fault_count()
+        );
+        assert!(r.is_err(), "signed under another set than the key's");
+        assert_eq!(plat.state.fault_count(), 1, "not counted");
+    }
+}
