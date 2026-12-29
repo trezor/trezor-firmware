@@ -189,8 +189,9 @@ static void fault_detected(void) {
 // route leaves: the final verification's to refuse), bit 64 the final
 // check's refusal, bit 128 pass 1's derivation of R, bit 256 the lockout's
 // branch at begin, bit 512 the store of pass 2's derivation of R, bit 1024
-// the final verification. slh_test_hits: the bits whose hooks acted (a test
-// checks its fault was injected).
+// the final verification, bit 2048 the top unit's root (computed wrong).
+// slh_test_hits: the bits whose hooks acted (a test checks its fault was
+// injected).
 #ifdef SLH_TEST_HOOKS
 uint32_t slh_test_skip, slh_test_hits;
 #if SLH_HAVE_REDUNDANT && SLH_REDUNDANT_PER_STEP
@@ -520,9 +521,12 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
   if (top_cache != NULL) {
     sha256_Raw(top_cache, slh_top_cache_bytes(p), s->cache_sha);
   }
-#if SLH_COUNT_REFUSALS
   // The top cache leads to PK.root before anything is signed: a wrong one
-  // is refused here, uncounted, and a mismatch later counts.
+  // is refused here, uncounted (the caller's), so that a mismatch at the top
+  // unit later, with the cache unchanged (cache_unchanged), is a fault and
+  // counts. Without this a top-unit refusal of pass 1 was never counted: free
+  // tries to calibrate a fault on the layer trees (hardening.md H21, route C).
+  // One top root from the cached leaves a signature (2^live H calls).
   if (top_cache != NULL) {
     uint8_t root[SLH_MAX_N];
     bool good = layer_root(p, &s->hc, p->d - 1, 0, 0, NULL, root, NULL,
@@ -535,7 +539,6 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
       return false;
     }
   }
-#endif
   s->sig = sig;
   s->off = n;
   s->fors_steps = (steps & SLH_STEPS_FORS_ONCE) ? 1 : p->k;
@@ -629,7 +632,7 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
   if (!shuffle(s->fors_perm, p->k)) {  // the first pass's order
     fault_detected();
     memzero(s, sizeof(*s));
-    memzero(sig, n);  // R, written by steps_digest (G14)
+    memzero(sig, n);  // R, written by steps_digest (hardening.md H12)
     return false;
   }
   TEST_ORDER(1, s->fors_perm, p->k);
@@ -787,12 +790,20 @@ __attribute__((noinline)) static bool unit(slh_sign_session *s,
   // if it leads to PK.root, so a wrong cached node never leaves.
   if (!cache_unchanged(s)) return false;
   uint8_t path[SLH_MAX_TREE_H * SLH_MAX_N];
-  bool ok = layer_root(p, &s->hc, j, tree, leaf, path, ps->node, NULL,
-                       s->top_cache, true) &&
-            memcmp(ps->node, s->pk_root, p->n) == 0;
+  bool built = layer_root(p, &s->hc, j, tree, leaf, path, ps->node, NULL,
+                          s->top_cache, true);
+#ifdef SLH_TEST_HOOKS
+  if (built && TEST_SKIP(2048)) {  // host tests: the top root computed wrong
+    ps->node[0] ^= 1;
+    TEST_HIT(2048);
+  }
+#endif
+  bool ok = built && memcmp(ps->node, s->pk_root, p->n) == 0;
   if (ok) memcpy(auth, path, (size_t)p->height[j] * p->n);
-  // Not counted as a fault: the cache, or PK.root itself, may be the
-  // caller's.
+  // A mismatch is a fault: the cache led to PK.root at begin and is
+  // unchanged since (without a cache the tree is the key's), so only a
+  // fault makes the root differ now. A failed build counted itself.
+  if (built && !ok) fault_detected();
   memzero(path, sizeof(path));
   return ok;
 }
@@ -1469,7 +1480,8 @@ static bool final_check(slh_sign_session *s) {
 #endif
   // The memory errors again, after the slow part (the caller's changes,
   // the store, the verification): an error raised there is a fault too,
-  // counted below, not only a spoiled token (an uncounted refusal: G7).
+  // counted below, not only a spoiled token (an uncounted refusal: hardening.md
+  // H5).
   uint32_t me2 = MEMORY_ERRORS(s);
   e |= me2;
   uint32_t w = OK_WORD + e;
@@ -1493,8 +1505,8 @@ static bool final_check(slh_sign_session *s) {
 #endif
 #endif
 #if SLH_MASK_OUTPUT
-  // The release key's word (G1): what only a fault changes and a verifying
-  // signature does not show, as this check saw it.
+  // The release key's word (hardening.md H1): what only a fault changes and a
+  // verifying signature does not show, as this check saw it.
 #if SLH_R_TWICE
   s->rel_e = me2 | s->r_diff;
 #else
@@ -1688,10 +1700,10 @@ static int step_body(slh_sign_session *s) {
     // does not show: R as derived twice and the memory errors, the word the
     // final check stored (rel_e, an error until then). Each entered the
     // final check's verdict, but that is one branch: skipped, a valid
-    // signature under a faulted R (G2) or over flipped memory (G7) came out
-    // readable. Now any of them leaves noise, by value. The stored word, not
-    // a fresh read: an error raised after the token was set made the key
-    // another while finish reported the full length.
+    // signature under a faulted R (hardening.md H2) or over flipped memory
+    // (hardening.md H5) came out readable. Now any of them leaves noise, by
+    // value. The stored word, not a fresh read: an error raised after the token
+    // was set made the key another while finish reported the full length.
     uint8_t rk[32];
     mask_key(rk, s->mask_base, s->vroot, p->n, s->rel_e);
     mask_xor(rk, 0, s->sig, s->sig, s->off, 0x96);

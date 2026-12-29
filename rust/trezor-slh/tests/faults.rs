@@ -1008,7 +1008,63 @@ fn release_gate() {
     }
 }
 
-/// gaps.md G2: the first derivation of R skipped (R a constant, the
+/// The top unit (hardening.md H21, route C): its root computed wrong (hook
+/// 2048) with a top cache checked at begin and unchanged is a fault,
+/// counted (a pass-1 top refusal was never counted: free tries); a wrong
+/// cache at begin is the caller's, refused there uncounted.
+#[test]
+fn top_unit_counted() {
+    if !config::HAVE_REDUNDANT || !config::WHOLE_UNIT_CHECK {
+        return;
+    }
+    let p = &FAULT_SET;
+    let b: &dyn Backend = &Sha2;
+    let mut cache = vec![0u8; p.top_cache_bytes()];
+    let key = trezor_slh::keygen(p, b, &seed(), Some(&mut cache)).unwrap();
+    let s = seed();
+    let mut sig = vec![0u8; p.sig_bytes()];
+    let mut plat = Mock::new();
+    plat.state.hooks.skip = 2048;
+    let r = trezor_slh::sign_checked(
+        p,
+        b,
+        &mut *plat,
+        SignMode::Redundant,
+        &key,
+        MSG,
+        Some(&s[..16]),
+        Some(&cache),
+        &mut sig,
+    );
+    assert_ne!(plat.state.hooks.hits & 2048, 0, "the hook did not act");
+    assert!(r.is_err(), "a wrong top root released");
+    assert_eq!(
+        plat.state.fault_count(),
+        1,
+        "a wrong top root not counted once"
+    );
+    cache[0] ^= 1;
+    let mut plat = Mock::new();
+    let r = trezor_slh::sign_checked(
+        p,
+        b,
+        &mut *plat,
+        SignMode::Redundant,
+        &key,
+        MSG,
+        Some(&s[..16]),
+        Some(&cache),
+        &mut sig,
+    );
+    assert!(r.is_err(), "a wrong cache signed");
+    assert_eq!(
+        plat.state.fault_count(),
+        0,
+        "a wrong cache at begin counted"
+    );
+}
+
+/// hardening.md H2: the first derivation of R skipped (R a constant, the
 /// poison's). With `r-twice` pass 2's derivation differs: refused and
 /// counted. Without it the signature is valid and released: the gap.
 #[test]

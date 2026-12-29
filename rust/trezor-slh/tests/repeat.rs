@@ -120,4 +120,57 @@ fn repeated_faults() {
         "WOTS+C: a decode difference not refused as a fault"
     );
     assert!(plat.state.fault_count() >= 1, "WOTS+C: not counted");
+
+    // The layer trees (hardening.md H21): route A, the store of the first H call
+    // of layer 0's outermost cut level skipped in every computation (bit
+    // 8): the parents are written in each pass's random order, so the
+    // passes differ; route B, Bonsai's first surrogate derivation wrong in
+    // every computation below the top (bit 16): its second derivation
+    // differs. Both refused and counted (before: released, nothing counted).
+    let routes: [(&str, u32, &trezor_slh::Params, &dyn trezor_slh::Backend); 2] = [
+        ("a fixed-point store in the layer tree", 8, FAULT_SET, &fb),
+        #[cfg(feature = "bonsai")]
+        (
+            "a Bonsai surrogate",
+            16,
+            &trezor_slh::PARAMS_BONSAI,
+            &trezor_slh::Blake2,
+        ),
+        #[cfg(not(feature = "bonsai"))]
+        ("a fixed-point store in the layer tree", 8, FAULT_SET, &fb),
+    ];
+    for (what, bit, p, b) in routes {
+        let ks: Vec<u8> = (0..2 * p.sk_bytes() + usize::from(p.n))
+            .map(|i| (i * 13 + 5) as u8)
+            .collect();
+        let key = trezor_slh::keygen(p, b, &ks, None).unwrap();
+        TEST_REPEAT.store(bit, Relaxed);
+        TEST_REPEAT_HITS.store(0, Relaxed);
+        let mut sig = vec![0u8; p.sig_bytes()];
+        let mut plat = Mock::new();
+        let r = trezor_slh::sign_checked(
+            p,
+            b,
+            &mut *plat,
+            trezor_slh::SignMode::Redundant,
+            &key,
+            MSG,
+            Some(&ks[..usize::from(p.n)]),
+            None,
+            &mut sig,
+        );
+        TEST_REPEAT.store(0, Relaxed);
+        println!(
+            "repeated fault ({what}): {}, {} counted",
+            if r.is_err() { "refused" } else { "RELEASED" },
+            plat.state.fault_count()
+        );
+        assert_ne!(
+            TEST_REPEAT_HITS.load(Relaxed) & bit,
+            0,
+            "{what}: the hook did not act"
+        );
+        assert!(r.is_err(), "{what}: released");
+        assert!(plat.state.fault_count() >= 1, "{what}: not counted");
+    }
 }

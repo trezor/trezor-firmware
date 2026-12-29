@@ -673,10 +673,13 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         if let Some(c) = top_cache {
             self.d.cache_sha = Sha256::digest(&c[..p.top_cache_bytes()]);
         }
-        if config::COUNT_REFUSALS && top_cache.is_some() {
+        if top_cache.is_some() {
             // The top cache leads to PK.root before anything is signed: a
-            // wrong one is refused here, uncounted, and a mismatch later
-            // counts.
+            // wrong one is refused here, uncounted (the caller's), so that a
+            // mismatch at the top unit later, with the cache unchanged, is a
+            // fault and counts. Without this a top-unit refusal of pass 1 was
+            // never counted: free tries to calibrate a fault on the layer
+            // trees (hardening.md H21, route C).
             let mut root = [0u8; MAX_N];
             let good = layer_root(
                 p,
@@ -719,7 +722,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 let differ = !again || self.d.a != self.d.b;
                 if differ {
                     fault_detected(plat);
-                    wipe(&mut sig[..n]); // R (G14), as the C does
+                    wipe(&mut sig[..n]); // R (hardening.md H12), as the C does
                     return Err(Error::Fault);
                 }
             }
@@ -777,7 +780,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         }
         if config::SHUFFLE_FORS && !self.draw_fors(plat) {
             fault_detected(plat);
-            wipe(&mut sig[..n]); // R (G14)
+            wipe(&mut sig[..n]); // R (hardening.md H12)
             return Err(Error::Fault);
         }
         self.d.mode_w = if redundant { REDUNDANT_W } else { SINGLE_W };
@@ -1039,8 +1042,8 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                     // twice and the memory errors, the word the final check
                     // stored (`rel_e`, an error until then). Each entered
                     // the final check's verdict, but that is one branch:
-                    // skipped, a valid signature under a faulted R (G2) or
-                    // over flipped memory (G7) came out readable. The
+                    // skipped, a valid signature under a faulted R (hardening.md H2) or
+                    // over flipped memory (hardening.md H5) came out readable. The
                     // stored word, not a fresh read: an error raised after
                     // the token was set made the key another while finish
                     // reported the full length.
@@ -1869,7 +1872,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             // The memory errors again, after the slow part (the caller's
             // changes, the store, the verification): an error raised there
             // is a fault too, counted below, not only a spoiled token (an
-            // uncounted refusal: G7).
+            // uncounted refusal: hardening.md H5).
             let me2 = memory_errors(plat, self.d.mem_err);
             e |= me2;
             let w = OK_WORD.wrapping_add(e);
@@ -1892,7 +1895,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             if (differ || me2 != 0) && !config::COUNT_REFUSALS && plat.state().faults == faults {
                 fault_detected(plat);
             }
-            // The release key's word (G1): what only a fault changes and a
+            // The release key's word (hardening.md H1): what only a fault changes and a
             // verifying signature does not show, as this check saw it.
             #[cfg(slh_mask_output)]
             {
@@ -2191,15 +2194,21 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         );
         let mut ok = built;
         if top {
+            // Host tests (bit 2048): the top root computed wrong.
+            if built && test_skip(plat, 2048) {
+                ps.node[0] ^= 1;
+            }
             ok = built && ps.node[..n] == d.pk_root[..n];
             if ok {
                 for (a, x) in auth.iter_mut().zip(path.iter()) {
                     *a = *x;
                 }
             } else if built {
-                // Not counted as a fault: the cache, or PK.root, may be the
-                // caller's.
-                ps.why = WHY_ROOT;
+                // A fault: the cache led to PK.root at begin and is unchanged
+                // since (without a cache the tree is the key's), so only a
+                // fault makes the root differ now. Counted, and reported as a
+                // fault, not as a mismatch the caller could tell apart.
+                fault_detected(plat);
             }
             wipe(&mut path);
         }
@@ -2319,10 +2328,11 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             return None;
         }
         ps.unit = u as u16 + 1;
-        // The top layer's path is released only if it leads to PK.root.
+        // The top layer's path is released only if it leads to PK.root; a
+        // mismatch is a fault (the cache was checked at begin), counted.
         if top && ps.node[..n] != d.pk_root[..n] {
             wipe(&mut out[..l]);
-            ps.why = WHY_ROOT;
+            fault_detected(plat);
             return None;
         }
         Some(l)

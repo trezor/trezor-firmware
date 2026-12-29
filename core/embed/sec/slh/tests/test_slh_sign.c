@@ -1467,7 +1467,98 @@ static int caller_changes_test(void) {
 }
 #endif
 
-// gaps.md G10: the Rust signer's detections go through slh_fault_note: the
+#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_WHOLE_UNIT_CHECK
+// The layer trees (hardening.md H21), each case a redundant signature:
+//   A. the store of the first H call of layer 0's outermost cut level
+//      skipped in every computation (repeat bit 8): the parents are written
+//      in each pass's random order, so the passes differ; refused, counted
+//      (the level was copied in index order at a fixed point: one skipped
+//      store there in each pass released a signature whose layer above
+//      signed a wrong root, nothing counted);
+//   B. Bonsai: the first derivation of each pruned-level surrogate wrong in
+//      every computation (repeat bit 4): its second derivation differs;
+//      refused, counted (derived once, both passes and the verifier agreed
+//      on the wrong root and the signature was released, nothing counted);
+//   C. the top unit's root computed wrong (hook 2048), with a top cache
+//      checked at begin and unchanged: counted (a pass-1 top refusal was
+//      never counted: free tries); a wrong cache at begin is the caller's,
+//      refused there uncounted.
+static int layer_routes_test(void) {
+  const slh_params *p = &FAULT_SET;
+  fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
+  fault_vt.msg_family = FAULT_BACKEND.msg_family;
+  uint8_t seed[3 * SLH_MAX_N];
+  for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 3 + 1);
+  const uint8_t msg[] = "SPHINCS-family benchmark message";
+  static uint8_t sig[17408], cache[1u << 16];
+  slh_key key;
+  slh_keygen(p, &fault_vt, &key, seed, cache);
+  g_calls = 0;
+  g_fault_at = UINT64_MAX;
+  bool ok = true;
+  // A.
+  slh_fault_reset();
+  STORE_WIPE();
+  slh_test_repeat = 8;
+  slh_test_repeat_hits = 0;
+  size_t l = slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, &key, msg,
+                              sizeof(msg), seed, NULL, sig);
+  slh_test_repeat = 0;
+  bool a = (slh_test_repeat_hits & 8) && l == 0 && slh_fault_count() >= 1;
+  printf("layer tree, a fixed-point store skipped in every pass: %s  %s\n",
+         l ? "RELEASED"
+           : (slh_fault_count() ? "refused, counted" : "refused, NOT COUNTED"),
+         a ? "ok" : "FAIL");
+  ok &= a;
+#if SLH_HAVE_BONSAI
+  // B.
+  {
+    const slh_params *pb = &slh_params_bonsai;
+    slh_key kb;
+    slh_keygen(pb, &slh_hash_blake2, &kb, seed, NULL);
+    slh_fault_reset();
+    STORE_WIPE();
+    slh_test_repeat = 4;
+    slh_test_repeat_hits = 0;
+    l = slh_sign_checked(pb, &slh_hash_blake2, SLH_SIGN_REDUNDANT, &kb, msg,
+                         sizeof(msg), NULL, NULL, sig);
+    slh_test_repeat = 0;
+    bool b = (slh_test_repeat_hits & 4) && l == 0 && slh_fault_count() >= 1;
+    printf(
+        "Bonsai, a pruned-level surrogate wrong in every pass: %s  %s\n",
+        l ? "RELEASED"
+          : (slh_fault_count() ? "refused, counted" : "refused, NOT COUNTED"),
+        b ? "ok" : "FAIL");
+    ok &= b;
+  }
+#endif
+  // C.
+  slh_fault_reset();
+  STORE_WIPE();
+  slh_test_skip = 2048;
+  slh_test_hits = 0;
+  l = slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, &key, msg, sizeof(msg),
+                       seed, cache, sig);
+  slh_test_skip = 0;
+  bool c = (slh_test_hits & 2048) && l == 0 && slh_fault_count() == 1;
+  slh_fault_reset();
+  STORE_WIPE();
+  cache[0] ^= 1;
+  size_t lw = slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, &key, msg,
+                               sizeof(msg), seed, cache, sig);
+  cache[0] ^= 1;
+  bool cw = lw == 0 && slh_fault_count() == 0;
+  printf("top unit: a wrong root %s; a wrong cache at begin %s  %s\n",
+         c ? "refused, counted" : "NOT COUNTED",
+         cw ? "refused, uncounted" : "MISCOUNTED", c && cw ? "ok" : "FAIL");
+  ok &= c && cw;
+  slh_fault_reset();
+  STORE_WIPE();
+  return !ok;
+}
+#endif
+
+// hardening.md H8: the Rust signer's detections go through slh_fault_note: the
 // one count in RAM (its lockout reads slh_fault_detections) and the store.
 static int fault_note_test(void) {
   slh_fault_reset();
@@ -1875,6 +1966,9 @@ int main(int argc, char **argv) {
 #if SLH_HAVE_REDUNDANT && SLH_WHOLE_UNIT_CHECK && !SLH_REDUNDANT_PER_STEP && \
     !SLH_COUNT_REFUSALS
     failed += caller_changes_test();
+#endif
+#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_WHOLE_UNIT_CHECK
+    failed += layer_routes_test();
 #endif
 #if SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES || \
     SLH_SHUFFLE_CHAINS
