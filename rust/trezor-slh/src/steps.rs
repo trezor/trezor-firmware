@@ -2227,7 +2227,8 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             // closed later): counted and refused, as the released bytes may
             // be wrong (hardening.md H27). A flag present at the final check
             // already refused there.
-            if done && config::MEMORY_CHECK && d.mem_err != 0 {
+            let late = done && config::MEMORY_CHECK && d.mem_err != 0;
+            if late {
                 done = false;
                 fault_detected(plat);
                 let l = total.min(sig.len());
@@ -2236,7 +2237,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             let d = &self.d;
             if done {
                 len = d.off;
-            } else {
+            } else if !late {
                 if config::COUNT_REFUSALS {
                     // Finished before its last step (abort cancels): a
                     // refusal.
