@@ -589,6 +589,9 @@ production: test_slh_production
 	    | grep -q "sign redundantly only" || { echo "PRODUCTION=1 $$sw: built"; exit 1; }; \
 	  echo "PRODUCTION=1 $$sw: refused at build time, ok"; \
 	done
+	@$(CC) $(CFLAGS) -DPRODUCTION=1 -Ifake_inc -fsyntax-only ../bench/slh_secure_bench.c 2>&1 \
+	  | grep -q "not for production builds" || { echo "PRODUCTION=1 with the benchmark interface: built"; exit 1; }
+	@echo "PRODUCTION=1 with the benchmark interface: refused at build time, ok"
 
 # The Rust signer's half (trezor-slh's `production`, from sec's): a
 # production build with redundancy, or require-redundant, off does not
