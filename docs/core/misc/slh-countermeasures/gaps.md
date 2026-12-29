@@ -121,7 +121,7 @@ verification claims. Found by Codex.
 with probability 2^-32, against an attack that already needs a fault per
 attempt and is bounded by the lockout.
 
-The release token's own fold, which could cancel, is fixed: [H19](hardening.md#h19-the-release-tokens-parts-ored).
+The release token's own fold, which could cancel, is fixed: [H19](hardening.md#h19-the-release-tokens-parts-ored-then-encoded-positively).
 
 ### G26: WOTS+C counter choice
 

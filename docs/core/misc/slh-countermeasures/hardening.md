@@ -34,7 +34,7 @@ want it. What remains open, and the limits of these measures:
 | [H16](#h16-the-rng-read-under-the-irq-lock) | The RNG read under the IRQ lock | the RNG read bounded, under the IRQ lock | a non-secure interrupt draining the RNG under the signer |
 | [H17](#h17-secure-fp-registers-checked) | Secure FP registers checked | the FP register the compiler uses holds only a public value (checked) | secret values visible to a non-secure interrupt |
 | [H18](#h18-integration) | Integration | syscall numbers appended; only `SLH_*` defines accepted | every build's syscalls renumbered; arbitrary defines reaching the signer |
-| [H19](#h19-the-release-tokens-parts-ored) | The release token's parts ORed | the token is `CHECKED_W` only when every part is 0 | the token's XORed parts cancelling: one skipped branch set it |
+| [H19](#h19-the-release-tokens-parts-ored-then-encoded-positively) | The release token encoded positively | the token takes the checked word itself and adds the folds' difference and memory errors, multiplied and rotated; the verification runs before PK.root's fold | XORed parts cancelling; ORed differences left at 0 by one glitch; a skipped verification whose two folds agreed |
 | [H20](#h20-review-of-2026-12-28) | Review of 2026-12-28 | the first round's measures: one error word in the final check, R's word starting as a difference, the release key bound to it, chain orders in every backend, and more | listed in the entry |
 | [H21](#h21-the-layer-trees) | The layer trees | alternating node buffers, surrogates derived twice, top-root mismatches counted | two-fault routes through the layer trees; free calibration tries |
 | [H22](#h22-the-benchmark-interface-refused-in-production) | The benchmark interface refused in production | an `#error` under `SLH_PRODUCTION` | SK returned and signing under a caller's key in a production build |
@@ -547,7 +547,7 @@ exception) is the platform's fix.
 - Outside the trust model: the caller's pointers are probed, not
   range-checked; a Rust panic in secmon reboots (RAM is zeroed on the way).
 
-### H19: The release token's parts ORed
+### H19: The release token's parts ORed, then encoded positively
 
 **Why.** The token was `checked_w = CHECKED_W ^ w2 ^ ok_word ^
 vw2 ^ vr2`, and the verdict's offset `(OK_WORD + D) ^ OK_WORD` equals the
@@ -556,9 +556,42 @@ cancelled, and one skipped `if (ok)` in `final_check` with a failed
 verification gave a valid token. Documented at first as 2^-16 a try; the
 fault simulation of the Rust small build's final step then found a single
 glitch that did it (the stub's D cancelled), once the token took the folds'
-difference again (H20). Fixed: the token's parts are ORed,
-`CHECKED_W ^ ((w2 ^ ok_word) | (vw2 ^ vr2) | memory errors)`, so it is
-`CHECKED_W` only when each part is 0, in both signers and every mode.
+difference again (H20). The token's parts were then ORed,
+`CHECKED_W ^ ((w2 ^ ok_word) | (vw2 ^ vr2) | memory errors)`, so that it is
+`CHECKED_W` only when each part is 0. That encoding is negative: the right
+token is a constant with zeros mixed in, and a skipped computation of the
+zeros gives it. The fault simulation's final step found exactly that on the
+C Bonsai, leanSPHINCS-160 and SHRINCS builds: one glitch over `if (ok)` and
+the seven instructions after it left the register that held the differences
+at 0. It also found, on the Rust small build, a glitch over the call to
+`verify_word` and the inversion of PK.root's fold: folded first, PK.root's
+fold was left in both registers `vw` and `vr` came from, so they agreed
+without a verification.
+
+**What it does.** `token_word` (C and Rust):
+`((CHECKED_W ^ OK_WORD) ^ w2) + rotl13(((vw ^ vr) | memory errors) *
+0x9E3779B1)`. `w2`, the error word read again from memory, goes in itself,
+so the token is right only where the word is OK_WORD, and the word holds
+every term of the check, the verification's difference included (in the
+signature-recomputation modes too, now). The folds' difference and the late
+memory errors are added after an odd multiplication and a rotation, never
+XORed: no carry pattern cancels them against the word's offset (the
+rotation because an odd multiple keeps the top bit alone, and adding the
+top bit flips it as XOR does). A skipped addend leaves the `w2` term to
+decide; a skipped `e |= vw ^ vr` with a skipped `if (ok)` still leaves the
+product. The verification now runs before PK.root is folded, so a skipped
+`verify_word` leaves `vw` unrelated to `vr`, and a skipped fold leaves `vr`
+the inverse of `vw`.
+
+**Tests.** The fault simulation's final step (C Bonsai, Rust small): no
+release. Rust `steps::tests::token_never_cancels`: for every difference
+within the bits OK_WORD leaves clear and every memory-error value below
+2^16, the token is not `CHECKED_W` (the XORed token fails it).
+`release_gate` case g, C and Rust: a late memory error refuses the last
+step itself (without `e |= me2` the check passed and only the token was
+spoiled: the removal check's survivor).
+
+**Cost.** A multiplication, a rotation and an addition in the final step.
 
 ## Reviews
 
@@ -581,7 +614,7 @@ CI runs it in the `all-schemes` configuration.
 | counted once a check | the verifier's own count and the final check's counted one fault twice (C) | by reading (`release_gate` d covers a skipped verification only) |
 | the memory errors read again at the end of the check, counted | a memory error raised during the final check's slow part (the caller-change check, the store, the verification) spoiled the token, uncounted (a free probe, H5) | `release_gate` g |
 | the key takes the word the final check stored (`rel_e`, an error until then) | the release key read the memory errors a third time: an error after the token made the buffer noise while finish reported the full length | by reading |
-| the parts ORed | the token's parts XORed could cancel ([H19](#h19-the-release-tokens-parts-ored)): one glitch set it in the Rust small build's final step (fault simulation) | fault simulation, final step |
+| the parts ORed | the token's parts XORed could cancel ([H19](#h19-the-release-tokens-parts-ored-then-encoded-positively)): one glitch set it in the Rust small build's final step (fault simulation) | fault simulation, final step |
 | counted | the signature-recomputation modes: a failed final verification with agreeing passes refused uncounted | by reading |
 | fresh loads of both folds for the token | Rust: the token's fold term was folded away by the compiler (`agree` known 0 inside `if ok`) | by reading |
 | refused and counted | Rust: a WOTS+C decode difference made the signer try the next counter, uncounted (C refuses and counts) | `repeated_faults` (hook 4) |
