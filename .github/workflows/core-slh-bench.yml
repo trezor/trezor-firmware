@@ -181,8 +181,10 @@ jobs:
       - name: Countermeasure anchors, fast and small, with the official vectors
         run: |
           set -o pipefail
+          # all-schemes: R twice and the masked release with count-refusals
+          # off, where release_gate runs (every other entry turns one off).
           for c in defaults defaults-small all-on all-on-small all-off all-off-small ci ci-small \
-              default-variant production pass1-hash-extern-small ci-128f ci-blake2s; do
+              default-variant production pass1-hash-extern-small ci-128f ci-blake2s all-schemes; do
             echo "== $c"
             $NIX_RUN bash -c "cd rust/trezor-slh && ONLY=$c SLH_VECTORS=$RUNNER_TEMP/slh-vectors ./switches.sh test"
           done |& tee rust-switches.log

@@ -389,6 +389,9 @@ typedef struct {
   uint8_t mask_base[32];
   uint8_t mask_key[32];
   uint8_t vroot[SLH_MAX_N];
+  // The release key's error word, as the final check saw it (REL_UNSET
+  // until then).
+  uint32_t rel_e;
 #endif
 #endif
   uint32_t done, total;  // progress, hash units

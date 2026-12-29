@@ -1000,13 +1000,19 @@ static int count_refusals_test(void) {
 static uint32_t g_ecc, g_windows, g_ecc_in = UINT32_MAX;
 // The flags that rise: 2 as RAMCFG's DED, 1 as a corrected error (SEDC).
 static uint32_t g_ecc_val = 2;
+// A window whose flags rise late, at its second read (UINT32_MAX: none).
+static uint32_t g_ecc_late = UINT32_MAX, g_ecc_reads;
 static bool g_ecc_open;
 void slh_memory_begin(void) {
   g_ecc = 0;
   g_ecc_open = true;
+  g_ecc_reads = 0;
   if (g_windows++ == g_ecc_in) g_ecc = g_ecc_val;
 }
-uint32_t slh_memory_errors(void) { return g_ecc; }
+uint32_t slh_memory_errors(void) {
+  if (g_windows - 1 == g_ecc_late && ++g_ecc_reads >= 2) g_ecc = g_ecc_val;
+  return g_ecc;
+}
 uint32_t slh_memory_end(void) {
   uint32_t e = g_ecc;
   g_ecc = 0;
@@ -1187,7 +1193,10 @@ static int mask_test(void) {
 //   e. the caller changes R in its buffer during the switch step only and
 //      puts it back: not a fault, the signature released;
 //   f. a memory error and later a caller's change: counted (a memory error
-//      is never the caller's), refused.
+//      is never the caller's), refused;
+//   g. a corrected memory error in the last step, raised after the final
+//      check's first read (during the verification): refused and counted,
+//      not only a spoiled token.
 static size_t gate_run(const slh_params *p, const slh_key *key,
                        const uint8_t *msg, size_t msg_len, const uint8_t *opt,
                        uint8_t *sig, uint32_t skip, uint32_t ecc_at,
@@ -1206,6 +1215,7 @@ static size_t gate_run(const slh_params *p, const slh_key *key,
               ? 1
               : -1;
   unsigned steps = st.steps, ps = st.pass_steps, k = 0;
+  if (how == 'g') g_ecc_late = steps;  // the last step's window
   uint8_t saved = 0;
   while (r == 1) {
     bool switching = k + 1 == ps;
@@ -1219,6 +1229,7 @@ static size_t gate_run(const slh_params *p, const slh_key *key,
     k++;
   }
   g_ecc_in = UINT32_MAX;
+  g_ecc_late = UINT32_MAX;
   g_ecc_val = 2;
   *verifies = slh_verify(p, &fault_vt, key->pk_seed, key->pk_root, msg, msg_len,
                          sig, slh_sig_bytes(p));
@@ -1249,6 +1260,7 @@ static int release_gate_test(void) {
       {'d', 1024, UINT32_MAX, 0, 1024, false, 1},
       {'e', 0, UINT32_MAX, 0, 0, true, 0},
       {'f', 0, 5, 2, 0, false, 1},
+      {'g', 0, UINT32_MAX, 1, 0, false, 1},
   };
   bool ok = true;
   for (size_t i = 0; i < sizeof(c) / sizeof(c[0]); i++) {

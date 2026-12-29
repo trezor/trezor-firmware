@@ -71,6 +71,9 @@ const POISON: u8 = 0x5C;
 /// What `r_diff` holds until pass 2 derives R again: a difference.
 #[cfg(slh_r_twice)]
 const R_UNSET: u32 = 0xA55A_C33C;
+/// What `rel_e` holds until the final check stores its word: an error.
+#[cfg(slh_mask_output)]
+const REL_UNSET: u32 = 0x3CC3_5AA5;
 
 // Why a pass's unit failed, when not for a fault (0): kept as a byte, so
 // the session's data is plain.
@@ -323,6 +326,10 @@ pub struct SessionData {
     mask_key: [u8; 32],
     #[cfg(slh_mask_output)]
     vroot: [u8; MAX_N],
+    // The release key's error word, as the final check saw it (REL_UNSET
+    // until then).
+    #[cfg(slh_mask_output)]
+    rel_e: u32,
     // R derived again in pass 2 (`r-twice`): what it takes, the candidate
     // pass 1 found (grinding), and the difference, 0 when they agree.
     #[cfg(slh_r_twice)]
@@ -378,6 +385,8 @@ impl SessionData {
         mask_key: [0; 32],
         #[cfg(slh_mask_output)]
         vroot: [0; MAX_N],
+        #[cfg(slh_mask_output)]
+        rel_e: 0,
         #[cfg(slh_r_twice)]
         r_sk_prf: [0; crate::MAX_SK],
         #[cfg(slh_r_twice)]
@@ -758,6 +767,9 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 for (v, k) in self.d.vroot.iter_mut().zip(key.pk_root.iter()) {
                     *v = !*k;
                 }
+                // Until the final check stores its word: an error, so a
+                // skipped check or store releases noise.
+                self.d.rel_e = REL_UNSET;
                 // R, the first bytes the caller's buffer holds.
                 let r = &mut sig[..n];
                 crate::core::mask_apply(&self.d.mask_key, 0, n, 0x5A, |i, k| r[i] ^= k);
@@ -1024,19 +1036,19 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                     // verify comes out as keystream noise.
                     // The key also takes what only a fault changes and a
                     // verifying signature does not show: R as derived
-                    // twice and the memory errors. Each entered the final
-                    // check's verdict, but that is one branch: skipped, a
-                    // valid signature under a faulted R (G2) or over
-                    // flipped memory (G7) came out readable. Now any of
-                    // them leaves noise, by value.
-                    #[allow(unused_mut)]
-                    let mut e = memory_errors(plat, self.d.mem_err);
-                    #[cfg(slh_r_twice)]
-                    {
-                        e |= self.d.r_diff;
-                    }
-                    let mut rk =
-                        crate::core::mask_key(&self.d.mask_base, &self.d.vroot[..p.n()], e);
+                    // twice and the memory errors, the word the final check
+                    // stored (`rel_e`, an error until then). Each entered
+                    // the final check's verdict, but that is one branch:
+                    // skipped, a valid signature under a faulted R (G2) or
+                    // over flipped memory (G7) came out readable. The
+                    // stored word, not a fresh read: an error raised after
+                    // the token was set made the key another while finish
+                    // reported the full length.
+                    let mut rk = crate::core::mask_key(
+                        &self.d.mask_base,
+                        &self.d.vroot[..p.n()],
+                        self.d.rel_e,
+                    );
                     let off = self.d.off;
                     if let Some(b) = sig.get_mut(..off) {
                         crate::core::mask_apply(&rk, 0, off, 0x96, |i, k| b[i] ^= k);
@@ -1764,11 +1776,11 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         if test_skip(plat, 1024) {
             let mut root = [0u8; MAX_N];
             for (r, k) in root.iter_mut().zip(d.pk_root.iter()) {
-                *r = !*k;
+                *r = !*k; // hook 1024: PK.root's complement
             }
             #[cfg(slh_mask_output)]
             {
-                d.vroot = root;
+                d.vroot[..].copy_from_slice(&root[..]); // hook 1024
             }
             return !crate::core::fold_root(&root[..n]);
         }
@@ -1835,15 +1847,13 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             {
                 e |= self.d.r_diff; // R as derived twice
             }
-            if !config::COUNT_REFUSALS {
-                if e != 0 {
-                    fault_detected(plat);
-                }
-                // The caller's changes, told next: refused, uncounted.
-                #[cfg(slh_unit_check)]
-                if self.caller_changed(msg, sig) {
-                    return false;
-                }
+            if !config::COUNT_REFUSALS && e != 0 {
+                fault_detected(plat);
+            }
+            // The caller's changes, told next: refused, uncounted.
+            #[cfg(slh_unit_check)]
+            if !config::COUNT_REFUSALS && self.caller_changed(msg, sig) {
+                return false;
             }
             if config::HARDEN_LOCKOUT {
                 // Still under the limits (the store read again).
@@ -1856,31 +1866,56 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 e |= vw ^ vr;
                 (vw, vr)
             };
+            // The memory errors again, after the slow part (the caller's
+            // changes, the store, the verification): an error raised there
+            // is a fault too, counted below, not only a spoiled token (an
+            // uncounted refusal: G7).
+            let me2 = memory_errors(plat, self.d.mem_err);
+            e |= me2;
             let w = OK_WORD.wrapping_add(e);
             let w2 = black_box(w);
             #[allow(unused_mut)]
             let mut ok = w == OK_WORD && self.units_done() && w2 == ok_word();
             #[cfg(slh_final_verify)]
+            let differ = vw != vr;
+            #[cfg(not(slh_final_verify))]
+            let differ = false;
+            #[cfg(slh_final_verify)]
             {
                 // Checked again, from memory.
                 ok = ok && *black_box(&vw) == *black_box(&vr);
-                // Every unit agreed with its first pass, nothing above
-                // differed, and the signature does not verify: a fault (with
-                // count-refusals the step counts it), once.
-                if vw != vr && !config::COUNT_REFUSALS && plat.state().faults == faults {
-                    fault_detected(plat);
+            }
+            // Every unit agreed with its first pass, nothing above differed,
+            // and the signature does not verify, or memory flipped while it
+            // was checked: a fault (with count-refusals the step counts it),
+            // once.
+            if (differ || me2 != 0) && !config::COUNT_REFUSALS && plat.state().faults == faults {
+                fault_detected(plat);
+            }
+            // The release key's word (G1): what only a fault changes and a
+            // verifying signature does not show, as this check saw it.
+            #[cfg(slh_mask_output)]
+            {
+                self.d.rel_e = me2;
+                #[cfg(slh_r_twice)]
+                {
+                    self.d.rel_e |= self.d.r_diff;
                 }
             }
             if ok {
-                // The folds read again for the token: fresh loads, not the
-                // value `ok` was decided on (the compiler knew that one to be
-                // equal here and folded it away).
+                // The token: its parts ORed, so that it is CHECKED_W only
+                // when each is 0, from fresh loads of the folds. XORed, the
+                // verdict's offset (OK_WORD + D) ^ OK_WORD equalled the
+                // folds' difference D whenever the addition carried nowhere,
+                // the two cancelled, and one skipped branch set the token on
+                // a signature that does not verify (gaps.md G24; found by the
+                // fault simulation of the small build's final step).
                 #[cfg(slh_final_verify)]
                 let agree = *black_box(&vw) ^ *black_box(&vr);
                 #[cfg(not(slh_final_verify))]
                 let agree = 0u32;
                 self.d.checked_w =
-                    CHECKED_W ^ w2 ^ ok_word() ^ agree ^ memory_errors(plat, self.d.mem_err);
+                    CHECKED_W ^ ((w2 ^ ok_word()) | agree | memory_errors(plat, self.d.mem_err));
             }
             return ok;
         }
@@ -1927,11 +1962,17 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             ok = ok && vw == vr;
             (vw, vr)
         };
+        // The memory errors again, after the verification (counted below).
+        let me2 = memory_errors(plat, self.d.mem_err);
         // Checked again: one skipped comparison does not release it.
-        ok = ok && self.units_done() && w2 == ok_word();
+        ok = ok && self.units_done() && w2 == ok_word() && me2 == 0;
+        #[allow(unused_mut)]
+        let mut faulty = faulty || me2 != 0;
         #[cfg(slh_verify)]
         {
             ok = ok && *black_box(&vw) == *black_box(&vr);
+            // The passes agreed and the signature does not verify: a fault.
+            faulty = faulty || vw != vr;
         }
         wipe(&mut second);
         // The message was checked before the comparison (above): a
@@ -1940,13 +1981,13 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             fault_detected(plat);
         }
         if ok {
-            // Fresh loads of the folds for the token (see above).
+            // The token's parts ORed, from fresh loads (see above).
             #[cfg(slh_verify)]
             let agree = *black_box(&vw) ^ *black_box(&vr);
             #[cfg(not(slh_verify))]
             let agree = 0u32;
             self.d.checked_w =
-                CHECKED_W ^ w2 ^ ok_word() ^ agree ^ memory_errors(plat, self.d.mem_err);
+                CHECKED_W ^ ((w2 ^ ok_word()) | agree | memory_errors(plat, self.d.mem_err));
         }
         ok
     }

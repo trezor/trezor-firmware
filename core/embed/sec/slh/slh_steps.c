@@ -358,6 +358,11 @@ static bool steps_digest(slh_sign_session *s, const slh_params *p,
   return found;
 }
 
+#if SLH_MASK_OUTPUT
+// What rel_e holds until the final check stores its word: an error.
+#define REL_UNSET 0x3CC35AA5u
+#endif
+
 #if SLH_R_TWICE
 // What r_diff holds until pass 2 derives R again: a difference.
 #define R_UNSET 0xA55AC33Cu
@@ -594,6 +599,9 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
       mask_key(s->mask_key, s->mask_base, key->pk_root, n, 0);
       // Until the final verification computes one: no root's key.
       for (size_t i = 0; i < n; i++) s->vroot[i] = (uint8_t)~key->pk_root[i];
+      // Until the final check stores its word: an error, so a skipped
+      // check or store releases noise.
+      s->rel_e = REL_UNSET;
       // R, the first bytes the caller's buffer holds.
       mask_xor(s->mask_key, 0, sig, sig, n, 0x5A);
     }
@@ -1459,6 +1467,11 @@ static bool final_check(slh_sign_session *s) {
   e |= vw ^ vr;
   volatile uint32_t vw2 = vw, vr2 = vr;  // checked again, from memory
 #endif
+  // The memory errors again, after the slow part (the caller's changes,
+  // the store, the verification): an error raised there is a fault too,
+  // counted below, not only a spoiled token (an uncounted refusal: G7).
+  uint32_t me2 = MEMORY_ERRORS(s);
+  e |= me2;
   uint32_t w = OK_WORD + e;
   // The second check compares with OK_WORD read from memory (as in
   // run_unit_checked: as a literal the optimizer compared it with the
@@ -1469,18 +1482,38 @@ static bool final_check(slh_sign_session *s) {
 #if SLH_FINAL_VERIFY
   ok = ok && vw2 == vr2;
 #endif
-#if !SLH_COUNT_REFUSALS && SLH_FINAL_VERIFY
+#if !SLH_COUNT_REFUSALS
   // Every unit agreed with its first pass, nothing above differed, and the
-  // signature does not verify: a fault (with SLH_COUNT_REFUSALS the step
-  // counts it), once.
-  if (vw != vr && g_faults == faults) fault_detected();
-#endif
+  // signature does not verify, or memory flipped while it was checked: a
+  // fault (with SLH_COUNT_REFUSALS the step counts it), once.
 #if SLH_FINAL_VERIFY
-  if (ok)
-    s->checked_w = CHECKED_W ^ w2 ^ ok_word ^ vw2 ^ vr2 ^ MEMORY_ERRORS(s);
+  if ((vw != vr || me2 != 0) && g_faults == faults) fault_detected();
 #else
-  if (ok) s->checked_w = CHECKED_W ^ w2 ^ ok_word ^ MEMORY_ERRORS(s);
+  if (me2 != 0 && g_faults == faults) fault_detected();
 #endif
+#endif
+#if SLH_MASK_OUTPUT
+  // The release key's word (G1): what only a fault changes and a verifying
+  // signature does not show, as this check saw it.
+#if SLH_R_TWICE
+  s->rel_e = me2 | s->r_diff;
+#else
+  s->rel_e = me2;
+#endif
+#endif
+  // The token: its parts ORed, so that it is CHECKED_W only when each is 0.
+  // XORed, the verdict's offset (OK_WORD + D) ^ OK_WORD equalled the folds'
+  // difference D whenever the addition carried nowhere, the two cancelled,
+  // and one skipped `if (ok)` set the token on a signature that does not
+  // verify (gaps.md G24; the fault simulation found it in a Rust build).
+  if (ok) {  // the token, gated by value as well
+#if SLH_FINAL_VERIFY
+    s->checked_w =
+        CHECKED_W ^ ((w2 ^ ok_word) | (vw2 ^ vr2) | MEMORY_ERRORS(s));
+#else
+    s->checked_w = CHECKED_W ^ ((w2 ^ ok_word) | MEMORY_ERRORS(s));
+#endif
+  }
   return ok;
 #else
 #if !SLH_COUNT_REFUSALS
@@ -1526,11 +1559,16 @@ static bool final_check(slh_sign_session *s) {
   volatile uint32_t vw2 = vw, vr2 = vr;
   ok = ok && vw == vr;
 #endif
+  // The memory errors again, after the verification (counted below).
+  uint32_t me2 = MEMORY_ERRORS(s);
   // Checked again: one skipped comparison does not release it.
-  ok = ok && units_done(s, &s->a) && w2 == ok_word;
+  ok = ok && units_done(s, &s->a) && w2 == ok_word && me2 == 0;
 #if SLH_HAVE_VERIFY
   ok = ok && vw2 == vr2;
+  // The passes agreed and the signature does not verify: a fault too.
+  faulty = faulty || vw != vr;
 #endif
+  faulty = faulty || me2 != 0;
   memzero(second, sizeof(second));
 #if SLH_COUNT_REFUSALS
   (void)faulty;  // the step counts the refusal
@@ -1539,12 +1577,15 @@ static bool final_check(slh_sign_session *s) {
   // now is a fault.
   if (faulty && g_faults == faults) fault_detected();
 #endif
+  // The token's parts ORed (see the per-root branch).
+  if (ok) {  // the token, gated by value as well
 #if SLH_HAVE_VERIFY
-  if (ok)
-    s->checked_w = CHECKED_W ^ w2 ^ ok_word ^ vw2 ^ vr2 ^ MEMORY_ERRORS(s);
+    s->checked_w =
+        CHECKED_W ^ ((w2 ^ ok_word) | (vw2 ^ vr2) | MEMORY_ERRORS(s));
 #else
-  if (ok) s->checked_w = CHECKED_W ^ w2 ^ ok_word ^ MEMORY_ERRORS(s);
+    s->checked_w = CHECKED_W ^ ((w2 ^ ok_word) | MEMORY_ERRORS(s));
 #endif
+  }
   return ok;
 #endif
 }
@@ -1644,16 +1685,15 @@ static int step_body(slh_sign_session *s) {
     // skipped check (its root left at ~PK.root) or a signature that does
     // not verify comes out as keystream noise, not as a faulty signature.
     // The key also takes what only a fault changes and a verifying signature
-    // does not show: R as derived twice and the memory errors. Each
-    // entered the final check's verdict, but that is one branch: skipped,
-    // a valid signature under a faulted R (G2) or over flipped memory (G7)
-    // came out readable. Now any of them leaves noise, by value.
-    uint32_t e = MEMORY_ERRORS(s);
-#if SLH_R_TWICE
-    e |= s->r_diff;
-#endif
+    // does not show: R as derived twice and the memory errors, the word the
+    // final check stored (rel_e, an error until then). Each entered the
+    // final check's verdict, but that is one branch: skipped, a valid
+    // signature under a faulted R (G2) or over flipped memory (G7) came out
+    // readable. Now any of them leaves noise, by value. The stored word, not
+    // a fresh read: an error raised after the token was set made the key
+    // another while finish reported the full length.
     uint8_t rk[32];
-    mask_key(rk, s->mask_base, s->vroot, p->n, e);
+    mask_key(rk, s->mask_base, s->vroot, p->n, s->rel_e);
     mask_xor(rk, 0, s->sig, s->sig, s->off, 0x96);
     memzero(rk, sizeof(rk));
     memzero(s->mask_base, sizeof(s->mask_base));

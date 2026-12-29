@@ -223,6 +223,9 @@ pub struct Mock {
     /// The flags that rise in that window: 2 as RAMCFG's DED, 1 as a
     /// corrected error (SEDC).
     pub ecc_val: u32,
+    /// A window whose flags rise late, at its second read.
+    pub ecc_late: Option<u32>,
+    pub ecc_reads: u32,
 }
 
 impl Mock {
@@ -236,6 +239,8 @@ impl Mock {
             ecc_in: None,
             ecc_open: false,
             ecc_val: 2,
+            ecc_late: None,
+            ecc_reads: 0,
         })
     }
 
@@ -265,12 +270,19 @@ impl Platform for Mock {
     fn memory_begin(&mut self) {
         self.ecc = 0;
         self.ecc_open = true;
+        self.ecc_reads = 0;
         if self.ecc_in == Some(self.windows) {
             self.ecc = self.ecc_val;
         }
         self.windows += 1;
     }
     fn memory_errors(&mut self) -> u32 {
+        if self.ecc_late == Some(self.windows.wrapping_sub(1)) {
+            self.ecc_reads += 1;
+            if self.ecc_reads >= 2 {
+                self.ecc = self.ecc_val;
+            }
+        }
         self.ecc
     }
     fn memory_end(&mut self) -> u32 {

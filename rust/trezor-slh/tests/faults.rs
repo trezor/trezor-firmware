@@ -921,7 +921,9 @@ fn masked_release() {
 ///   e. the caller changes R in its buffer during the switch step only and
 ///      puts it back: not a fault, the signature released;
 ///   f. a memory error and later a caller's change: counted (a memory
-///      error is never the caller's), refused.
+///      error is never the caller's), refused;
+///   g. a corrected memory error in the last step, raised after the final
+///      check's first read: refused and counted, not only a spoiled token.
 #[test]
 fn release_gate() {
     if !(config::MASK_OUTPUT && config::R_TWICE && config::MEMORY_CHECK) || config::COUNT_REFUSALS {
@@ -934,13 +936,14 @@ fn release_gate() {
     let len = p.sig_bytes();
     let pass = usize::from(p.k) + usize::from(p.d);
     // (case, hooks, ECC window and flags, released, counted)
-    let cases: [(char, u32, Option<u32>, u32, bool, u32); 6] = [
+    let cases: [(char, u32, Option<u32>, u32, bool, u32); 7] = [
         ('a', 128 | 64, None, 0, false, 1),
         ('b', 128 | 512, None, 0, false, 1),
         ('c', 128, Some(5), 1, false, 1),
         ('d', 1024, None, 0, false, 1),
         ('e', 0, None, 0, true, 0),
         ('f', 0, Some(5), 2, false, 1),
+        ('g', 0, None, 1, false, 1),
     ];
     for (how, skip, ecc_in, ecc_val, released, counted) in cases {
         let mut sig = vec![0u8; len];
@@ -948,6 +951,9 @@ fn release_gate() {
         plat.state.hooks.skip = skip;
         plat.ecc_in = ecc_in;
         plat.ecc_val = ecc_val;
+        if how == 'g' {
+            plat.ecc_late = Some(2 * pass as u32); // the last step's window
+        }
         let mut st = trezor_slh::SignSession::new(p, b);
         st.begin(
             &mut *plat,
@@ -979,6 +985,7 @@ fn release_gate() {
             }
         }
         plat.ecc_in = None;
+        plat.ecc_late = None;
         let verifies = trezor_slh::verify(
             p,
             b,
