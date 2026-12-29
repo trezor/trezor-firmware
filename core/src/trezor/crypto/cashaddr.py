@@ -27,7 +27,13 @@ from .bech32 import convertbits
 CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 ADDRESS_TYPE_P2KH = const(0)
 ADDRESS_TYPE_P2SH = const(8)
+ADDRESS_TYPE_P2KH_TOKENS = const(16)
+ADDRESS_TYPE_P2SH_TOKENS = const(24)
+ADDRESS_SIZE_160 = const(0)
+ADDRESS_SIZE_256 = const(3)
 CASHADDR_CHECKSUM_SIZE = const(8)
+
+_HASH_SIZES = (20, 24, 28, 32, 40, 48, 56, 64)
 
 
 def cashaddr_polymod(values: list[int]) -> int:
@@ -98,4 +104,8 @@ def decode(prefix: str, addr: str) -> tuple[int, bytes]:
     data = bytes(convertbits(decoded[:-CASHADDR_CHECKSUM_SIZE], 5, 8, False))
     if not data:
         raise ValueError  # Empty cashaddr payload
-    return data[0], data[1:]
+    version = data[0]
+    payload = data[1:]
+    if version & 0x80 or len(payload) != _HASH_SIZES[version & 0x07]:
+        raise ValueError  # Invalid cashaddr version or payload size
+    return version, payload

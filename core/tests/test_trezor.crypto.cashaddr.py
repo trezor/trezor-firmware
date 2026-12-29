@@ -92,6 +92,45 @@ VALID_ADDRESS = [
 ]
 
 
+VALID_VERSION_ADDRESS = [
+    (
+        cashaddr.ADDRESS_TYPE_P2SH | cashaddr.ADDRESS_SIZE_256,
+        bytes.fromhex(
+            "da9d02205498da9325f244a8d733dc5efa887267dac9252d9496e45a3e0ef90e"
+        ),
+        "bitcoincash:p0df6q3q2jvd4ye97fz234enm3004zrjvldvjffdjjtwgk37pmusufhw4dt5l",
+    ),
+    (
+        cashaddr.ADDRESS_TYPE_P2KH_TOKENS,
+        bytes.fromhex("fc916f213a3d7f1369313d5fa30f6168f9446a2d"),
+        "bitcoincash:zr7fzmep8g7h7ymfxy74lgc0v950j3r295z4y4gq0v",
+    ),
+    (
+        cashaddr.ADDRESS_TYPE_P2SH_TOKENS,
+        bytes.fromhex("34e9cec317896e818619ab7dc99d2305216ff4af"),
+        "bitcoincash:rq6wnnkrz7ykaqvxrx4hmjvayvzjzml54u5est5xzm",
+    ),
+    (
+        cashaddr.ADDRESS_TYPE_P2SH_TOKENS | cashaddr.ADDRESS_SIZE_256,
+        bytes.fromhex(
+            "da9d02205498da9325f244a8d733dc5efa887267dac9252d9496e45a3e0ef90e"
+        ),
+        "bitcoincash:r0df6q3q2jvd4ye97fz234enm3004zrjvldvjffdjjtwgk37pmusumyj552d5",
+    ),
+]
+
+INVALID_VERSION_OR_SIZE = [
+    # reserved bit 7 set
+    "bitcoincash:sq6wnnkrz7ykaqvxrx4hmjvayvzjzml54u45tuk6gq",  # 0x80, 20 B
+    "bitcoincash:30df6q3q2jvd4ye97fz234enm3004zrjvldvjffdjjtwgk37pmusu5zca6rr4",  # 0x8b, 32 B
+    # +/-1 byte payload length mismatch with declared size bits
+    "bitcoincash:qq6wnnkrz7ykaqvxrx4hmjvayvzjzml5wza39epa",  # 0x00, 19 B
+    "bitcoincash:qq6wnnkrz7ykaqvxrx4hmjvayvzjzml54uqq8a0kaj3f",  # 0x00, 21 B
+    "bitcoincash:p0df6q3q2jvd4ye97fz234enm3004zrjvldvjffdjjtwgk37pmuszwu6ceqj",  # 0x0b, 31 B
+    "bitcoincash:p0df6q3q2jvd4ye97fz234enm3004zrjvldvjffdjjtwgk37pmusuqq9pj63zes",  # 0x0b, 33 B
+]
+
+
 class TestCryptoCashAddr(unittest.TestCase):
     def test_valid_checksum(self):
         for test in VALID_CHECKSUM:
@@ -140,6 +179,26 @@ class TestCryptoCashAddr(unittest.TestCase):
                 version = 5
             enc = base58.encode_check(bytes([version]) + data)
             self.assertEqual(b58, enc)
+
+    def test_valid_version_address(self):
+        for expected_version, expected_data, ca in VALID_VERSION_ADDRESS:
+            prefix, addr = ca.split(":")
+            version, data = cashaddr.decode(prefix, addr)
+            self.assertEqual(version, expected_version)
+            self.assertEqual(data, expected_data)
+            self.assertEqual(cashaddr.encode(prefix, version, data), ca)
+
+    def test_invalid_version_or_size(self):
+        for ca in INVALID_VERSION_OR_SIZE:
+            prefix, addr = ca.split(":")
+            decoded = cashaddr._b32decode(addr.lower())
+            # Valid checksum, rejected on reserved bit or payload length mismatch.
+            self.assertEqual(
+                cashaddr.cashaddr_polymod(cashaddr.prefix_expand(prefix) + decoded),
+                0,
+            )
+            with self.assertRaises(ValueError):
+                cashaddr.decode(prefix, addr)
 
 
 if __name__ == "__main__":

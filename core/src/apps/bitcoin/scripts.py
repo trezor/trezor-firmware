@@ -97,12 +97,20 @@ def output_derive_script(address: str, coin: CoinInfo) -> AnyBytes:
         except ValueError:
             raise DataError("Invalid cashaddr address")
         if version == cashaddr.ADDRESS_TYPE_P2KH:
-            version = coin.address_type
+            return output_script_p2pkh(data)
         elif version == cashaddr.ADDRESS_TYPE_P2SH:
-            version = coin.address_type_p2sh
-        else:
-            raise DataError("Unknown cashaddr address type")
-        raw_address = bytes([version]) + data
+            return output_script_p2sh(data)
+        elif prefix in ("bitcoincash", "bchtest"):
+            if version == cashaddr.ADDRESS_TYPE_P2KH_TOKENS:
+                return output_script_p2pkh(data)
+            elif version == cashaddr.ADDRESS_TYPE_P2SH_TOKENS:
+                return output_script_p2sh(data)
+            elif version in (
+                cashaddr.ADDRESS_TYPE_P2SH | cashaddr.ADDRESS_SIZE_256,
+                cashaddr.ADDRESS_TYPE_P2SH_TOKENS | cashaddr.ADDRESS_SIZE_256,
+            ):
+                return output_script_p2sh32(data)
+        raise DataError("Unknown cashaddr address type")
     else:
         try:
             raw_address = base58.decode_check(address, coin.b58_hash)
@@ -213,6 +221,17 @@ def output_script_p2sh(scripthash: AnyBytes) -> bytearray:
     s[1] = 0x14  # pushing 20 bytes
     s[2:22] = scripthash
     s[22] = 0x87  # OP_EQUAL
+    return s
+
+
+def output_script_p2sh32(scripthash: AnyBytes) -> bytearray:
+    # AA 20 <scripthash> 87
+    utils.ensure(len(scripthash) == 32)
+    s = bytearray(35)
+    s[0] = 0xAA  # OP_HASH256
+    s[1] = 0x20  # pushing 32 bytes
+    s[2:34] = scripthash
+    s[34] = 0x87  # OP_EQUAL
     return s
 
 
