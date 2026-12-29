@@ -34,7 +34,7 @@ want it. What remains open, and the limits of these measures:
 | [H16](#h16-the-rng-read-under-the-irq-lock) | The RNG read under the IRQ lock | the RNG read bounded, under the IRQ lock | a non-secure interrupt draining the RNG under the signer |
 | [H17](#h17-secure-fp-registers-checked) | Secure FP registers checked | the FP register the compiler uses holds only a public value (checked) | secret values visible to a non-secure interrupt |
 | [H18](#h18-integration) | Integration | syscall numbers appended; only `SLH_*` defines accepted | every build's syscalls renumbered; arbitrary defines reaching the signer |
-| [H19](#h19-the-release-tokens-parts-ored-then-encoded-positively) | The release token encoded positively | the token takes the checked word itself and adds the folds' difference and memory errors, multiplied and rotated; the verification runs before PK.root's fold | XORed parts cancelling; ORed differences left at 0 by one glitch; a skipped verification whose two folds agreed |
+| [H19](#h19-the-release-tokens-parts-ored-then-encoded-positively) | The release token encoded positively | the token takes the checked word itself and adds the folds' difference and memory errors, multiplied and rotated; both folds held in the session, none computed by the final check | XORed parts cancelling; ORed differences left at 0 by one glitch; one call skipped so that the other fold's word stood for both |
 | [H20](#h20-review-of-2026-12-28) | Review of 2026-12-28 | the first round's measures: one error word in the final check, R's word starting as a difference, the release key bound to it, chain orders in every backend, and more | listed in the entry |
 | [H21](#h21-the-layer-trees) | The layer trees | alternating node buffers, surrogates derived twice, top-root mismatches counted | two-fault routes through the layer trees; free calibration tries |
 | [H22](#h22-the-benchmark-interface-refused-in-production) | The benchmark interface refused in production | an `#error` under `SLH_PRODUCTION` | SK returned and signing under a caller's key in a production build |
@@ -579,19 +579,32 @@ XORed: no carry pattern cancels them against the word's offset (the
 rotation because an odd multiple keeps the top bit alone, and adding the
 top bit flips it as XOR does). A skipped addend leaves the `w2` term to
 decide; a skipped `e |= vw ^ vr` with a skipped `if (ok)` still leaves the
-product. The verification now runs before PK.root is folded, so a skipped
-`verify_word` leaves `vw` unrelated to `vr`, and a skipped fold leaves `vr`
-the inverse of `vw`.
+product.
+
+Neither word comes from a call the final check makes. With two calls one
+glitch over the second left the first one's word in the register the second
+comes from, and the first check, the second and the token agreed: with
+PK.root folded first, a skipped `verify_word` (the Rust small build's final
+step); with the verification first, a 3-instruction skip of the fold's
+argument, call and inversion (the C Bonsai build's, `slh_sign_step+0x1a6`).
+Now `begin` folds PK.root into the session (`pk_fold`), and `verify_word`
+stores its own fold there (`vfold`, PK.root's complemented fold until
+then); the second check and the token read both from the session. A
+skipped verification leaves `vfold` at a value that never agrees; there is
+no second call to skip. Even where the token was set, the masked release
+held: the release key is derived from the root the verifier computed
+(`vroot`), so the bytes released stayed noise.
 
 **Tests.** The fault simulation's final step (C Bonsai, Rust small): no
-release. Rust `steps::tests::token_never_cancels`: for every difference
+token set by one glitch, register bit flip or flood. Rust `steps::tests::token_never_cancels`: for every difference
 within the bits OK_WORD leaves clear and every memory-error value below
 2^16, the token is not `CHECKED_W` (the XORed token fails it).
 `release_gate` case g, C and Rust: a late memory error refuses the last
 step itself (without `e |= me2` the check passed and only the token was
 spoiled: the removal check's survivor).
 
-**Cost.** A multiplication, a rotation and an addition in the final step.
+**Cost.** A multiplication, a rotation and an addition in the final step;
+PK.root folded at begin instead (8 bytes of session).
 
 ## Reviews
 

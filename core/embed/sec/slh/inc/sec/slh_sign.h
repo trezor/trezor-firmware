@@ -345,6 +345,14 @@ typedef struct {
   // The top layer's root must equal it before its auth path is released
   // (cached nodes are checked: ZIP 274, "Signing").
   uint8_t pk_root[SLH_MAX_N];
+#if SLH_HAVE_VERIFY
+  // The final verification's two words, held in the session (slh_steps.c,
+  // verify_word): PK.root's fold, computed at begin, and the fold of the
+  // root the verification computed, stored by the verification itself
+  // (until then PK.root's complemented).
+  uint32_t pk_fold;
+  uint32_t vfold;
+#endif
 #if SLH_SHUFFLE_FORS
   uint8_t fors_perm[SLH_MAX_K];  // the pass's order of the FORS trees
 #endif

@@ -452,6 +452,16 @@ __attribute__((unused)) static void msgv_sha(const slh_msgv *mv,
 }
 #endif
 
+#if SLH_HAVE_VERIFY
+// FNV-1a fold of a root, byte 0 before the loop (see verify_word).
+static uint32_t fold_root(const uint8_t *x, size_t n) {
+  uint32_t h = (0x811C9DC5u ^ x[0]) * 0x01000193u;
+  volatile uint32_t i;
+  for (i = 1; i < n; i++) h = (h ^ x[i]) * 0x01000193u;
+  return h;
+}
+#endif
+
 bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
                     const slh_hash_vt *vt, const slh_key *key,
                     const uint8_t *msg, size_t msg_len, const uint8_t *opt_rand,
@@ -541,6 +551,13 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
   s->p = p;
   s->top_cache = top_cache;
   memcpy(s->pk_root, key->pk_root, n);
+#if SLH_HAVE_VERIFY
+  // PK.root's fold for the final verification (verify_word), held here: the
+  // final check folds no root itself, so no call there can be skipped to
+  // leave one word in the register the other comes from.
+  s->pk_fold = ~fold_root(s->pk_root, n);
+  s->vfold = ~s->pk_fold;
+#endif
   // The cache as given now: one changed later is the caller's (refused
   // before the top unit, uncounted), not a fault.
   if (top_cache != NULL) {
@@ -1387,12 +1404,6 @@ static bool msg_unchanged(const slh_sign_session *s) {
 // that never runs depends on the data; the loop's count is not folded, as a
 // skipped fold of it left a word of the count alone, the same in both); a wrong
 // root folds to PK.root's fold with probability 2^-32.
-static uint32_t fold_root(const uint8_t *x, size_t n) {
-  uint32_t h = (0x811C9DC5u ^ x[0]) * 0x01000193u;
-  volatile uint32_t i;
-  for (i = 1; i < n; i++) h = (h ^ x[i]) * 0x01000193u;
-  return h;
-}
 
 // The complement of the fold of the root the finished signature leads to
 // (fold_root), computed from the bytes in the caller's buffer. Not inlined: a
@@ -1407,7 +1418,8 @@ __attribute__((noinline)) static uint32_t verify_word(slh_sign_session *s) {
 #if SLH_MASK_OUTPUT
     memcpy(s->vroot, root, n);
 #endif
-    return ~fold_root(root, n);
+    s->vfold = ~fold_root(root, n);
+    return s->vfold;
   }
 #endif
 #if SLH_MASK_OUTPUT
@@ -1422,7 +1434,10 @@ __attribute__((noinline)) static uint32_t verify_word(slh_sign_session *s) {
   (void)verify_root(s->p, s->hc.vt, s->hc.pk_seed, s->pk_root, &s->mv, s->sig,
                     s->off, root, NULL);
 #endif
-  return ~fold_root(root, n);
+  // Stored here, by the verification: a skipped call leaves PK.root's
+  // complemented fold (begin), which never agrees.
+  s->vfold = ~fold_root(root, n);
+  return s->vfold;
 }
 #endif
 
@@ -1498,16 +1513,19 @@ static bool final_check(slh_sign_session *s) {
   e |= lockout_word(true);  // still under the limits, the store read again
 #endif
 #if SLH_FINAL_VERIFY
-  // The verification first, PK.root's fold after it: folded first, its
-  // result can be left in the registers both values come from, and one
-  // glitch skipping the call to verify_word and the inversion made them
-  // agree (the fault simulation of the Rust small build's final step; the
-  // C the same, for the same shape). Now a skipped verification leaves vw
-  // unrelated to vr, and a skipped fold leaves vr the inverse of vw.
+  // Both words come from the session, none from a call here (hardening.md
+  // H19). With two calls, one glitch over the second call left the first
+  // one's word in the register the second comes from, and both checks and
+  // the token agreed: PK.root folded first, a skipped verify_word (the Rust
+  // small build's final step); the verification first, a skipped fold and
+  // its inversion (the C Bonsai build's: 3 instructions). Now PK.root's
+  // fold is begin's, and the verification stores its own: a skipped call
+  // leaves vfold at PK.root's complemented fold.
   uint32_t vw = verify_word(s);
-  uint32_t vr = ~fold_root(s->pk_root, p->n);
+  uint32_t vr = s->pk_fold;
   e |= vw ^ vr;
-  volatile uint32_t vw2 = vw, vr2 = vr;  // checked again, from memory
+  // Checked again, and the token built, from the session's words.
+  const volatile uint32_t *vw2 = &s->vfold, *vr2 = &s->pk_fold;
 #endif
   // The memory errors again, after the slow part (the caller's changes,
   // the store, the verification): an error raised there is a fault too,
@@ -1523,7 +1541,7 @@ static bool final_check(slh_sign_session *s) {
   volatile uint32_t w2 = w;
   bool ok = w == OK_WORD && units_done(s, &s->a) && w2 == ok_word;
 #if SLH_FINAL_VERIFY
-  ok = ok && vw2 == vr2;
+  ok = ok && *vw2 == *vr2;
 #endif
 #if !SLH_COUNT_REFUSALS
   // Every unit agreed with its first pass, nothing above differed, and the
@@ -1546,7 +1564,7 @@ static bool final_check(slh_sign_session *s) {
 #endif
   if (ok) {  // the token, gated by value as well
 #if SLH_FINAL_VERIFY
-    s->checked_w = token_word(w2, vw2, vr2, MEMORY_ERRORS(s));
+    s->checked_w = token_word(w2, *vw2, *vr2, MEMORY_ERRORS(s));
 #else
     s->checked_w = token_word(w2, 0, 0, MEMORY_ERRORS(s));
 #endif
@@ -1586,12 +1604,11 @@ static bool final_check(slh_sign_session *s) {
 #endif
 #if SLH_HAVE_VERIFY
   // The verification's verdict as two folds that must agree (verify_word),
-  // in the error word too, so that the token carries it in w2 (token_word).
-  // The verification first, PK.root's fold after it (see the per-root
-  // branch).
+  // in the error word too, so that the token carries it in w2 (token_word);
+  // both from the session (see the per-root branch).
   uint32_t vw = verify_word(s);
-  uint32_t vr = ~fold_root(s->pk_root, p->n);
-  volatile uint32_t vw2 = vw, vr2 = vr;
+  uint32_t vr = s->pk_fold;
+  const volatile uint32_t *vw2 = &s->vfold, *vr2 = &s->pk_fold;
   e |= vw ^ vr;
 #endif
   uint32_t w = OK_WORD + e;
@@ -1604,7 +1621,7 @@ static bool final_check(slh_sign_session *s) {
   // Checked again: one skipped comparison does not release it.
   ok = ok && units_done(s, &s->a) && w2 == ok_word && me2 == 0;
 #if SLH_HAVE_VERIFY
-  ok = ok && vw2 == vr2;
+  ok = ok && *vw2 == *vr2;
   // The passes agreed and the signature does not verify: a fault too.
   faulty = faulty || vw != vr;
 #endif
@@ -1619,7 +1636,7 @@ static bool final_check(slh_sign_session *s) {
 #endif
   if (ok) {  // the token, gated by value as well
 #if SLH_HAVE_VERIFY
-    s->checked_w = token_word(w2, vw2, vr2, MEMORY_ERRORS(s));
+    s->checked_w = token_word(w2, *vw2, *vr2, MEMORY_ERRORS(s));
 #else
     s->checked_w = token_word(w2, 0, 0, MEMORY_ERRORS(s));
 #endif

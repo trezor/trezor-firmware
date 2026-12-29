@@ -87,12 +87,24 @@ PATCHES = {  # signer-world function -> stub
 }
 
 
+def thumb_mov32(rd, value):
+    """movw rd, #lo; movt rd, #hi."""
+    def mov(top, imm16):  # MOVW (top 0) / MOVT (top 1), T3 encoding
+        i, imm4, imm3, imm8 = imm16 >> 11 & 1, imm16 >> 12, imm16 >> 8 & 7, imm16 & 0xFF
+        return struct.pack("<HH", 0xF240 | top << 7 | i << 10 | imm4, imm3 << 12 | rd << 8 | imm8)
+    return mov(0, value & 0xFFFF) + mov(1, value >> 16)
+
+
 def thumb_return(value):
     """movw r0, #lo; movt r0, #hi; bx lr: a stub returning value."""
-    def mov(top, imm16):  # MOVW (top 0) / MOVT (top 1), T3 encoding, Rd = r0
-        i, imm4, imm3, imm8 = imm16 >> 11 & 1, imm16 >> 12, imm16 >> 8 & 7, imm16 & 0xFF
-        return struct.pack("<HH", 0xF240 | top << 7 | i << 10 | imm4, imm3 << 12 | imm8)
-    return mov(0, value & 0xFFFF) + mov(1, value >> 16) + struct.pack("<H", 0x4770)
+    return thumb_mov32(0, value) + struct.pack("<H", 0x4770)
+
+
+def thumb_store_return(value, addr):
+    """value into r0 and into the word at addr (str r0, [r1]), returned: the
+    final step's verify_word, which stores its fold in the session (vfold,
+    hardening.md H19) before it returns it."""
+    return thumb_mov32(0, value) + thumb_mov32(1, addr) + struct.pack("<HH", 0x6008, 0x4770)
 
 
 if FINAL:
@@ -364,22 +376,23 @@ if FINAL:
     # reject: the word verify_word gives when the verification returns early
     # or is skipped (the root left at PK.root's complement). Not 0: with 0, a
     # skipped XOR of the two words left the sum right, an artefact.
-    (stubs_dir / "rust_accept.bin").write_bytes(thumb_return(~fold(pk_root) & 0xFFFFFFFF))
-    reject = thumb_return(~fold(bytes(~b_ & 0xFF for b_ in pk_root)) & 0xFFFFFFFF)
+    VF = S + SO["vfold"]  # where verify_word stores its fold
+    (stubs_dir / "rust_accept.bin").write_bytes(thumb_store_return(~fold(pk_root) & 0xFFFFFFFF, VF))
+    reject = thumb_store_return(~fold(bytes(~b_ & 0xFF for b_ in pk_root)) & 0xFFFFFFFF, VF)
     (stubs_dir / "rust_reject.bin").write_bytes(reject)
     uc.mem_write(syms[VW], reject)
-    uc.ctl_remove_cache(syms[VW], syms[VW] + 10)
+    uc.ctl_remove_cache(syms[VW], syms[VW] + len(reject))
     restore(uc)
     r = call(uc, STEP, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN)
     res["clean"] = dict(ret=s32(r), token=u32(uc, TOK) == CHECKED_W, faults=faults(uc))
     restore(uc)
-    vw_orig = bytes(uc.mem_read(syms[VW], 10))
+    vw_orig = bytes(uc.mem_read(syms[VW], len(reject)))
     uc.mem_write(syms[VW], (stubs_dir / "rust_accept.bin").read_bytes())
-    uc.ctl_remove_cache(syms[VW], syms[VW] + 10)
+    uc.ctl_remove_cache(syms[VW], syms[VW] + len(reject))
     r = call(uc, STEP, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN)
     res["positive"] = dict(ret=s32(r), token=u32(uc, TOK) == CHECKED_W, faults=faults(uc))
     uc.mem_write(syms[VW], vw_orig)
-    uc.ctl_remove_cache(syms[VW], syms[VW] + 10)
+    uc.ctl_remove_cache(syms[VW], syms[VW] + len(reject))
     for kname, v in res.items():
         print(f"baseline {kname:8s}: {v}")
     assert res["clean"]["ret"] < 0 and not res["clean"]["token"] and res["clean"]["faults"] == 1

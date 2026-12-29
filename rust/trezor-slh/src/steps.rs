@@ -320,6 +320,14 @@ pub struct SessionData {
     hc: ManuallyDrop<HashCtx>,
     // The top layer's root must equal it before its auth path is released.
     pk_root: [u8; MAX_N],
+    // The final verification's two words (verify_word): PK.root's fold,
+    // computed at begin, and the fold of the root the verification
+    // computed, stored by the verification itself (until then PK.root's
+    // complemented).
+    #[cfg(slh_verify)]
+    pk_fold: u32,
+    #[cfg(slh_verify)]
+    vfold: u32,
     fors_perm: [u8; MAX_K], // the pass's order of the FORS trees
     r: [u8; MAX_N],         // R, kept
     nonce: [u8; 32],        // per signature, in every infection
@@ -385,6 +393,10 @@ impl SessionData {
         b: Pass::ZERO,
         hc: ManuallyDrop::new(HashCtx::empty()),
         pk_root: [0; MAX_N],
+        #[cfg(slh_verify)]
+        pk_fold: 0,
+        #[cfg(slh_verify)]
+        vfold: 0,
         fors_perm: [0; MAX_K],
         r: [0; MAX_N],
         nonce: [0; 32],
@@ -649,6 +661,14 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             self.d.hc.set_sk_prf(&key.sk_prf[..n]);
         }
         self.d.pk_root = key.pk_root;
+        // PK.root's fold for the final verification, held here: the final
+        // check folds no root itself, so no call there can be skipped to
+        // leave one word in the register the other comes from.
+        #[cfg(slh_verify)]
+        {
+            self.d.pk_fold = !crate::core::fold_root(&key.pk_root[..n]);
+            self.d.vfold = !self.d.pk_fold;
+        }
         // R, the digest and the positions; pruned sets grind R until every
         // leaf is kept.
         let opt = opt_rand.unwrap_or(&key.pk_seed[..n]);
@@ -1791,6 +1811,40 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     #[cfg(slh_verify)]
     #[inline(never)]
     fn verify_word<P: Platform + ?Sized>(&mut self, plat: &mut P, msg: Msg<'_>, sig: &[u8]) -> u32 {
+        // Stored here, by the verification: a skipped call leaves PK.root's
+        // complemented fold (begin), which never agrees.
+        let w = self.verify_fold_now(plat, msg, sig);
+        // A store the caller reads back (verify_word is not inlined).
+        self.d.vfold = black_box(w);
+        w
+    }
+
+    /// PK.root's fold as begin stored it, loaded from the session.
+    #[cfg(slh_verify)]
+    #[inline(always)]
+    fn session_fold(&self) -> u32 {
+        // A load through an opaque pointer: from memory, not a register.
+        *black_box(&self.d.pk_fold)
+    }
+
+    /// The verification's fold and PK.root's, both loaded from the session
+    /// (the second check and the token): never registers the final check
+    /// computed, so a skipped call cannot leave one in place of the other.
+    #[cfg(slh_verify)]
+    #[inline(always)]
+    fn folds_from_memory(&self) -> (u32, u32) {
+        (*black_box(&self.d.vfold), *black_box(&self.d.pk_fold))
+    }
+
+    /// verify_word's fold, not stored.
+    #[cfg(slh_verify)]
+    #[inline(always)]
+    fn verify_fold_now<P: Platform + ?Sized>(
+        &mut self,
+        plat: &mut P,
+        msg: Msg<'_>,
+        sig: &[u8],
+    ) -> u32 {
         let (p, d) = (self.p, &mut self.d);
         let n = p.n();
         // Host tests (bit 1024): the verification skipped, the root left at
@@ -1883,15 +1937,17 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             }
             #[cfg(slh_final_verify)]
             let (vw, vr) = {
-                // The verification first, PK.root's fold after it: folded
-                // first, its result was left in both registers the two
-                // values came from, and one glitch skipping the call to
-                // verify_word and the inversion made them agree (the fault
-                // simulation of the small build's final step). Now a skipped
-                // verification leaves vw unrelated to vr, and a skipped fold
-                // leaves vr the inverse of vw.
+                // Both words from the session, none from a call here
+                // (hardening.md H19): with two calls, one glitch over the
+                // second left the first one's word in the register the
+                // second comes from (PK.root folded first: a skipped
+                // verify_word, the small build's final step; the
+                // verification first: a skipped fold, the C Bonsai build's).
+                // Now PK.root's fold is begin's and the verification stores
+                // its own: a skipped call leaves vfold at PK.root's
+                // complemented fold.
                 let vw = black_box(self.verify_word(plat, msg, sig));
-                let vr = !crate::core::fold_root(black_box(&self.d.pk_root[..p.n()]));
+                let vr = self.session_fold();
                 e |= vw ^ vr;
                 (vw, vr)
             };
@@ -1912,7 +1968,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             #[cfg(slh_final_verify)]
             {
                 // Checked again, from memory.
-                ok = ok && *black_box(&vw) == *black_box(&vr);
+                ok = ok && self.folds_from_memory().0 == self.folds_from_memory().1;
             }
             // Every unit agreed with its first pass, nothing above differed,
             // and the signature does not verify, or memory flipped while it
@@ -1934,7 +1990,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             if ok {
                 // The token, from fresh loads of the folds (token_word).
                 #[cfg(slh_final_verify)]
-                let (va, vb) = (*black_box(&vw), *black_box(&vr));
+                let (va, vb) = self.folds_from_memory();
                 #[cfg(not(slh_final_verify))]
                 let (va, vb) = (0u32, 0u32);
                 self.d.checked_w =
@@ -1977,10 +2033,9 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         // in w2 (token_word).
         #[cfg(slh_verify)]
         let (vw, vr) = {
-            // The verification first, PK.root's fold after it (see the
-            // per-root branch).
+            // Both from the session (see the per-root branch).
             let vw = black_box(self.verify_word(plat, msg, sig));
-            let vr = !crate::core::fold_root(black_box(&self.d.pk_root[..p.n()]));
+            let vr = self.session_fold();
             e |= vw ^ vr;
             (vw, vr)
         };
@@ -1996,7 +2051,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         let mut faulty = faulty || me2 != 0;
         #[cfg(slh_verify)]
         {
-            ok = ok && *black_box(&vw) == *black_box(&vr);
+            ok = ok && self.folds_from_memory().0 == self.folds_from_memory().1;
             // The passes agreed and the signature does not verify: a fault.
             faulty = faulty || vw != vr;
         }
@@ -2009,7 +2064,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         if ok {
             // The token, from fresh loads (token_word).
             #[cfg(slh_verify)]
-            let (va, vb) = (*black_box(&vw), *black_box(&vr));
+            let (va, vb) = self.folds_from_memory();
             #[cfg(not(slh_verify))]
             let (va, vb) = (0u32, 0u32);
             self.d.checked_w =
@@ -2851,11 +2906,19 @@ mod tests {
         let free = !OK_WORD;
         let mut d = free;
         while d != 0 {
-            assert_ne!(token_word(OK_WORD.wrapping_add(d), d, 0, 0), CHECKED_W, "D {d:#x}");
+            assert_ne!(
+                token_word(OK_WORD.wrapping_add(d), d, 0, 0),
+                CHECKED_W,
+                "D {d:#x}"
+            );
             d = (d - 1) & free;
         }
         for m in 1..1u32 << 16 {
-            assert_ne!(token_word(OK_WORD.wrapping_add(m), 0, 0, m), CHECKED_W, "m {m:#x}");
+            assert_ne!(
+                token_word(OK_WORD.wrapping_add(m), 0, 0, m),
+                CHECKED_W,
+                "m {m:#x}"
+            );
         }
     }
 }
