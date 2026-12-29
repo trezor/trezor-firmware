@@ -223,7 +223,10 @@ pub enum Error {
     Inactive,
 }
 
-/// A key pair. The secret parts are zeroed when dropped.
+/// A key pair. The secret parts are zeroed when dropped. `repr(C)`: the
+/// fields in their declared order, the layout the C boundary holds it in
+/// (sec/src/slh_rust.rs asserts the offsets).
+#[repr(C)]
 pub struct Key {
     /// SK.seed (`sk_bytes` bytes used).
     pub sk_seed: [u8; MAX_SK],

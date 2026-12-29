@@ -449,26 +449,31 @@ static TEST_COUNT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicU
 /// Admits a set of a test's own (test builds only).
 #[cfg(slh_test_hooks)]
 pub fn test_admit(p: &Params) {
-    use core::sync::atomic::Ordering::Relaxed;
+    use core::sync::atomic::Ordering::SeqCst;
     let dg = p.digest();
-    let i = TEST_COUNT.load(Relaxed);
-    if i == TEST_ADMITTED.len() || test_admitted(&dg) == 0 {
+    if test_admitted(&dg) == 0 {
         return;
     }
-    for (w, c) in TEST_ADMITTED[i].iter().zip(dg.chunks_exact(4)) {
-        w.store(u32::from_le_bytes([c[0], c[1], c[2], c[3]]), Relaxed);
+    // The slot reserved first: tests run in threads, and two admitting at
+    // once took the same slot, one set lost. A slot reserved but not yet
+    // written reads as no set.
+    let i = TEST_COUNT.fetch_add(1, SeqCst);
+    let Some(slot) = TEST_ADMITTED.get(i) else {
+        return;
+    };
+    for (w, c) in slot.iter().zip(dg.chunks_exact(4)) {
+        w.store(u32::from_le_bytes([c[0], c[1], c[2], c[3]]), SeqCst);
     }
-    TEST_COUNT.store(i + 1, Relaxed);
 }
 
 /// 0 when a test admitted the digest, else 1.
 #[cfg(slh_test_hooks)]
 fn test_admitted(dg: &[u8; 32]) -> u32 {
-    use core::sync::atomic::Ordering::Relaxed;
+    use core::sync::atomic::Ordering::SeqCst;
     let mut miss = 1u32;
-    for e in TEST_ADMITTED.iter().take(TEST_COUNT.load(Relaxed)) {
+    for e in TEST_ADMITTED.iter().take(TEST_COUNT.load(SeqCst)) {
         let d = e.iter().zip(dg.chunks_exact(4)).fold(0u32, |a, (w, c)| {
-            a | (w.load(Relaxed) ^ u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            a | (w.load(SeqCst) ^ u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
         });
         miss &= u32::from(d != 0);
     }
