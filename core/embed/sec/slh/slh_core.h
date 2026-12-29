@@ -162,6 +162,8 @@ static void zip_rnd(const blake2b_state *base, uint32_t c, uint8_t *r,
                     size_t n);
 static void zip_sibling(const slh_hash_ctx *hc, unsigned layer, uint64_t tree,
                         unsigned z, uint8_t *out);
+static void zip_sibling_adrs(const slh_hash_ctx *hc, const slh_adrs *a,
+                             uint8_t *out);
 static void zip_digits_init(zip_digits *z, const slh_hash_ctx *hc,
                             unsigned layer, uint64_t tree, uint32_t leaf,
                             const uint8_t *v);
@@ -210,7 +212,7 @@ static bool layer_root(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
                        uint64_t tree, uint32_t leaf, uint8_t *auth,
                        uint8_t *root, uint8_t *cache_out,
                        const uint8_t *cache_in, bool sign);
-static void prune_up(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
+static bool prune_up(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
                      uint64_t tree, uint8_t *root, uint8_t *auth);
 
 // WOTS: the chain lengths for msg (WOTS+C: grinding the counter into ctr),

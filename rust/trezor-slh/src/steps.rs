@@ -2758,7 +2758,10 @@ impl<'a, B: Backend + ?Sized> KeygenSession<'a, B> {
                 return Err(Error::Fault);
             }
             let mut root = d.th[0];
-            prune_up(p, self.b, &d.hc, top, 0, &mut root[..n], None);
+            if !prune_up(p, self.b, &d.hc, top, 0, &mut root[..n], None) {
+                d.zero();
+                return Err(Error::Fault);
+            }
             d.key.pk_root = root;
         }
         d.next = end;

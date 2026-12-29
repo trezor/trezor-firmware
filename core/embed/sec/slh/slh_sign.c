@@ -806,15 +806,27 @@ static bool layer_root(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
   {
     tree_build(hc, root, p->live[j], &a, 0, xmss_leaf, &x, auth, leaf);
   }
-  prune_up(p, hc, j, tree, root, auth);
-  return true;
+  return prune_up(p, hc, j, tree, root, auth);
 }
 
 // Above a pruned tree's kept subtree: root hashed with one sibling per
-// pruned level (derived, not built), each into auth if given.
-static void prune_up(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
+// pruned level (derived, not built), each into auth if given. False (and
+// counted) if a surrogate's two derivations differ.
+//
+// Each surrogate is derived twice, the second time from an address built
+// another way, into a buffer poisoned with another value. Derived once, at a
+// fixed point after the kept subtree, one fault there in each pass (a
+// skipped address word, a skipped store) gave both passes the same wrong
+// surrogate; the authentication path carries it, so the final verification
+// agreed on the wrong root and the layer above signed it (hardening.md H21,
+// route B; Bonsai's pruned lower layers). Now the fault must hit both
+// derivations alike in each pass: four faults, two of them inside the shared
+// hash. Bulk schemes draw the surrogates from one stream (leanSPHINCS-160,
+// whose only pruned layer is the top one, checked against PK.root).
+static bool prune_up(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
                      uint64_t tree, uint8_t *root, uint8_t *auth) {
   size_t n = p->n;
+  uint32_t diff = 0;
   if (SLH_HAVE_PRUNING && p->live[j] < p->height[j]) {
     slh_adrs a;
     slh_adrs_init(&a, hc->vt->adrs_layout);
@@ -826,28 +838,56 @@ static void prune_up(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
     slh_adrs_set_layer(&s, j);
     slh_adrs_set_tree(&s, tree);
     slh_adrs_set_type(&s, ADRS_SURROGATE);
-    // Bulk schemes draw all surrogates from one stream, as leanSPHINCS.
+    // The second derivation's address: copied from the layer's and
+    // retyped, not built from scratch as the first one's.
+    slh_adrs s2 = a;
+    slh_adrs_set_type(&s2, ADRS_SURROGATE);
     bool bulk = BULK(p) && hc->vt->prf_begin != NULL;
     slh_stream st;
     if (bulk) hc->vt->prf_begin(&st, hc, &s);
-    uint8_t pair[2 * SLH_MAX_N];
+    uint8_t pair[2 * SLH_MAX_N], chk[SLH_MAX_N];
     for (unsigned z = p->live[j]; z < p->height[j]; z++) {
       memcpy(pair, root, n);
+      memset(pair + n, 0x93, n);
+      memset(chk, 0x39, n);
       if (bulk) {
         hc->vt->prf_next(&st, pair + n);
+        memcpy(chk, pair + n, n);
 #if SLH_HAVE_BONSAI
       } else if (zip274(p)) {
         zip_sibling(hc, j, tree, z, pair + n);
+        slh_adrs z2 = a;  // ZIP 274's sibling address: the tree's, words 2, 3
+        slh_adrs_set_word(&z2, 2, z);
+        slh_adrs_set_word(&z2, 3, 1);
+        zip_sibling_adrs(hc, &z2, chk);
 #endif
       } else {
         slh_adrs_set_word(&s, 3, z);
         slh_prf(hc, pair + n, &s);
+        slh_adrs_set_word(&s2, 3, z);
+        slh_prf(hc, chk, &s2);
       }
+#ifdef SLH_TEST_HOOKS
+      // Host tests: the first derivation wrong, in every computation, below
+      // the top layer (whose root is checked against PK.root).
+      if ((slh_test_repeat & 4) && j + 1 < p->d) {
+        pair[n] ^= 1;
+        slh_test_repeat_hits |= 4;
+      }
+#endif
+      for (size_t i = 0; i < n; i++) diff |= (uint32_t)(pair[n + i] ^ chk[i]);
       if (auth != NULL) memcpy(auth + z * n, pair + n, n);
       tree_node(hc, root, pair, &a, z + 1, 0, 0);
     }
+    memzero(pair, sizeof(pair));
+    memzero(chk, sizeof(chk));
     if (bulk) memzero(&st, sizeof(st));
   }
+  if (diff != 0) {
+    fault_detected();
+    return false;
+  }
+  return true;
 }
 
 // ---------------------------------------------------------------------------

@@ -200,6 +200,13 @@ pub(crate) fn zip_sibling(hc: &HashCtx, layer: u32, tree: u64, z: u32, out: &mut
     a.set_type(types::TREE);
     a.set_word(2, z);
     a.set_word(3, 1);
+    zip_sibling_adrs(hc, &a, out);
+}
+
+/// The sibling of a given address (`prune_up` derives each one twice, the
+/// second address built another way).
+#[cfg(slh_bonsai)]
+pub(crate) fn zip_sibling_adrs(hc: &HashCtx, a: &Adrs, out: &mut [u8]) {
     let mut b = Blake2b::new(64, hc.sk_prf(), &ZIP_PRN);
     b.update(hc.pk_seed());
     b.update(a.bytes());

@@ -1150,13 +1150,29 @@ fn layer_tree<B: Backend + ?Sized, P: Platform + ?Sized>(
         let l = leaves!(&mut x);
         tree_build(b, hc, root, live, &mut a, 0, l, auth.as_deref_mut(), leaf);
     }
-    prune_up(p, b, hc, j, tree, root, auth);
+    if !prune_up(p, b, hc, j, tree, root, auth) {
+        if let Some(plat) = x.plat.as_deref_mut() {
+            fault_detected(plat);
+        }
+        return false;
+    }
     true
 }
 
 /// Above a pruned tree's kept subtree: root hashed with one sibling per
 /// pruned level (derived from SK.seed, as leanSPHINCS does), each into auth
-/// if given.
+/// if given. False if a surrogate's two derivations differ (the caller
+/// counts it).
+///
+/// Each surrogate is derived twice, the second time from an address built
+/// another way, into a buffer poisoned with another value. Derived once, at
+/// a fixed point after the kept subtree, one fault there in each pass gave
+/// both passes the same wrong surrogate; the authentication path carries
+/// it, so the final verification agreed on the wrong root and the layer
+/// above signed it (hardening.md H21, route B; Bonsai's pruned lower layers).
+/// Bulk schemes draw the surrogates from one stream (leanSPHINCS-160, whose
+/// only pruned layer is the top one, checked against PK.root).
+#[must_use]
 pub(crate) fn prune_up<B: Backend + ?Sized>(
     p: &Params,
     b: &B,
@@ -1165,34 +1181,62 @@ pub(crate) fn prune_up<B: Backend + ?Sized>(
     tree: u64,
     root: &mut [u8],
     mut auth: Option<&mut [u8]>,
-) {
+) -> bool {
     if p.live(j) >= p.height[j] {
-        return;
+        return true;
     }
     let n = p.n();
     let mut a = Adrs::of(b);
     a.set_layer(j as u32);
     a.set_tree(tree);
     a.set_type(types::TREE);
-    let mut s = a;
+    let mut s = Adrs::of(b);
+    s.set_layer(j as u32);
+    s.set_tree(tree);
     s.set_type(types::SURROGATE);
-    // Bulk schemes draw all surrogates from one stream.
+    // The second derivation's address: the layer's, retyped.
+    let mut s2 = a;
+    s2.set_type(types::SURROGATE);
     let bulk = p.bulk() && b.has_prf_stream();
     let mut st = Stream::default();
     if bulk {
         b.prf_begin(&mut st, hc, &s);
     }
     let mut pair = [0u8; 2 * MAX_N];
+    let mut chk = [0u8; MAX_N];
+    let mut diff = 0u32;
     for z in u32::from(p.live(j))..p.h(j) {
         pair[..n].copy_from_slice(root);
+        pair[n..2 * n].fill(0x93);
+        chk[..n].fill(0x39);
         if bulk {
             b.prf_next(&mut st, &mut pair[n..2 * n]);
+            chk[..n].copy_from_slice(&pair[n..2 * n]);
         } else if cfg!(slh_bonsai) && p.msg_mode == crate::MsgMode::Zip274 {
             #[cfg(slh_bonsai)]
-            crate::msg::zip_sibling(hc, j as u32, tree, z, &mut pair[n..2 * n]);
+            {
+                crate::msg::zip_sibling(hc, j as u32, tree, z, &mut pair[n..2 * n]);
+                // ZIP 274's sibling address: the tree's, words 2 and 3.
+                let mut z2 = a;
+                z2.set_word(2, z);
+                z2.set_word(3, 1);
+                crate::msg::zip_sibling_adrs(hc, &z2, &mut chk[..n]);
+            }
         } else {
             s.set_word(3, z);
             prf(b, hc, &mut pair[n..2 * n], &s);
+            s2.set_word(3, z);
+            prf(b, hc, &mut chk[..n], &s2);
+        }
+        // Host tests (repeat bit 16): the first derivation wrong in every
+        // computation, below the top layer (whose root is checked against
+        // PK.root).
+        #[cfg(slh_test_hooks)]
+        if j + 1 < p.d() && test_repeat(16) {
+            pair[n] ^= 1;
+        }
+        for (x, y) in pair[n..2 * n].iter().zip(chk[..n].iter()) {
+            diff |= u32::from(x ^ y);
         }
         if let Some(au) = auth.as_deref_mut() {
             let o = z as usize * n;
@@ -1200,7 +1244,10 @@ pub(crate) fn prune_up<B: Backend + ?Sized>(
         }
         tree_node(b, hc, root, &pair[..2 * n], &mut a, z + 1, 0, 0);
     }
+    wipe(&mut pair);
+    wipe(&mut chk);
     st.wipe();
+    diff == 0
 }
 
 // ---------------------------------------------------------------------------
