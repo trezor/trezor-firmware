@@ -630,15 +630,16 @@ verification claims. Found by Codex.
 with probability 2^-32, against an attack that already needs a fault per
 attempt and is bounded by the lockout.
 
-**The token's own fold.** `checked_w = CHECKED_W ^ w2 ^ ok_word ^ vw2 ^ vr2`
-cancels when the verification's difference D = vw ^ vr shares no bit with
-OK_WORD's set bits ((OK + D) ^ OK = D): one skipped `if (ok)` in
-`final_check` and a failed verification gives a valid token with
-probability 2^-16. Documented likewise: an attempt needs a faulty
-signature both passes agree on (two faults, or the block route) and the
-skip, three faults, and then succeeds once in 2^16; the root-hash route
-([G23](#g23-known-open-routes)) takes three faults and succeeds outright, so
-this route is dominated by one already open.
+**The token's own fold.** It was `checked_w = CHECKED_W ^ w2 ^ ok_word ^
+vw2 ^ vr2`, and the verdict's offset `(OK_WORD + D) ^ OK_WORD` equals the
+folds' difference D whenever the addition carries nowhere: the two
+cancelled, and one skipped `if (ok)` in `final_check` with a failed
+verification gave a valid token. Documented at first as 2^-16 a try; the
+fault simulation of the Rust small build's final step then found a single
+glitch that did it (the stub's D cancelled), once the token took the folds'
+difference again (G25). Fixed: the token's parts are ORed,
+`CHECKED_W ^ ((w2 ^ ok_word) | (vw2 ^ vr2) | memory errors)`, so it is
+`CHECKED_W` only when each part is 0, in both signers and every mode.
 
 ## Integration
 
@@ -666,7 +667,9 @@ side channels (no evaluation yet).
 
 Four reviews (the C and the Rust release path, the computation inside a
 unit, the surroundings), each finding reproduced or traced before a fix;
-every fix marked with a test has a host test that fails without it.
+every fix marked with a test has a host test that fails without it. The
+Rust `release_gate` needs R twice and the mask with count-refusals off:
+CI runs it in the `all-schemes` configuration.
 
 | finding | fix | test |
 |---|---|---|
@@ -675,7 +678,11 @@ every fix marked with a test has a host test that fails without it.
 | R's difference and the memory errors gated the masked release by one branch only | both enter the release key (G1) | `release_gate` a |
 | R in the caller's buffer was compared at the switch: a caller that changed it for that step only was counted | not compared there; the caller-change check compares it at the end | `release_gate` e |
 | `caller_changed` returned before the counts and the memory errors were read: a memory error ended uncounted (a free probe, G7) | those terms are counted first | `release_gate` f |
-| the verifier's own count and the final check's counted one fault twice (C) | counted once a check | `release_gate` d |
+| the verifier's own count and the final check's counted one fault twice (C) | counted once a check | by reading (`release_gate` d covers a skipped verification only) |
+| a memory error raised during the final check's slow part (the caller-change check, the store, the verification) spoiled the token, uncounted (a free probe, G7) | the memory errors read again at the end of the check, counted | `release_gate` g |
+| the release key read the memory errors a third time: an error after the token made the buffer noise while finish reported the full length | the key takes the word the final check stored (`rel_e`, an error until then) | by reading |
+| the token's parts XORed could cancel (G24): one glitch set it in the Rust small build's final step (fault simulation) | the parts ORed | fault simulation, final step |
+| the signature-recomputation modes: a failed final verification with agreeing passes refused uncounted | counted | by reading |
 | Rust: the token's fold term was folded away by the compiler (`agree` known 0 inside `if ok`) | fresh loads of both folds for the token | by reading |
 | Rust: a WOTS+C decode difference made the signer try the next counter, uncounted (C refuses and counts) | refused and counted | `repeated_faults` (hook 4) |
 | the fast software SHA-2 WOTS key (C `sha2-opt`, Rust fast `Sha2`) ran the chains in index order whatever the order said: the chain shuffle did nothing there | the chains in the order, the ends into T_len in index order | `layer_order_test`, `sha2_wots_takes_the_order` |

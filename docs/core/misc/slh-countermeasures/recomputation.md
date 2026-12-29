@@ -209,7 +209,10 @@ difference, the lockout and the folds' difference. Summed instead, two
 terms cancelled: a corrected memory error (1) plus R's difference (all
 ones) is 0, and a signature under a faulted R was released (review of
 2026-12-28). What only a fault changes (the counts, the memory errors, R's
-difference) is counted before the caller's changes are told.
+difference) is counted before the caller's changes are told; the memory
+errors are read again at the end of the check and counted too. The release
+token's parts are ORed, so that no two cancel; the release key takes the
+error word the check stored.
 
 The verdict has no constant that means "verified". `verify_word` (not
 inlined) folds the root the signature leads to (FNV-1a, byte 0 before the
@@ -265,6 +268,7 @@ T2B1: about 90 ms for 128s); 136-140 B of flash in C, 150-214 B in Rust.
   with the refusal skipped, R's store skipped, R faulted with a corrected
   memory error, the verification skipped, R changed by the caller for the
   switch step only (released), a memory error with a caller's change
+  (counted), a memory error raised during the final verification
   (counted).
 - The skipped-calls campaign (`call_skips.py`) on the compiled signer:
   gated in CI. See [Testing](testing.md).
