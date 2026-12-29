@@ -684,6 +684,11 @@ static void xmss_leaf(void *ctx, uint32_t idx, uint8_t *out) {
 // way down to the leaves; then the cut's levels, each level's H calls in a
 // random order too. Every slot of the build holds a uniformly random leaf.
 // False on a faulted order (counted).
+#ifdef SLH_TEST_HOOKS
+// Host tests (slh_test_repeat 8): the kept height of layer 0's tree while
+// it is built (0 otherwise), so the hook acts on its outermost call only.
+static unsigned slh_test_tree_h;
+#endif
 static bool tree_shuffled(const slh_hash_ctx *hc, uint8_t *root,
                           unsigned height, uint32_t first, slh_adrs *adrs,
                           leaf_fn leaf, void *lctx, uint8_t *auth,
@@ -716,11 +721,20 @@ static bool tree_shuffled(const slh_hash_ctx *hc, uint8_t *root,
     }
   }
   bool path = auth != NULL && (auth_leaf >> height) == (first >> height);
+  // A level's parents go into the other buffer, which then holds the level:
+  // each parent is written only by its own H call, in the level's random
+  // order. The level was copied from one buffer to the other, in index order
+  // at a fixed point after the H calls, the same in both passes: one skipped
+  // store there left a stale node that only the authentication path
+  // carries, both passes and the final verification agreed on a wrong root,
+  // and the layer above signed it (hardening.md H21, route A: two faults,
+  // nothing counted).
+  uint8_t *cur = nodes, *nxt = up;
   for (unsigned l = 0; l < f && ok; l++) {
     unsigned level = sub + l, pairs = count >> (l + 1);
     if (path) {
       unsigned sib = (((auth_leaf - first) >> level) ^ 1u) & (2 * pairs - 1);
-      memcpy(auth + level * n, nodes + sib * n, n);
+      memcpy(auth + level * n, cur + sib * n, n);
     }
     ok = shuffle(order, pairs);
     if (!ok) fault_detected();
@@ -733,12 +747,27 @@ static bool tree_shuffled(const slh_hash_ctx *hc, uint8_t *root,
         break;
       }
       done |= 1u << k;
-      tree_node(hc, up + k * n, nodes + 2 * k * n, adrs, level + 1, 0,
+#ifdef SLH_TEST_HOOKS
+      // Host tests: the store of the level's first H call skipped (its
+      // parent keeps what the buffer held), at a fixed point of every
+      // computation.
+      if ((slh_test_repeat & 8) && height == slh_test_tree_h && l == 0 &&
+          c == 0) {
+        uint8_t lost[SLH_MAX_N];
+        tree_node(hc, lost, cur + 2 * k * n, adrs, level + 1, 0,
+                  (first >> (level + 1)) + k);
+        slh_test_repeat_hits |= 8;
+        continue;
+      }
+#endif
+      tree_node(hc, nxt + k * n, cur + 2 * k * n, adrs, level + 1, 0,
                 (first >> (level + 1)) + k);
     }
-    memcpy(nodes, up, pairs * n);
+    uint8_t *t = cur;
+    cur = nxt;
+    nxt = t;
   }
-  if (ok) memcpy(root, nodes, n);
+  if (ok) memcpy(root, cur, n);
   memzero(nodes, sizeof(nodes));
   memzero(up, sizeof(up));
   return ok;
@@ -763,10 +792,15 @@ static bool layer_root(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
   slh_adrs_set_type(&a, SLH_ADRS_TREE);
 #if SLH_SHUFFLE_LEAVES
   if (sign) {
-    if (!tree_shuffled(hc, root, p->live[j], 0, &a, xmss_leaf, &x, auth,
-                       leaf)) {
-      return false;
-    }
+#ifdef SLH_TEST_HOOKS
+    slh_test_tree_h = j == 0 ? p->live[j] : 0;
+#endif
+    bool built =
+        tree_shuffled(hc, root, p->live[j], 0, &a, xmss_leaf, &x, auth, leaf);
+#ifdef SLH_TEST_HOOKS
+    slh_test_tree_h = 0;
+#endif
+    if (!built) return false;
   } else
 #endif
   {

@@ -222,6 +222,15 @@ impl<B: Backend + ?Sized, P: Platform + ?Sized> Shuffled<'_, '_, B, P> {
         let mut buf = [0u8; NODES + UP + (1 << CUT_BITS)];
         let (nodes, rest) = buf.split_at_mut(NODES);
         let (up, order) = rest.split_at_mut(UP);
+        // A level's parents go into the other buffer, which then holds the
+        // level (`flip`): each parent is written only by its own H call, in
+        // the level's random order. The level was copied from one buffer to
+        // the other, in index order at a fixed point after the H calls, the
+        // same in both passes: one skipped store there left a stale node
+        // that only the authentication path carries, both passes and the
+        // final verification agreed on a wrong root, and the layer above
+        // signed it (hardening.md H21, route A).
+        let mut flip = false;
         // The path's leaf within this subtree, if it is here.
         let rel = self.auth_leaf.wrapping_sub(first);
         let path = rel >> height == 0;
@@ -235,8 +244,12 @@ impl<B: Backend + ?Sized, P: Platform + ?Sized> Shuffled<'_, '_, B, P> {
                 // The path's sibling among this level's 2 count nodes.
                 let sib = ((rel >> (level - 1)) ^ 1) as usize % (1 << CUT_BITS) * n;
                 let at = (level as usize - 1) * n;
-                if path && let Some(a) = self.auth.get_mut(at..at + n) {
-                    a.copy_from_slice(&nodes[sib..sib + n]);
+                let cur: &[u8] = if flip { &*up } else { &*nodes };
+                if path
+                    && let Some(a) = self.auth.get_mut(at..at + n)
+                    && let Some(x) = cur.get(sib..sib + n)
+                {
+                    a.copy_from_slice(x);
                 }
                 self.adrs.set_word(2, level);
             }
@@ -250,7 +263,8 @@ impl<B: Backend + ?Sized, P: Platform + ?Sized> Shuffled<'_, '_, B, P> {
                 test_order(plat, 3, &mut order[..count]);
             }
             let mut done = 0u32;
-            for &o in order.iter().take(count) {
+            // `_c`: the H call's place in the level's order (the test hook's).
+            for (_c, &o) in order.iter().take(count).enumerate() {
                 let k = usize::from(o);
                 // Each one once, and only this subtree's.
                 if k >= count || (done >> k) & 1 != 0 {
@@ -269,8 +283,29 @@ impl<B: Backend + ?Sized, P: Platform + ?Sized> Shuffled<'_, '_, B, P> {
                     }
                 } else {
                     self.adrs.set_word(3, (first >> level) + k as u32);
-                    let pair = &nodes[2 * k * n..2 * k * n + 2 * n];
-                    let parent = &mut up[k * n..k * n + n];
+                    let (cur, nxt): (&[u8], &mut [u8]) = if flip {
+                        (&*up, &mut *nodes)
+                    } else {
+                        (&*nodes, &mut *up)
+                    };
+                    let pair = &cur[2 * k * n..2 * k * n + 2 * n];
+                    let mut lost = [0u8; MAX_N];
+                    // Host tests (repeat bit 8): the store of the first H
+                    // call of layer 0's outermost cut level skipped, at a
+                    // fixed point of every computation.
+                    #[cfg(slh_test_hooks)]
+                    let skip = round == 1
+                        && _c == 0
+                        && self.x.layer == 0
+                        && height == u32::from(self.x.p.live(0))
+                        && test_repeat(8);
+                    #[cfg(not(slh_test_hooks))]
+                    let skip = false;
+                    let parent = if skip {
+                        &mut lost[..n]
+                    } else {
+                        &mut nxt[k * n..k * n + n]
+                    };
                     self.x.b.thash(self.x.hc, parent, self.adrs, pair);
                 }
                 done |= 1 << k;
@@ -280,7 +315,7 @@ impl<B: Backend + ?Sized, P: Platform + ?Sized> Shuffled<'_, '_, B, P> {
                 break false;
             }
             if round != 0 {
-                nodes[..count * n].copy_from_slice(&up[..count * n]);
+                flip = !flip;
             }
             if round == f {
                 break true;
@@ -289,7 +324,8 @@ impl<B: Backend + ?Sized, P: Platform + ?Sized> Shuffled<'_, '_, B, P> {
             count >>= 1;
         };
         if ok {
-            root.copy_from_slice(&nodes[..n]);
+            let cur: &[u8] = if flip { &*up } else { &*nodes };
+            root.copy_from_slice(&cur[..n]);
         }
         wipe(&mut buf);
         ok
