@@ -39,6 +39,7 @@
         - [Counting faults](core/misc/slh-countermeasures/lockout.md)
         - [Around the signer](core/misc/slh-countermeasures/surroundings.md)
         - [Cost](core/misc/slh-countermeasures/cost.md)
+        - [Hardening](core/misc/slh-countermeasures/hardening.md)
         - [Gaps](core/misc/slh-countermeasures/gaps.md)
         - [Testing](core/misc/slh-countermeasures/testing.md)
 - [Legacy](legacy/index.md)

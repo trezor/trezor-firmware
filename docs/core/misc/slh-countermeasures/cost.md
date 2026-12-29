@@ -29,13 +29,13 @@ every image.
 |---|---|---|--:|--:|--:|
 | redundancy only (reference) | one fault in one pass | forgery | 28,501 B | 34,346 B | 3,976 B |
 | final verification (`SLH_FINAL_VERIFY`) | a fault both passes repeat; the block route (a block corrupted, its digest updates skipped three times) | forgery; a wrong signature for a random flip | +296 B | +522 B | 0 |
-| masked release (`SLH_MASK_OUTPUT`, [G1](gaps.md#g1-units-released-before-the-final-verification)), on top of the final verification | a faulty signature the final verification rejects, readable in the caller's buffer before it does; an abort counts nothing | forgery (physical and coreapp) | +728 B | +958 B | 0 |
-| R derived twice (`SLH_R_TWICE`, [G2](gaps.md#g2-r-derived-once)) | R made known by one fault: valid signatures, messages ground to choose the leaves | forgery (leanSPHINCS-160, Bonsai) | +608 B | +374 B | 0 |
-| comparison hardening (`SLH_FAULT_HARDENING`: poison, counts, infection, lockout, copy check) | a second fault that skips the second computation, a unit's comparison or the verdict; the lockout's one branch ([G3](gaps.md#g3-the-lockout-is-one-branch)); a garbled copy after the comparison | forgery (the copy check too: without it one glitch that skips the second pass's digest writes a unit corrupted as it was computed, `fisim/demo_glitch_release.py`) | +464 B | +504 B | 0 |
+| masked release (`SLH_MASK_OUTPUT`, [H1](hardening.md#h1-masked-release)), on top of the final verification | a faulty signature the final verification rejects, readable in the caller's buffer before it does; an abort counts nothing | forgery (physical and coreapp) | +728 B | +958 B | 0 |
+| R derived twice (`SLH_R_TWICE`, [H2](hardening.md#h2-r-derived-twice)) | R made known by one fault: valid signatures, messages ground to choose the leaves | forgery (leanSPHINCS-160, Bonsai) | +608 B | +374 B | 0 |
+| comparison hardening (`SLH_FAULT_HARDENING`: poison, counts, infection, lockout, copy check) | a second fault that skips the second computation, a unit's comparison or the verdict; the lockout's one branch ([H3](hardening.md#h3-the-lockout-read-throughout)); a garbled copy after the comparison | forgery (the copy check too: without it one glitch that skips the second pass's digest writes a unit corrupted as it was computed, `fisim/demo_glitch_release.py`) | +464 B | +504 B | 0 |
 | every refusal counted (`SLH_COUNT_REFUSALS`), on top of the hardening | a detection made to look like a caller change, never counted | forgery (keeps the attempt limit) | −232 B | −458 B | 0 |
 | shuffles (`SLH_SHUFFLE_*`) | the same timed fault in both passes | forgery | +1,096 B | +1,552 B | 0 |
 | decode-twice (`SLH_DECODE_TWICE`) | a deterministic fault in decoding the digits or positions, repeated by both passes and the verifier | forgery | +784 B | +782 B | 0 |
-| memory check (`SLH_MEMORY_CHECK`, [G7](gaps.md#g7-the-ecc-window)) | a double-bit flip in SRAM2 that ECC detects and nothing reported | forgery (a cut chain); a wrong signature for flips in output bytes | +60 B | +160 B | +292 B |
+| memory check (`SLH_MEMORY_CHECK`, [H5](hardening.md#h5-memory-check-windows)) | a double-bit flip in SRAM2 that ECC detects and nothing reported | forgery (a cut chain); a wrong signature for flips in output bytes | +60 B | +160 B | +292 B |
 | random delays (`SLH_RANDOM_DELAYS`) | faults timed to an operation the request fixes | forgery (raises the cost of the timed routes) | +172 B | +624 B | 0 |
 | **all of them** | | | **+4,100 B (+14.4%)** | **+4,994 B (+14.5%)** | **+292 B** |
 

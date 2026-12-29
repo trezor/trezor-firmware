@@ -2,7 +2,7 @@
 
 [Overview](index.md) · **Attacks** · [Recomputation](recomputation.md) · [Hardening the comparison](comparison.md) ·
 [Shuffles and delays](shuffles.md) · [Counting faults](lockout.md) ·
-[Around the signer](surroundings.md) · [Gaps](gaps.md) · [Testing](testing.md)
+[Around the signer](surroundings.md) · [Hardening](hardening.md) · [Gaps](gaps.md) · [Testing](testing.md)
 
 ## In short
 

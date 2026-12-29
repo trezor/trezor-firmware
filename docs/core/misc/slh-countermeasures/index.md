@@ -14,7 +14,8 @@ countermeasures has its own page, easy part first, details after.
 | [Counting faults](lockout.md) | the lockout after detected faults, counting every refusal, the persistent count |
 | [Around the signer](surroundings.md) | the cached top tree, the HASH peripheral, the message, the stack, the step boundaries |
 | [Cost](cost.md) | each countermeasure on top of redundancy: the attack it closes, whether it prevents a forgery or only a wrong signature, flash of each signer, time on the Safe 7 |
-| [Gaps](gaps.md) | every way found to tamper with a signature in progress (three reviews, December 2026): attacker, route, fix, cost, status |
+| [Hardening](hardening.md) | what the reviews of December 2026 changed: each measure, what the code did before, the attack it answers, cost, tests |
+| [Gaps](gaps.md) | what is still open: each way found to tamper with a signature that no countermeasure stops yet, or stops only in part |
 | [Testing](testing.md) | how each countermeasure is checked: host tests, fault simulation, removal check |
 
 ## The attack in one picture
@@ -69,7 +70,7 @@ The measured cost of each countermeasure as built now (on top of
 redundancy, every scheme, flash of each signer from a common base, time on
 the Safe 7) is on its own page: [cost](cost.md). The flash and time below
 are earlier measurements, before the masked release, R derived twice and
-the other fixes of [gaps](gaps.md).
+the other measures on [hardening](hardening.md).
 
 Flash: T3W1 secmon, small build, SLH-DSA-SHA2-128s and SHRINCS, C / Rust,
 CI footprint job (2026-12-23). Time: Safe 7 (T3W1), interrupts on. "Extra
@@ -161,6 +162,7 @@ the case rests on this analysis, not on a measurement.
 | [SRAM ECC on T3T2](attacks.md#laser-bit-flips-in-stored-values) | its secmon RAM is SRAM3, ECC off | open |
 | [Persistent lockout provisioning](lockout.md#persistent-lockout) | the Optiga counter's access conditions must be locked before production | open |
 | [Count every refusal in production](lockout.md#count-every-refusal) | without it a second fault can hide a detection from the lockout | recommended, production decision |
+| [Second review's open items](gaps.md#g29-open-items-of-the-second-review) | keygen once, decode-twice on the copies, R grinding, the RAMCFG interrupt's target, the stack scrub test | open; fixes listed |
 | [Shuffling inside FORS trees, dummies near roots](shuffles.md#what-remains) | the few hashes near each root run in a fixed order | open |
 
 ## Configuration

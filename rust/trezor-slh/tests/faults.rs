@@ -749,7 +749,7 @@ fn release_checks() {
     // the session ends.
     if config::HARDEN_COPY || config::FINAL_VERIFY {
         // Without the copy check the final check's caller test finds the
-        // released unit changed (gaps.md G8): refused, uncounted.
+        // released unit changed (hardening.md H6): refused, uncounted.
         let want = u32::from(config::HARDEN_COPY || config::COUNT_REFUSALS);
         cases.push(("the released copy differs", 8, false, false, want));
     }
@@ -765,7 +765,7 @@ fn release_checks() {
     if config::FINAL_VERIFY {
         // Changed after every check (the block route's result, or the
         // caller changing its buffer: the signer cannot tell them apart):
-        // refused before the final verification, uncounted (gaps.md G8),
+        // refused before the final verification, uncounted (hardening.md H6),
         // nothing released; counted where every refusal counts.
         cases.push((
             "a released unit changed past its checks",
@@ -829,7 +829,7 @@ fn release_checks() {
     }
 }
 
-/// The masked release (`mask-output`, gaps.md G1): until the last step the
+/// The masked release (`mask-output`, hardening.md H1): until the last step the
 /// caller's buffer is a one-time pad (no more bytes agree with the
 /// signature than chance); an aborted session leaves it so; a faulty
 /// signature whose refusal is skipped is released as noise, not as the
@@ -908,7 +908,7 @@ fn masked_release() {
     }
 }
 
-/// What gates the release (gaps.md G1, G2, G7), each case a stepped
+/// What gates the release (hardening.md H1, H2, H5), each case a stepped
 /// signature whose caller reads its buffer after the last step (the C's
 /// `release_gate_test`):
 ///   a. R faulted (hook 128) and the final check's refusal skipped (64):
@@ -1111,7 +1111,7 @@ fn r_twice() {
     }
 }
 
-/// gaps.md G3: the lockout is read again as a word at begin and at every
+/// hardening.md H3: the lockout is read again as a word at begin and at every
 /// step. A locked signer whose begin branch is skipped still refuses; a
 /// session whose step finds the lockout reached (another signature's
 /// detections between its steps) ends, uncounted.
@@ -1189,7 +1189,7 @@ fn lockout_read_again() {
     assert_ne!(plat.state.hooks.hits & 256, 0, "the branch was not skipped");
 }
 
-/// gaps.md G6, G8, G9: what the caller changes is told before the work that
+/// hardening.md H4, H6, H7: what the caller changes is told before the work that
 /// could be faulted, and refused uncounted; a mismatch after that counts. A
 /// message changed after the pass switch does not excuse a pass-2 fault; a
 /// buffer swapped between steps and a top cache swapped between the passes

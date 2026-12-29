@@ -13,7 +13,7 @@ fault no longer injected: an honest verifier).
                 instruction, `bl memcpy`, slh_msg.c): R stays at its poison,
                 a6 a6 ... a6, a value the attacker knows. Without SLH_R_TWICE both passes and the
                 verifier take it: a signature that verifies, with an R the
-                attacker can grind messages against (gaps.md G2). With it,
+                attacker can grind messages against (hardening.md H2). With it,
                 pass 2 derives R again and refuses.
   decode-twice  the checksum's shift (`csum <<= shift`, slh_sign.c) skipped
                 at every execution: in both passes and in the final

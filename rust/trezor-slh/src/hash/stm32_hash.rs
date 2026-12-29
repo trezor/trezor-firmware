@@ -195,8 +195,8 @@ impl<R: HashRegs> Stm32Hash<R> {
     }
 
     /// A flag set within `WAIT_POLLS` reads, or the engine stopped (a clock
-    /// or a fault): the device stops as the C's does (`wait_stuck`, gaps.md
-    /// G12), instead of hanging in the signer with the session open.
+    /// or a fault): the device stops as the C's does (`wait_stuck`, hardening.md
+    /// H10), instead of hanging in the signer with the session open.
     #[inline(always)]
     fn wait(&self, flag: u32) {
         let mut polls = 0u32;

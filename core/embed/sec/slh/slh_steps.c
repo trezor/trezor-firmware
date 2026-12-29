@@ -99,7 +99,7 @@ __attribute__((weak)) uint32_t slh_memory_end(void) { return 0; }
 #if SLH_HARDEN_LOCKOUT
 // 0 while signing is allowed, all ones once a limit is reached: the RAM
 // count against SLH_FAULT_LIMIT and (`store`, SLH_FAULT_STORE) the
-// persistent count against its limit, without a branch (gaps.md G3). Read
+// persistent count against its limit, without a branch (hardening.md H3). Read
 // at begin, at every step and in the final check's verdict and token, so a
 // skipped branch at begin does not unlock the signer; what no check can see
 // is a skipped count itself.
@@ -371,7 +371,7 @@ static bool steps_digest(slh_sign_session *s, const slh_params *p,
 // R derived again, from scratch, through its own calls (SLH_R_TWICE): its
 // difference from `r1` (the R pass 1 used) as a word, 0 only when they
 // agree. The R in the caller's buffer is not compared here: a caller may
-// change it between steps, and that is not a fault (gaps.md G8);
+// change it between steps, and that is not a fault (hardening.md H6);
 // caller_changed compares it with r1 before the final verification, which
 // signs nothing else.
 static uint32_t r_again(const slh_sign_session *s, const uint8_t *r1) {
@@ -496,7 +496,7 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
 #endif
 #if SLH_HARDEN_LOCKOUT
   // Read again, as a word: one skipped branch above does not let a locked
-  // signer begin (gaps.md G3).
+  // signer begin (hardening.md H3).
   if (lockout_word(true) != 0) return false;
 #endif
   // A build that ships a signer can refuse anything but redundant signing.
@@ -1338,7 +1338,7 @@ static bool msg_unchanged(const slh_sign_session *s) {
 // fault in the verification too. The block route's unit is in fact refused
 // a step earlier, by caller_changed (its bytes differ from pass 1's digest
 // in the caller's buffer), uncounted: the signer cannot tell it from a
-// caller's change (gaps.md G8); nothing is released either way.
+// caller's change (hardening.md H6); nothing is released either way.
 #endif
 
 #if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && \
@@ -1402,7 +1402,7 @@ __attribute__((noinline)) static uint32_t verify_word(slh_sign_session *s) {
 #endif
 
 #if WHOLE_UNITCK && !SLH_COUNT_REFUSALS
-// Whether the caller changed what it was given or holds (gaps.md G8): the
+// Whether the caller changed what it was given or holds (hardening.md H6): the
 // message, R or a released unit in its buffer (read through the mask)
 // against pass 1's digests. Taken before the final verification, so that a
 // fault on it cannot uncount the verification's detection: a refusal it
@@ -1457,7 +1457,7 @@ static bool final_check(slh_sign_session *s) {
   // What only a fault changes, never the caller: the second pass's count
   // and length, a memory error, R as derived twice. Counted before the
   // caller's changes are told, so none of them ends as an uncounted
-  // refusal (gaps.md G7: that would be a free probe).
+  // refusal (hardening.md H5: that would be a free probe).
   uint32_t me = MEMORY_ERRORS(s);
   uint32_t e = (uint32_t)(s->a.unit ^ (uint16_t)(p->k + p->d)) |
                (uint32_t)(s->off ^ slh_sig_bytes(p)) | me;
@@ -1517,7 +1517,7 @@ static bool final_check(slh_sign_session *s) {
   // XORed, the verdict's offset (OK_WORD + D) ^ OK_WORD equalled the folds'
   // difference D whenever the addition carried nowhere, the two cancelled,
   // and one skipped `if (ok)` set the token on a signature that does not
-  // verify (gaps.md G24; the fault simulation found it in a Rust build).
+  // verify (hardening.md H19; the fault simulation found it in a Rust build).
   if (ok) {  // the token, gated by value as well
 #if SLH_FINAL_VERIFY
     s->checked_w =
@@ -1529,7 +1529,7 @@ static bool final_check(slh_sign_session *s) {
   return ok;
 #else
 #if !SLH_COUNT_REFUSALS
-  // The message, told first (gaps.md G6): changed, refused uncounted.
+  // The message, told first (hardening.md H4): changed, refused uncounted.
   if (!msg_unchanged(s)) return false;
 #endif
   uint8_t second[32];
@@ -1627,7 +1627,7 @@ int slh_sign_step(slh_sign_session *s) {
 static int step_body(slh_sign_session *s) {
   if (!s->active) return -1;
 #if SLH_HARDEN_LOCKOUT
-  // The lockout read at every step too (gaps.md G3): reached since begin
+  // The lockout read at every step too (hardening.md H3): reached since begin
   // (by this session's or another's detection), the session ends,
   // uncounted (the detections were counted).
   if (lockout_word(false) != 0) {
@@ -1748,8 +1748,8 @@ static int step_body(slh_sign_session *s) {
     TEST_ORDER(1, s->fors_perm, p->k);
 #endif
 #if !SLH_COUNT_REFUSALS
-    // The message checked before pass 2 derives anything from it (gaps.md
-    // G6): changed, the caller's doing, refused uncounted; unchanged, every
+    // The message checked before pass 2 derives anything from it (hardening.md
+    // H4): changed, the caller's doing, refused uncounted; unchanged, every
     // difference after this is a fault.
     if (!msg_unchanged(s)) {
       memzero(s->sig, slh_sig_bytes(p));

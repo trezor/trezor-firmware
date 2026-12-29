@@ -512,7 +512,7 @@ static int release_checks_test(void) {
       // Refused at once by the copy check; without it (SLH_HARDEN_COPY=0)
       // only by the final verification, when the session ends.
       // Without the copy check the final check's caller test finds the
-      // released unit changed (gaps.md G8): refused, uncounted.
+      // released unit changed (hardening.md H6): refused, uncounted.
       {"the released copy differs", 8, false, false,
        SLH_HARDEN_COPY || SLH_COUNT_REFUSALS, !SLH_HARDEN_COPY},
 #endif
@@ -526,7 +526,7 @@ static int release_checks_test(void) {
       // A unit changed after every check of it (the block route's result,
       // or the caller changing its buffer: the signer cannot tell them
       // apart): refused when the session ends, before the final
-      // verification, uncounted (gaps.md G8), nothing released; counted
+      // verification, uncounted (hardening.md H6), nothing released; counted
       // only where every refusal counts.
       {"a released unit changed past its checks", 32, false, false,
        SLH_COUNT_REFUSALS, true},
@@ -1112,7 +1112,7 @@ static size_t agreeing(const uint8_t *a, const uint8_t *b, size_t len) {
   return same;
 }
 
-// SLH_MASK_OUTPUT (gaps.md G1): until the last step the caller's buffer is
+// SLH_MASK_OUTPUT (hardening.md H1): until the last step the caller's buffer is
 // a one-time pad (no more bytes agree with the signature than chance); an
 // aborted session leaves it so; a faulty signature whose refusal is skipped
 // is released as noise, not as the faulty signature; a signature that
@@ -1181,7 +1181,7 @@ static int mask_test(void) {
 #endif
 
 #if SLH_MASK_OUTPUT && SLH_R_TWICE && SLH_MEMORY_CHECK && !SLH_COUNT_REFUSALS
-// What gates the release (gaps.md G1, G2, G7), each case a stepped
+// What gates the release (hardening.md H1, H2, H5), each case a stepped
 // signature whose caller reads its buffer after the last step:
 //   a. R faulted (hook 128) and the final check's refusal skipped (64): the
 //      release key takes R's difference, so the buffer is noise;
@@ -1285,7 +1285,7 @@ static int release_gate_test(void) {
 #endif
 
 #if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_HAVE_VERIFY
-// gaps.md G2: the first derivation of R skipped (R a constant, the
+// hardening.md H2: the first derivation of R skipped (R a constant, the
 // poison's). With SLH_R_TWICE pass 2's derivation differs: refused and
 // counted. Without it the signature is valid and released: the gap.
 static int r_twice_test(void) {
@@ -1325,7 +1325,7 @@ static int r_twice_test(void) {
 #endif
 
 #if SLH_HARDEN_LOCKOUT && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
-// gaps.md G3: the lockout is read again as a word at begin and at every
+// hardening.md H3: the lockout is read again as a word at begin and at every
 // step. A locked signer whose begin branch is skipped still refuses; a
 // session whose step finds the lockout reached (another signature's
 // detections between its steps) ends, uncounted.
@@ -1394,7 +1394,7 @@ static int lockout_test(void) {
 
 #if SLH_HAVE_REDUNDANT && SLH_WHOLE_UNIT_CHECK && !SLH_REDUNDANT_PER_STEP && \
     !SLH_COUNT_REFUSALS
-// gaps.md G6, G8, G9: what the caller changes is told before the work that
+// hardening.md H4, H6, H7: what the caller changes is told before the work that
 // could be faulted, and refused uncounted; a mismatch after that counts. A
 // message changed after the pass switch does not excuse a pass-2 fault; a
 // buffer swapped between steps and a top cache swapped between the passes

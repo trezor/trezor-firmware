@@ -33,7 +33,7 @@
 //   back, before anything of the signature is computed, end clears it. A
 //   marker begin finds set is a signature that never ended (the power cut
 //   when the counter's write started, a crash): counted once, then
-//   cleared (docs/core/misc/slh-countermeasures/gaps.md, G11). The marker
+//   cleared (docs/core/misc/slh-countermeasures/hardening.md, H9). The marker
 //   only charges, it never credits: a glitched clear affects the session
 //   it ends, never a count already taken;
 // - storage_wiped_hook: a wipe (or a first boot on erased storage) resets

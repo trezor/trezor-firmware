@@ -30,7 +30,7 @@ use core::mem::MaybeUninit;
 // mode) into `sig`, which they take for the signer's own buffer; this glue
 // passes the caller's (the coreapp's, on T3W1), so a production build takes
 // the per-root or the interleaved mode (docs/core/misc/slh-countermeasures/
-// gaps.md, G13); a benchmark build may still measure them. The C stages
+// hardening.md, H11); a benchmark build may still measure them. The C stages
 // them in its own buffer (g_checked_sig).
 #[cfg(all(target_os = "none", feature = "production"))]
 const _: () = assert!(
@@ -445,7 +445,7 @@ impl Platform for Plat {
         &mut self.0
     }
     // One count of detections for both signers, one persistent store
-    // (gaps.md G10): a Rust detection is counted and persisted by the C's
+    // (hardening.md H8): a Rust detection is counted and persisted by the C's
     // counter, and the lockout reads the store through it.
     fn fault_detected(&mut self, _count: u32) {
         // SAFETY: no arguments; the C counter is this world's.

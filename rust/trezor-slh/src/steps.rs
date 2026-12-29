@@ -282,7 +282,7 @@ pub struct SessionData {
     mem_err: u32, // memory errors in the operations so far
     // The top cache as begin found it (SHA-256), and whether the caller has
     // changed what it gave (the cache, the message, the released units): a
-    // refusal then is no detection (gaps.md G8, G9), decided before the
+    // refusal then is no detection (hardening.md H6, H7), decided before the
     // work that could be faulted, never after a detection.
     cache_sha: [u8; 32],
     changed: bool,
@@ -592,7 +592,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             return Err(Error::Locked); // since the last wipe (or unreadable)
         }
         // Read again, as a word: one skipped branch above does not let a
-        // locked signer begin (gaps.md G3).
+        // locked signer begin (hardening.md H3).
         if config::HARDEN_LOCKOUT && lockout_word(plat, true) != 0 {
             return Err(Error::Locked);
         }
@@ -983,7 +983,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         // Every other refusal leaves here: (bytes of sig to zero, whether
         // it counts as a detection).
         let (wiped, count) = 'refused: {
-            // The lockout read at every step too (gaps.md G3): reached since
+            // The lockout read at every step too (hardening.md H3): reached since
             // begin, the session ends, uncounted (the detections were).
             if config::HARDEN_LOCKOUT && lockout_word(plat, false) != 0 {
                 break 'refused (if self.params_intact() { len } else { 0 }, false);
@@ -1091,7 +1091,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                     // Its own order.
                     let drawn = !config::SHUFFLE_FORS || self.draw_fors(plat);
                     // The message checked before pass 2 derives anything
-                    // from it (gaps.md G6): changed, the caller's doing,
+                    // from it (hardening.md H4): changed, the caller's doing,
                     // refused uncounted; unchanged, every difference after
                     // this is a fault.
                     if !config::COUNT_REFUSALS && !self.msg_unchanged(msg) {
@@ -1651,7 +1651,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         same
     }
 
-    /// Whether the caller changed what it was given or holds (gaps.md G8):
+    /// Whether the caller changed what it was given or holds (hardening.md H6):
     /// the message, R or a released unit in its buffer (read through the
     /// mask) against pass 1's digests. Taken before the final verification,
     /// so that a fault on it cannot uncount the verification's detection: a
@@ -1699,7 +1699,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     /// R derived again, from scratch, through its own calls (`r-twice`):
     /// its difference from the R pass 1 used as a word, 0 only when they
     /// agree. The R in the caller's buffer is not compared here: a caller
-    /// may change it between steps, and that is not a fault (gaps.md G8);
+    /// may change it between steps, and that is not a fault (hardening.md H6);
     /// `caller_changed` compares it with pass 1's before the final
     /// verification.
     #[cfg(slh_r_twice)]
@@ -1767,7 +1767,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     /// a fault in the verification too. The block route's unit is in fact
     /// refused a step earlier, by `caller_changed` (its bytes differ from
     /// pass 1's digest in the caller's buffer), uncounted: the signer cannot
-    /// tell it from a caller's change (gaps.md G8); nothing is released
+    /// tell it from a caller's change (hardening.md H6); nothing is released
     /// either way.
     #[cfg(slh_verify)]
     #[inline(never)]
@@ -1841,7 +1841,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             // What only a fault changes, never the caller: the second pass's
             // count and length, a memory error, R as derived twice. Counted
             // before the caller's changes are told, so none of them ends as
-            // an uncounted refusal (gaps.md G7: that would be a free probe).
+            // an uncounted refusal (hardening.md H5: that would be a free probe).
             #[allow(unused_mut)]
             let mut e = u32::from(self.d.a.unit ^ all)
                 | (self.d.off ^ p.sig_bytes()) as u32
@@ -1911,7 +1911,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 // verdict's offset (OK_WORD + D) ^ OK_WORD equalled the
                 // folds' difference D whenever the addition carried nowhere,
                 // the two cancelled, and one skipped branch set the token on
-                // a signature that does not verify (gaps.md G24; found by the
+                // a signature that does not verify (hardening.md H19; found by the
                 // fault simulation of the small build's final step).
                 #[cfg(slh_final_verify)]
                 let agree = *black_box(&vw) ^ *black_box(&vr);
@@ -2366,7 +2366,7 @@ fn unit_bytes(p: &Params, u: usize) -> usize {
 /// check.
 /// 0 while signing is allowed, all ones once a limit is reached: the RAM
 /// count against `FAULT_LIMIT` and (`store`, `fault-store`) the persistent
-/// count against its limit, without a branch (gaps.md G3; the C's
+/// count against its limit, without a branch (hardening.md H3; the C's
 /// `lockout_word`). Read at begin, at every step and in the final check's
 /// verdict and token; what no check can see is a skipped count itself.
 fn lockout_word<P: Platform + ?Sized>(plat: &mut P, store: bool) -> u32 {

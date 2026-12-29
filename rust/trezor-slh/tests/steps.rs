@@ -359,7 +359,7 @@ fn layer_orders() {
     }
 }
 
-/// The memory check (gaps.md, G7): each operation of a session is a window
+/// The memory check (hardening.md, H5): each operation of a session is a window
 /// whose errors the session keeps. An error in a middle step's window
 /// refuses the signature and counts, even with a one-shot signature (whose
 /// windows clear the flags) run between the steps; flags raised between

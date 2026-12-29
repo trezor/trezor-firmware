@@ -2,7 +2,7 @@
 
 [Overview](index.md) · [Attacks](attacks.md) · [Recomputation](recomputation.md) · [Hardening the comparison](comparison.md) ·
 [Shuffles and delays](shuffles.md) · [Counting faults](lockout.md) ·
-**Around the signer** · [Gaps](gaps.md) · [Testing](testing.md)
+**Around the signer** · [Hardening](hardening.md) · [Gaps](gaps.md) · [Testing](testing.md)
 
 ## In short
 
@@ -133,7 +133,7 @@ signature unnoticed.
 
 The flags update only while their interrupt enables are set (ST's errata,
 ES0595 2.2.10 for the Safe 7's STM32U5Fx/5Gx): polling ISR alone, as the
-first version did, sees nothing ([gaps](gaps.md#g7-the-ecc-window)). Each
+first version did, sees nothing ([hardening](hardening.md#h5-memory-check-windows)). Each
 operation of the signer (a begin, every step) is a window:
 `slh_memory_begin` sets SEIE and DEIE with the RAMCFG vector disabled and
 clears the flags, `slh_memory_end` reads them and restores IER, the

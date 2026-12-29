@@ -336,7 +336,7 @@ typedef struct {
   uint32_t mem_err;    // memory errors in the operations so far
   // The top cache as begin found it (SHA-256), and whether the caller has
   // changed what it gave (the cache, the message, the released units): a
-  // refusal then is no detection (gaps.md G8, G9), decided before the work
+  // refusal then is no detection (hardening.md H6, H7), decided before the work
   // that could be faulted, never after a detection.
   uint8_t cache_sha[32];
   bool changed;
@@ -427,7 +427,7 @@ uint32_t slh_fault_count(void);
 void slh_fault_detected(uint32_t count);
 // The other signer in the image (the Rust one, sec/src/slh_rust.rs) counts
 // its detections here too, so one count in RAM and one persistent store
-// lock both (gaps.md G10): slh_fault_note adds a detection (and persists
+// lock both (hardening.md H8): slh_fault_note adds a detection (and persists
 // it, slh_fault_detected); slh_fault_detections is the count without a
 // pending refusal.
 void slh_fault_note(void);
@@ -435,7 +435,7 @@ uint32_t slh_fault_detections(void);
 // SLH_FAULT_STORE's pending marker (weak: none; slh_fault_store_optiga.c):
 // slh_fault_store_begin before a signature computes anything (false: the
 // store refuses, signing refused), slh_fault_store_end when it ends, however
-// it ends; a marker found set at the next begin counts (gaps.md G11).
+// it ends; a marker found set at the next begin counts (hardening.md H9).
 bool slh_fault_store_begin(void);
 void slh_fault_store_end(void);
 // Memory errors during a signature (weak: none). Each operation of a

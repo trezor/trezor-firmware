@@ -18,7 +18,7 @@
  */
 
 // Host test of the persistent fault store (slh_fault_store_optiga.c,
-// SLH_FAULT_STORE; docs/core/misc/slh-countermeasures/gaps.md, G11) against
+// SLH_FAULT_STORE; docs/core/misc/slh-countermeasures/hardening.md, H9) against
 // a model of the Optiga's counter and data object: a signature that ends
 // leaves nothing; one that never ends (a power cut) is counted at the next
 // begin; a detection counts; an unreadable or failed store refuses; a wipe

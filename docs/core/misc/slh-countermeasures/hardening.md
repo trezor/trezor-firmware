@@ -1,0 +1,658 @@
+# Hardening from the reviews
+
+[Overview](index.md) · [Attacks](attacks.md) · [Recomputation](recomputation.md) · [Hardening the comparison](comparison.md) ·
+[Shuffles and delays](shuffles.md) · [Counting faults](lockout.md) ·
+[Around the signer](surroundings.md) · **Hardening** · [Gaps](gaps.md) · [Testing](testing.md)
+
+What three reviews of the signer and its surroundings (December 2026), and
+the second round on 2026-12-28, changed in it: each entry is a measure the
+signer or its platform now takes: what the code did before, the attack
+that allowed (why), what it does now, its cost and its tests. Each measure that is a countermeasure is a switch,
+so its cost can be measured and it can be left out of a build that does not
+want it. What remains open, and the limits of these measures:
+[Gaps](gaps.md). Who the attackers are: [Gaps, attackers](gaps.md#attackers).
+
+## Summary
+
+| id | measure | what it does | what it answers |
+|---|---|---|---|
+| [H1](#h1-masked-release) | Masked release | the caller's buffer holds only keystream until the final verification passes; the release key comes from the verified root | a faulty unit read from the buffer before the final verification, the session then aborted uncounted |
+| [H2](#h2-r-derived-twice) | R derived twice | pass 2 derives R again through its own calls; a difference refuses, counts and changes the release key | one fault making R a known constant: valid signatures with a predictable R (Bonsai, leanSPHINCS) |
+| [H3](#h3-the-lockout-read-throughout) | The lockout read throughout | the limits read as a word at begin, at every step, in the verdict and the token | one skipped branch at begin unlocking a locked signer |
+| [H4](#h4-the-message-checked-before-the-work) | The message checked before the work | the message checked against its hash before pass 2 derives anything and before the final verification | a message changed at every step turning detections into uncounted refusals |
+| [H5](#h5-memory-check-windows) | Memory check windows | SRAM2's ECC flags enabled and read over each operation (they update only with their interrupt enables set: ST erratum) | laser bit flips in SRAM going into the signature unnoticed |
+| [H6](#h6-caller-changes-told-first) | Caller changes told first | the caller's changes (message, R, released units) told apart before the final verification, refused uncounted | a caller's legitimate change counted as a fault (denial of service) |
+| [H7](#h7-the-top-cache-hashed) | The top cache hashed | the cache hashed at begin and checked before the top unit | a cache swapped between the passes counted as a fault (denial of service) |
+| [H8](#h8-one-fault-count-for-both-signers) | One fault count for both signers | Rust detections counted and persisted by the C's counter | two counts (3 + 3 a boot), Rust ignoring the persistent count |
+| [H9](#h9-the-persistent-stores-pending-marker) | The persistent store's pending marker | a marker set before each signature, a signature that never ended counted at the next begin; resets retried; fails closed | a power cut or a failed count evading the persistent lockout |
+| [H10](#h10-bounded-hash-waits) | Bounded HASH waits | every HASH wait bounded; a stopped engine stops the device | the signer hanging with its session open |
+| [H11](#h11-rust-whole-signature-modes-refused-in-production) | Rust whole-signature modes refused in production | a compile error in a production build of the glue | unchecked whole signatures in the caller's buffer |
+| [H12](#h12-r-wiped-on-every-refusal) | R wiped on every refusal | R zeroed on every refusal of a begin | R left in the caller's buffer |
+| [H13](#h13-sessions-ended) | Sessions ended | sessions end on lock, wipe, suspend and after 5 s idle | SK.seed kept in RAM by an abandoned session |
+| [H14](#h14-tamper-configuration-secure) | Tamper configuration secure | TAMP's configuration secure-only in secmon (TAMPSEC) | a kernel switching tamper detection off before glitching |
+| [H15](#h15-secure-systick-above-the-non-secure-priorities) | Secure SysTick above the non-secure priorities | secmon's SysTick at a priority no non-secure code can mask | a kernel silencing the random delays and the idle timeout |
+| [H16](#h16-the-rng-read-under-the-irq-lock) | The RNG read under the IRQ lock | the RNG read bounded, under the IRQ lock | a non-secure interrupt draining the RNG under the signer |
+| [H17](#h17-secure-fp-registers-checked) | Secure FP registers checked | the FP register the compiler uses holds only a public value (checked) | secret values visible to a non-secure interrupt |
+| [H18](#h18-integration) | Integration | syscall numbers appended; only `SLH_*` defines accepted | every build's syscalls renumbered; arbitrary defines reaching the signer |
+| [H19](#h19-the-release-tokens-parts-ored) | The release token's parts ORed | the token is `CHECKED_W` only when every part is 0 | the token's XORed parts cancelling: one skipped branch set it |
+| [H20](#h20-review-of-2026-12-28) | Review of 2026-12-28 | the first round's measures: one error word in the final check, R's word starting as a difference, the release key bound to it, chain orders in every backend, and more | listed in the entry |
+| [H21](#h21-the-layer-trees) | The layer trees | alternating node buffers, surrogates derived twice, top-root mismatches counted | two-fault routes through the layer trees; free calibration tries |
+| [H22](#h22-the-benchmark-interface-refused-in-production) | The benchmark interface refused in production | an `#error` under `SLH_PRODUCTION` | SK returned and signing under a caller's key in a production build |
+
+## Release
+
+### H1: Masked release
+
+**Before.** `slh_steps.c` `run_unit_checked` writes every unit of the second
+pass to `s->sig + place` once it matches its first-pass digest;
+`final_check` gates only the length `slh_sign_finish` returns;
+`slh_sign_abort`, a finish before the last step and the idle timeout count
+nothing (without `SLH_COUNT_REFUSALS`) and do not wipe a caller's buffer.
+Rust: `steps.rs` `run_unit_checked` (`dst.copy_from_slice`), `finish_inner`,
+`abort`. The glue and the benchmark pass the coreapp's buffer: on T3W1 the
+kernel forwards it to secmon.
+
+**Why.** In the per-root mode (the default: per-unit digests of pass 1,
+no signature in RAM) a unit that agrees with its first-pass digest is
+released at once. The final verification (`SLH_FINAL_VERIFY`) is the only
+countermeasure against a fault both passes repeat (a deterministic fault on
+their common inputs) and against the block route (a corrupted block and
+three skipped digest updates): it is what [Counting faults](lockout.md)
+counts and what makes those routes "closed". But it runs at the last step,
+after every unit is in the caller's memory. A coreapp under the attacker's
+control reads the faulty unit when its step returns and then aborts (or
+begins another signature, or lets the idle timeout end it): the final
+verification never runs, nothing is counted, and the attacker retries
+without a limit. Li et al. needed about 2^9 queries for a forgery at a
+16.2 % glitch rate ([Attacks](attacks.md)); the lockout (3 a boot, 10
+persistent) is what keeps that out of reach, and this route bypassed it.
+
+**Which redundancy mode helps.** None without the signature in RAM:
+
+| mode | what reaches the caller before the final check |
+|---|---|
+| signature (`SLH_REDUNDANCY_SIGNATURE`) | pass 1 whole, unchecked (the C benchmark stages it in `g_checked_sig`: a signature of RAM; Rust writes it to the caller, [H11](#h11-rust-whole-signature-modes-refused-in-production)) |
+| signature-hashed | pass 2 whole, before the comparison of the two passes' hashes |
+| per-root (default) | every unit, checked against its pass-1 digest, before the final verification |
+| interleaved (per step) | every unit, checked against its in-step twin, before the final verification |
+
+Counting every refusal (`SLH_COUNT_REFUSALS`, abort and an early finish
+included) with the persistent store bounds the attacker to the limit (10
+faulty units before a wipe), but counts a user's cancel as an attack and
+still hands out the first faulty units.
+
+**What it does: masked release (`SLH_MASK_OUTPUT`, Rust `mask-output`; on by
+default in the per-root mode).**
+
+- **The mask.** Every byte the signer writes to the caller's buffer, R and
+  each unit, is XORed with a keystream: block b of a key is SHA-256(key ‖
+  b), b the block of the byte's offset in the signature (not its address
+  or the order of writing: the FORS units are shuffled and the caller may
+  move its buffer between steps). The key K_m = SHA-256(K ‖ PK.root), and
+  K = SHA-256(32 RNG bytes ‖ a count of sessions since boot ‖ SK.prf): never
+  a value the caller knows (a skipped draw still leaves SK.prf and the
+  count; the seed buffer starts as poison, not zeros) and never the same
+  twice in a boot. Each offset is written once per session, so the buffer
+  is a one-time pad: nothing of a unit, nor of the difference between a
+  faulty and a correct one, shows.
+- **The copy check** (`SLH_HARDEN_COPY`) unmasks what it wrote back into the
+  unit buffer, generating the keystream again with another poison, and
+  hashes that: a skipped generation on either side does not agree with
+  the other.
+- **The final verification** reads the buffer through the keystream: each
+  part (R, a FORS tree's secret and path, a layer's WOTS signature, its
+  path) unmasked into the session's unit buffer just before the verifier
+  uses it (`verify_root`'s `slh_unmask`, Rust `SigReader`); it keeps the
+  root it computed.
+- **The release**, in the last step (finish is a call the caller times):
+  the buffer unmasked with SHA-256(K ‖ the root the verification
+  computed). That key equals K_m only if the root is PK.root, so a skipped
+  check (the root stays at ~PK.root) or a signature that does not verify
+  comes out as keystream noise, not as a faulty signature: the release is
+  gated by value, not by a branch. K is wiped with it. The key also takes
+  the error word of what only a fault changes and a verifying signature
+  does not show: R's difference (H2) and the memory errors (H5). Before,
+  those entered only the final check's verdict, one branch: skipped, a
+  valid signature under a faulted R came out readable (H20).
+- An abort, a refusal, the idle timeout or a crash leave the caller a
+  one-time pad and wipe K with the session.
+- **Not covered:** the interleaved mode has no final verification, so the
+  mask would gate nothing (`SLH_MASK_OUTPUT` needs the per-root mode); the
+  whole-signature modes stage the signature in RAM in the C benchmark and
+  are refused on a device by the Rust glue (H11).
+- **Tests:** the buffer between steps and after an abort is a pad (no more
+  bytes agree with the signature than chance), a faulty signature past a
+  skipped refusal comes out as noise, a good one whole
+  (`test_slh_sign` `mask_test`, `tests/faults.rs` `masked_release`); with
+  the release keyed by K_m instead of the root's key the noise case fails.
+  The fault simulation compares the masked unit.
+
+Cost: three passes of the keystream over the signature (masking as units
+are written, unmasking for the final verification, the release): about
+740 SHA-256 compressions for 128s (7,856 B), against the signature's ~4
+million with redundancy; 64 bytes of session (K, K_m) and the root. Measured:
+[cost](cost.md).
+
+### H2: R derived twice
+
+**Before.** `slh_steps.c` `steps_digest`: `prf_msg` (or Bonsai's
+`zip_rnd_begin`) into a stack buffer, once; pass 2 takes R from the session
+(`steps_redigest`), the verifier from the signature. The comment above
+`steps_redigest` records the choice: "a fault on it before the digest gives
+a valid signature with another randomizer". Rust: `msg.rs` `RBase::begin`
+(`r0` starts zero, so a skipped `prf_msg` gives R = 0).
+
+**Why.** One deterministic fault at the start of a signature (the
+`prf_msg` call, its copy out, the absorption of SK.prf or of the message)
+makes R a constant (stale stack, zeros) or a value the attacker computes
+(H(opt_rand, M)). Both passes and the verifier agree on it: a fully valid
+signature, nothing refused, nothing counted, and a glitch that misses only
+gives a normal signature. The moment is fixed by the request, with no delay
+before it. With R known the attacker computes H_msg for any message before
+it is signed, grinds messages offline and so chooses which FORS instance and
+which leaves each signature opens. For the sets with few kept FORS
+instances that is a forgery: leanSPHINCS-160 and Bonsai (k = 17-18,
+a = 10, 2^20-2^23 kept leaves) need about 2,000 glitched signatures and
+2^31-2^34 hashes to gather, 2^34-2^36 to forge. For 128s, 128f and SHRINCS
+aiming every signature at one instance costs 2^45-2^66 hashes a query:
+nothing in practice.
+
+**What it does: R derived again (`SLH_R_TWICE`, Rust `r-twice`; on by default in
+the whole-signature redundant modes where a set it matters for is built:
+Bonsai, leanSPHINCS-160 or leanSPHINCS-128, whose small hypertrees make
+steering practical (leanSPHINCS-128: 2^26 leaves, about 2^26 hashes a
+query); a build of 128s, 128f and SHRINCS alone leaves it off).** At the switch to pass 2 the signer
+derives R again from scratch, through its own calls: SK.prf and opt_rand
+are kept in the session for it, the base (PRF_msg, or ZIP 274's keyed
+state) is rebuilt, and the candidate pass 1 found (grinding) applied
+again. The result is compared with the R pass 1 used; the difference, a
+word that starts as a difference (so a skipped derivation or store of it
+never reads as agreement) and is 0 only when they agree, enters the final
+check's verdict, the release key (H1) and the token, and counts as a
+fault. The R in the caller's buffer is compared with pass 1's by the check
+of the caller's changes (H6), not here: compared here, a caller that
+changed it for the switch step only was counted (H20). Both derivations write into
+buffers poisoned with different values, so a skipped derivation or copy
+on either side does not repeat on the other. A fault must now hit both
+derivations alike: the same code twice, minutes apart in a stepped
+signature, with the random delays between.
+
+- **Tests:** the first derivation skipped (host-test bit 128) is refused
+  and counted; with the check off (`SLH_R_TWICE=0`, `no-r-twice`) the same
+  skip releases a valid signature under the poison's R: the route closed
+  (`test_slh_sign` `r_twice_test`, `tests/faults.rs` `r_twice`).
+- **Not covered:** the interleaved mode (its two passes' digests are
+  derived back to back at begin and it has no final check to fold into);
+  SK.prf faulted where the caller loads the key, which both derivations
+  read (a check value over the key at load is a production interface
+  requirement, [G15](gaps.md#g15-the-benchmark-interface-is-not-a-production-interface)). Drawing opt_rand in the signer (hedged signing)
+  would also cover the variant where only SK.prf's absorption is skipped.
+
+Cost: one more PRF_msg: for the SHA-2 sets an HMAC-SHA-256 over
+opt_rand ‖ message, 4 compressions for a 32-byte message plus one per 64
+bytes more (BLAKE2b and Keccak alike for Bonsai and leanSPHINCS); with
+grinding the base is derived again, not every candidate. SK.prf, opt_rand,
+the candidate and the difference in the session. Measured: [cost](cost.md).
+
+### H3: The lockout read throughout
+
+**Before.** `slh_steps.c` `slh_sign_begin_pre`: `g_faults >= SLH_FAULT_LIMIT`
+and `slh_fault_persisted() >= SLH_FAULT_LIMIT_PERSISTENT`, one branch each,
+read nowhere else and not in the release token. Rust: `steps.rs`
+`begin_inner`.
+
+**Why.** One skipped branch (or a flipped flag) at begin, at a moment
+the request fixes, turns the lockout into one more glitch per attempt. The
+lockout is what bounds the open root-hash route ([G23](gaps.md#g23-known-open-routes))
+and the attempts of H1. The fault simulator covers the second pass and the
+final step, not begin.
+
+**What it does (`SLH_HARDEN_LOCKOUT`).** The limits read as a word without a
+branch (`lockout_word`: 0 while signing is allowed, all ones once the RAM
+count reaches `SLH_FAULT_LIMIT` or the store's its limit), read again at
+begin after the two branches, at the start of every step (a session whose
+step finds the limit reached, by another signature's detections between
+its steps, ends there, uncounted: those detections were counted) and in
+the final check's verdict and release token, the persistent count read
+again there. Tests: a locked signer whose begin branch is skipped
+(host-test bit 256) still refuses; a session ends at the limit, uncounted
+(`test_slh_sign` `lockout_test`, `tests/faults.rs` `lockout_read_again`).
+
+**Not covered.** A skipped count itself (the increment of `g_faults`, or
+the call that counts) leaves nothing for a later read to see; the
+Optiga's reads would need response protection (a shielded connection)
+against someone on the I2C bus who answers 0.
+
+### H4: The message checked before the work
+
+**Before.** `slh_steps.c` `run_unit_checked` and `final_check`; Rust
+`steps.rs` (`msg_unchanged`). After the switch to pass 2 the message is read
+only to tell whether it changed.
+
+**Why.** A mismatch with a changed message is not counted (a caller
+that changes its message is not an attacker). A coreapp that passes another
+message to every pass-2 step still gets correct units (pass 2 works from the
+stored digest) and turns every glitch-made mismatch into an uncounted
+refusal: unlimited retries. The benchmark's message is a constant; any
+production interface that takes the message with every step is exposed.
+
+**What it does (the independent evaluation's).** Decide "the caller changed it"
+before the work that could be faulted, never after a detection: a hash
+of the message taken after a mismatch to excuse it is itself a place where
+one fault uncounts a detection. The message is checked against its hash
+before the switch to pass 2 derives anything from it (refused there,
+uncounted, if it changed) and before the final verification; the
+after-the-fact exemptions are gone (`run_unit_checked`, the pass switch,
+the interleaved mode's begin, the whole-signature final check), so every
+mismatch after a check counts. In the per-root mode pass 2 does not read
+the message at all (its digest was derived at the switch). Test: a
+message changed after the switch and a pass-2 fault: counted
+(`caller_changes_test`, `caller_changes`). Cost: one hash of the message at
+the switch (as before) and one at the final check.
+
+## Counting and memory
+
+### H5: Memory check windows
+
+**Before.** `stm32u5/slh_memory_ecc.c`; `slh_steps.c` (cleared in
+`slh_sign_begin_pre`, read in `final_check`). Rust: the same hooks.
+
+**The erratum.** ST's errata sheets for the STM32U5 (ES0595 2.2.10 for the
+STM32U5Fx/5Gx of the Safe 7; ES0499, ES0553, ES0587 for the others): "SRAM
+ECC error flags and addresses are updated only if interrupt is enabled"; the
+single-error flag and address only with SEIE set in RAMCFG_MxIER, the
+double-error ones only with DEIE or ECCNMI. ST calls it a documentation
+error. The memory check polls ISR with IER at its reset value: on the Safe 7
+it never sees an error, single or double. The fault simulator and the host
+tests stub RAMCFG, so nothing caught it; Codex did, when asked to design the
+window (December 2026). ST's workaround for polling: SEIE and DEIE set, the
+RAMCFG vector left disabled in the NVIC.
+
+**Why.** RAMCFG's flags cover all of SRAM2: secmon's data, the
+storage, Optiga and Tropic drivers; on T3B1 and T3T1 the coreapp's stack. A
+stepped session keeps the window open across every call between its steps.
+
+- A weak cell anywhere in SRAM2, corrected silently for everything else,
+  refuses and counts every signature: 3 a boot lock signing, 10 with the
+  store lock it until a wipe.
+- The flags are cleared by any begin, refused or not, and by a one-shot
+  signature run between the steps of a stepped one; `backup_ram_init`
+  resets RAMCFG on resume. A double-bit flip in the open session can be
+  wiped from the record.
+- The RAMCFG clock is left on.
+
+**What it does.** Each operation of the signer (a begin, every step) is a window:
+`slh_memory_begin` sets SEIE and DEIE (the RAMCFG vector stays disabled in
+the NVIC: nothing is taken; ECCNMI is not used, it holds until reset) and
+clears the flags, `slh_memory_end` reads them and puts IER, the vector's
+pending bit and RAMCFG's clock back as it found them; the session ORs what
+each window saw into its word (`mem_err`), and the final check reads that
+word and the current window into its verdict and the token. Nothing between
+the signer's operations is seen, and nothing there (a one-shot signature,
+`backup_ram_init`) can clear what a window saw. Inside a window only the
+signer and secure code run on SRAM2 (the non-secure world cannot reach it),
+so both a double and a corrected single error refuse and count: the
+single one's natural rate is far below one in a window, and an uncounted
+refusal would be a free probe of a laser's aim (the evaluation's point; an
+address filter on SEAR was dropped: a second shot elsewhere steers it).
+Rust: `Platform::memory_end`, the same windows in `SignSession`. Tests: an
+error in a middle step's window refuses and counts, also with a one-shot
+signature between the steps; flags raised between operations are ignored
+(`test_slh_sign`, `tests/steps.rs` `memory_windows`).
+
+### H6: Caller changes told first
+
+**Before.** `slh_steps.c` `final_check` (`fault_detected` when the final
+verification fails, without the `msg_unchanged` exemption the pass switch
+has); Rust the same.
+
+**Why.** A caller that frees or reuses the message, or passes another
+buffer to a later step (units of earlier steps stay in the old one), fails
+the final verification and is counted: 3 such calls lock signing for the
+boot, 10 with the store until a wipe. With `SLH_COUNT_REFUSALS` a user's
+cancel counts too.
+
+**What it does.** Told first (but after what only a fault changes: the counts, the
+memory errors and R's difference are counted before this check, H20):
+before the final verification the signer checks the
+message against its hash and every released unit and R (read back through
+the mask) against pass 1's digests (`caller_changed`); a difference is the
+caller's change (or a fault the signer cannot tell from one: the block
+route's changed unit), refused there, uncounted, nothing released. A
+failed verification after that counts. A fault on the check can only
+refuse, and an attempt that evades the count releases nothing: getting a
+release and evading the count need conflicting faults in one attempt.
+Tests: a buffer swapped between steps is refused uncounted; a unit
+changed after its checks is refused, uncounted, nothing released.
+Cost: SHA-256 over the signature and one keystream pass at the final step
+(about 500 compressions for 128s).
+
+### H7: The top cache hashed
+
+**Before.** `slh_steps.c`: the top cache is checked against PK.root at
+begin; a pass-2 top unit that differs from its pass-1 digest is counted.
+
+**Why.** A coreapp that passes the right cache in pass 1 and another
+before the pass-2 top unit makes that unit differ: counted (the message is
+unchanged). 3 calls lock signing, 10 with the store force a wipe.
+
+**What it does.** The cache is hashed at begin (`cache_sha`) and checked before the
+top layer's unit is computed, in either pass; a changed cache marks the
+session changed by its caller and the unit is refused before it is
+computed, uncounted; a mismatch after an unchanged check counts. Test: a
+cache swapped between the passes is refused uncounted. Cost: SHA-256 over
+the cache (8 KB for 128s's top layer) at begin and before each top unit.
+
+### H8: One fault count for both signers
+
+**Before.** `core/embed/sec/src/slh_rust.rs` (`Plat` leaves `fault_detected`
+and `fault_persisted` at their defaults), `rust/trezor-slh/src/platform.rs`.
+
+**Why.** Rust detections are not written to the store; Rust signing
+ignores a persistent lockout reached by C detections; the two signers keep
+separate counts in RAM, so an image with both allows 3 + 3 a boot.
+
+**What it does.** One count, one store: the glue's platform reports a Rust
+detection to the C counter (`slh_fault_note`: the RAM count and, with
+`SLH_FAULT_STORE`, the store), reads the persistent count through
+`slh_fault_persisted`, and sets the Rust count from the C's at every entry
+(`slh_fault_detections`, `State::set_faults`), so both lockouts read the
+same number. The Rust detection's own once-per-step logic stays (the C's
+`g_counted` no longer drops it). Test: the other signer's detections are
+counted and stored (`test_slh_sign` `fault_note_test`, both builds).
+
+### H9: The persistent store's pending marker
+
+**Before.** `slh_fault_store_optiga.c`: counter 0xE123, incremented after a
+detection; `g_store_failed` in RAM; reset on wipe with its result ignored;
+access conditions left at the defaults.
+
+**Why.**
+
+- **A power cut evades it.** The count is written after the detection; an
+  attacker who cuts the power when the Optiga write starts (visible on the
+  I2C bus or by EM) keeps both counts unchanged and has learned the fault
+  was detected: unlimited probes at a reboot each.
+- **A failed reset is ignored**: signing stays refused until the next wipe.
+- **The counter's access conditions are the defaults**: no provisioning
+  locks it.
+- **Cancels count** where `SLH_COUNT_REFUSALS` is on.
+
+**What it does (the store stays optional hardening, `SLH_FAULT_STORE`).** The
+independent evaluation rejected the first design (two counters, "begun"
+and "clean"): clean can be incremented without a clean signature (a
+glitch on an abort's check, which costs nothing when it misses), and each
+increment erases a past detection. The marker only charges:
+
+- **The pending marker.** Data object 0xF1E0 (unused by the firmware)
+  holds a marker written before a signature computes anything, confirmed
+  by reading it back, and cleared when it ends, however it ends
+  (`slh_fault_store_begin` / `_end`, around every signing operation in
+  the dispatcher, for both signers). A marker the next begin finds set is
+  a signature that never ended (the power cut when the counter's write
+  started, a crash, a reset mid-signature): counted once, then cleared. A
+  glitched clear affects only the session it ends, never a count taken; a
+  power cut after a counted detection but before the clear counts it
+  twice (conservative). A session ended in an interrupt (the idle timer)
+  or by a lock or suspend is cleared at the next operation's entry (no
+  Optiga traffic there); with none before a power-off the next begin
+  counts it.
+- **The reset** on a wipe is retried three times; one that does not happen
+  refuses signing (the store failed) until a wipe that works.
+- **Fails closed:** an unwritable marker or counter refuses signing; a
+  marker read once as unreadable counts as a signature that never ended.
+  A detection the counter did not take (`g_store_failed`) keeps the
+  marker set at the end, so the next boot counts it (cleared, the reboot
+  that ends the refusal erased the detection); a begin whose store fails
+  ends the open sessions (H20).
+- **Tests:** a signature that ends leaves nothing; one that never ends is
+  counted at the next begin; a detection counts; a marker no signer wrote
+  counts; failed writes, counts and reads refuse; a wipe retries
+  (`test_fault_store`, the store file against a model of the Optiga's
+  counter and data object).
+- **Not done:** the access conditions of 0xE123 and 0xF1E0. Writing Optiga
+  metadata can be irreversible: production provisioning sets them as for
+  the PIN counters (change only from the secure world, metadata locked),
+  after review, not code that runs on a development device. The Optiga's
+  replies need response protection (the paired, shielded channel) against
+  someone on the I2C bus answering 0. Cancels count only where
+  `SLH_COUNT_REFUSALS` is on: keep it off with the store (an aborted
+  session leaks nothing under H1's mask).
+- **Where it builds:** where the signer's world drives the Optiga: the
+  T3W1 secmon and the T3B1/T3T1 kernels (both checked: the store's
+  functions link). The `test` preset disables the Optiga on a device
+  build (`disable-optiga`), and with it the store: measure it on a build
+  without the preset.
+- **Cost:** about 550 B of flash (T3W1 secmon; the Optiga driver is there
+  anyway) and 1 B of RAM; about 115 ms a signature from the driver's estimates (begin
+  reads, writes and reads back the marker: 23 + 35 + 23 ms; end writes
+  it: 35 ms), two writes of the marker's NVM a signature (endurance in
+  the hundreds of thousands of signatures), and the counter's write on a
+  detection.
+
+### H10: Bounded HASH waits
+
+**Before.** `stm32u5/slh_hash_sha2_hw.c` `wait_flag`; `sys/rng/stm32/rng.c`
+(spins on SECS and CECS without recovery).
+
+**Why.** A stuck HASH engine or an RNG seed or clock error mid-step
+hangs the signer (fails closed, a power cycle to recover).
+
+**What it does.** HASH: every wait bounded, the suspend's BUSY wait and the Rust
+backend's included (H20); a stopped engine stops the device
+(`error_shutdown`; Rust: a panic, which reboots), not a refusal: the step's
+digests would be garbage. RNG: the read is bounded and under the IRQ lock;
+recovery (CONDRST) is upstream work.
+
+## Interfaces
+
+### H11: Rust whole-signature modes refused in production
+
+**Before.** `core/embed/sec/src/slh_rust.rs` passes the caller's buffer as
+the signer's own; `steps.rs` assumes `sig` is the signer's own buffer in the
+signature and signature-hashed modes (the C benchmark stages them in
+`g_checked_sig`).
+
+**Why.** In the signature mode pass 1 is in the caller's buffer
+unchecked; in the hashed mode pass 2 is, before the comparison; the caller
+can also overwrite R before the last pass-1 step and have pass 2 sign under
+an R of its choice.
+
+**What it does.** A production build of the glue refuses those modes (compile
+error; a benchmark build may still measure them, and the footprint CI
+does);
+the per-root and interleaved modes, with H1's masked release, are the ones
+for a caller's buffer.
+
+### H12: R wiped on every refusal
+
+`slh_sign_begin_pre` writes R into the caller's buffer and returns on a
+later refusal (the cache check, the redigest) without wiping it. R is a PRF
+output: nothing leaks directly. Wiped on every refusal, the FORS
+shuffle's at begin included; the Rust begin's fault exits wipe it too
+(H20).
+
+### H13: Sessions ended
+
+On slh-suite ([Around the signer](surroundings.md#the-open-session)):
+sessions end on the storage's lock and wipe, on suspend and after 5 s
+without a step.
+
+## Platform
+
+### H14: Tamper configuration secure
+
+**Before.** `sec/secret/stm32u5/secret.c` writes `TAMP_S->SECCFGR` with
+BKPRWSEC and BHKLOCK, TAMPSEC left 0; nothing sets TAMP_PRIVCFGR.
+
+**Why.** TAMP's configuration (CR1-CR3, IER, SCR) is writable from the
+non-secure world: a compromised kernel clears the internal tamper enables
+secmon set (backup-domain voltage, temperature, LSE, ITAMP9: TRNG and
+crypto faults) or sets their no-erase bits, then the glitching starts: no
+tamper response, no erase of SRAM2.
+
+**What it does.** TAMPSEC set with BHKLOCK (the backup registers the kernel uses
+stay non-secure through BKPRWSEC). TAMPPRIV is not set yet, and the setting
+is skipped if the tamper clock does not start (secmon ignores that
+result): open.
+
+### H15: Secure SysTick above the non-secure priorities
+
+**Before.** `sys/time/stm32/systick.c` (priority `IRQ_PRI_NORMAL`, 0x80),
+`tz_init.c` (AIRCR.PRIS = 1).
+
+**Why.** With PRIS set, non-secure priorities are mapped into the
+lower half; a non-secure PRIMASK, BASEPRI or handler raises the execution
+priority to at least 0x80, so secure SysTick at 0x80 waits. A kernel that
+masks interrupts (or steps from a high-priority handler) silences the
+random delays (`rdi_handler`) and the idle timeout during a step: step
+timing becomes deterministic for the glitch.
+
+**What it does.** Secure SysTick in secmon at a priority above every non-secure one
+(below 0x80).
+
+### H16: The RNG read under the IRQ lock
+
+A non-secure interrupt that preempts the signer between its DRDY check and
+its read of `RNG->DR` can drain the RNG through an smcall (`RNG_FILL_BUFFER`)
+and leave the signer a read with DRDY clear. Closed by the RNG driver reading
+DRDY and DR under `irq_lock` (secure PRIMASK masks non-secure interrupts),
+not by refusing the smcalls: `smcall_dispatch.c` refuses only the
+boot-image hash during an operation.
+
+### H17: Secure FP registers checked
+
+`tz_init.c` leaves FPCCR.TS = 0: S0-S31 are not cleared when a non-secure
+interrupt preempts secure code. The signer has no floating point, but GCC
+uses `d8` as a 64-bit temporary in `unit`, `verify_root` and
+`slh_keygen_step` (the T3W1 secmon, objdump): it holds the hypertree's tree
+index, which the message digest gives and every signature publishes.
+Checked, nothing secret. `-mgeneral-regs-only` would keep it so, but the
+signer includes the RNG's header, and with it `rtl/conversion.h`'s float
+functions; FPCCR.TS = 1 (secure FP state saved and cleared on a non-secure
+exception) is the platform's fix.
+
+## Integration
+
+### H18: Integration
+
+- `SYSCALL_DISPLAY_FB_READY` was inserted mid-enum, moving every later
+  syscall number in every build: appended, under `USE_SLH_BENCH`.
+- `sec/slh/build.rs` adds the SLH defines as public: every downstream C
+  library sees them, and anything in `SLH_DEFINES*` passes (`PRODUCTION=0`
+  would too): only `SLH_*` names accepted. Still public: open.
+- Benchmark only: the HASH guard stops the device where it could refuse
+  (returns an error now); one-shot operations block for seconds and can mask
+  USB (the production interface is stepped only).
+- Outside the trust model: the caller's pointers are probed, not
+  range-checked; a Rust panic in secmon reboots (RAM is zeroed on the way).
+
+### H19: The release token's parts ORed
+
+**Why.** The token was `checked_w = CHECKED_W ^ w2 ^ ok_word ^
+vw2 ^ vr2`, and the verdict's offset `(OK_WORD + D) ^ OK_WORD` equals the
+folds' difference D whenever the addition carries nowhere: the two
+cancelled, and one skipped `if (ok)` in `final_check` with a failed
+verification gave a valid token. Documented at first as 2^-16 a try; the
+fault simulation of the Rust small build's final step then found a single
+glitch that did it (the stub's D cancelled), once the token took the folds'
+difference again (H20). Fixed: the token's parts are ORed,
+`CHECKED_W ^ ((w2 ^ ok_word) | (vw2 ^ vr2) | memory errors)`, so it is
+`CHECKED_W` only when each part is 0, in both signers and every mode.
+
+## Reviews
+
+### H20: Review of 2026-12-28
+
+Four reviews (the C and the Rust release path, the computation inside a
+unit, the surroundings); each measure answers a route the reviews reproduced
+or traced;
+every measure marked with a test has a host test that fails without it. The
+Rust `release_gate` needs R twice and the mask with count-refusals off:
+CI runs it in the `all-schemes` configuration.
+
+| measure | what it answers | test |
+|---|---|---|
+| one error word, the OR of the terms, added to `OK_WORD` once (both signers, every mode) | the final check summed its terms: a corrected memory error (1) and R's difference (all ones) cancelled, and a signature under a faulted R was unmasked into the caller's buffer | `release_gate` c |
+| it starts as a difference; the derivation's loop checks it ran to its end | R's word started at 0, "agree": R faulted and the store of pass 2's derivation skipped released a valid signature with a known R, uncounted | `release_gate` b |
+| both enter the release key (H1) | R's difference and the memory errors gated the masked release by one branch only | `release_gate` a |
+| not compared there; the caller-change check compares it at the end | R in the caller's buffer was compared at the switch: a caller that changed it for that step only was counted | `release_gate` e |
+| those terms are counted first | `caller_changed` returned before the counts and the memory errors were read: a memory error ended uncounted (a free probe, H5) | `release_gate` f |
+| counted once a check | the verifier's own count and the final check's counted one fault twice (C) | by reading (`release_gate` d covers a skipped verification only) |
+| the memory errors read again at the end of the check, counted | a memory error raised during the final check's slow part (the caller-change check, the store, the verification) spoiled the token, uncounted (a free probe, H5) | `release_gate` g |
+| the key takes the word the final check stored (`rel_e`, an error until then) | the release key read the memory errors a third time: an error after the token made the buffer noise while finish reported the full length | by reading |
+| the parts ORed | the token's parts XORed could cancel ([H19](#h19-the-release-tokens-parts-ored)): one glitch set it in the Rust small build's final step (fault simulation) | fault simulation, final step |
+| counted | the signature-recomputation modes: a failed final verification with agreeing passes refused uncounted | by reading |
+| fresh loads of both folds for the token | Rust: the token's fold term was folded away by the compiler (`agree` known 0 inside `if ok`) | by reading |
+| refused and counted | Rust: a WOTS+C decode difference made the signer try the next counter, uncounted (C refuses and counts) | `repeated_faults` (hook 4) |
+| the chains in the order, the ends into T_len in index order | the fast software SHA-2 WOTS key (C `sha2-opt`, Rust fast `Sha2`) ran the chains in index order whatever the order said: the chain shuffle did nothing there | `layer_order_test`, `sha2_wots_takes_the_order` |
+| the marker stays set | the Optiga store cleared its marker after a count that failed: a reboot erased the detection | `test_fault_store` |
+| the sessions end | a failed store begin left an earlier session open, unmarked | by reading |
+| bounded, the device stops | HASH waits: the suspend's BUSY wait (C) and every Rust wait unbounded | by reading |
+| wiped | R left after the shuffle's refusal at begin (C) and the Rust begin's fault exits | by reading |
+| wiped only through pointers that pass their checks | a failed `session_intact` wiped through an unchecked `sig` | by reading |
+| zeroed at the switch | pass 1's digest survived the switch: a skipped redigest left it in place | by reading |
+| poisoned in both derivations | Bonsai's R base state not poisoned (C) | by reading |
+| docs | the block route was documented as counted; it ends at the caller-change check, uncounted | - |
+
+### H21: The layer trees
+
+Found by the second review (2026-12-28); route A reproduced on the code
+before the fix (a host test: released, verifies, nothing counted, layer 1's
+WOTS key signed another root), route B too (Bonsai).
+
+- **Route A: the level copy.** The shuffled tree build (`tree_shuffled`,
+  Rust `Shuffled::tree`) wrote each level's parents in a random order, then
+  copied the level from one buffer to the other in index order, at a fixed
+  point after the H calls: the same node at the same moment in both passes.
+  One skipped store there left a stale node that only the authentication
+  path carries (any node not on the leaf's own path), so both passes and
+  the final verification agreed on a wrong layer root and the layer above
+  signed it: two faults, nothing counted, every set but 128-24. **What it does:** the
+  two buffers alternate (each level's parents go into the other one), so a
+  parent is written only by its own H call, in the level's random order;
+  the copy is gone (no cost). What remains is the shuffle's own limit: near
+  the root a level has few parents, so the same H call in both passes
+  lands on the same node more often ("what remains" in
+  [shuffles](shuffles.md#what-remains)). Test: repeat bit 8, the store of
+  the level's first H call skipped in every computation, is refused and
+  counted (C `layer_routes_test`, Rust `repeated_faults`).
+- **Route B: Bonsai's surrogates.** The pruned levels' surrogates were
+  derived once, in a fixed order after the kept subtree, and carried in the
+  authentication path: a fault in the derivation (a skipped address word, a
+  skipped store) in each pass gave the same consequence as route A for
+  Bonsai's two lower layers (leanSPHINCS-160 prunes only its top layer,
+  checked against PK.root). **What it does:** each surrogate derived twice, the
+  second time from an address built another way (the layer's, retyped)
+  into a buffer poisoned with another value; a difference refuses and
+  counts. One extra BLAKE2b (or PRF) per surrogate. A fault must now hit
+  both derivations alike in each pass; the hash itself is shared. Test:
+  repeat bit 4 (Rust 16), the first derivation wrong below the top, is
+  refused and counted; on the code before it released a verifying
+  signature, nothing counted.
+- **Route C: a pass-1 top refusal uncounted.** The top unit's root against
+  PK.root was refused uncounted ("the cache may be the caller's"), and
+  Rust told the caller it was a root mismatch: unlimited free tries to
+  calibrate routes A and B on the top layer's identical code. **What it does:** the
+  top cache is checked against PK.root at begin in every build (it was with
+  `SLH_COUNT_REFUSALS` only; a wrong cache is refused there, uncounted),
+  and `cache_unchanged` holds it to the end, so a later mismatch can only be
+  a fault: counted, reported as a fault. Cost: one top root from the cached
+  leaves at begin (2^live H calls). Without a cache the top tree is the
+  key's: a mismatch counts too (a caller that passes an inconsistent key to
+  the benchmark interface is counted, [G15](gaps.md#g15-the-benchmark-interface-is-not-a-production-interface)). Test: hook 2048, the top root
+  computed wrong, is counted once; a wrong cache at begin is refused,
+  uncounted.
+
+### H22: The benchmark interface refused in production
+
+A production build that includes the benchmark interface stops at build
+time (`slh_secure_bench.c`, `#error` under `SLH_PRODUCTION`; `make
+production` checks it): xtask's `--benchmark` was not refused with
+`--production`, and the interface returns SK, signs under a caller's key and
+reports which check refused at which step.
+
+## Cost
+
+The measured cost of each countermeasure (flash, time, the attack it
+closes): [cost](cost.md).

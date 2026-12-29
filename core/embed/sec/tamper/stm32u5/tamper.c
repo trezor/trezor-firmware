@@ -174,7 +174,7 @@ bool tamper_init(void) {
   // TAMPSEC clear (as the bootloader's BHK lock leaves it) the non-secure
   // kernel could clear the internal tamper enables or set their no-erase
   // bits, and so switch tamper detection off before a fault attack
-  // (docs/core/misc/slh-countermeasures/gaps.md, G17). The backup
+  // (docs/core/misc/slh-countermeasures/hardening.md, H14). The backup
   // registers keep their own zones (BKPRWSEC, BKPWSEC).
   TAMP_S->SECCFGR |= TAMP_SECCFGR_TAMPSEC;
 #endif

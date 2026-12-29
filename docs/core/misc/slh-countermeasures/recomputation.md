@@ -2,7 +2,7 @@
 
 [Overview](index.md) · [Attacks](attacks.md) · **Recomputation** · [Hardening the comparison](comparison.md) ·
 [Shuffles and delays](shuffles.md) · [Counting faults](lockout.md) ·
-[Around the signer](surroundings.md) · [Gaps](gaps.md) · [Testing](testing.md)
+[Around the signer](surroundings.md) · [Hardening](hardening.md) · [Gaps](gaps.md) · [Testing](testing.md)
 
 ## In short
 
@@ -198,7 +198,7 @@ against PK.root before the session may release it, reading it from the
 caller's buffer. A failure is counted as a fault, once (the verifier may
 have counted a decoding difference itself). The block route's unit is
 refused just before that, by the check of the caller's changes
-([gaps](gaps.md#g8-caller-changes-counted-as-faults)): its bytes in the
+([hardening](hardening.md#h6-caller-changes-told-first)): its bytes in the
 caller's buffer differ from pass 1's digest, which the signer cannot tell
 from a caller's edit, so that refusal is uncounted; nothing is released
 either way.

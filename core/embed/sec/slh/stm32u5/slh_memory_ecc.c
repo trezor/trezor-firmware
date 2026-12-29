@@ -41,7 +41,7 @@
 // too: its natural rate is far below one in a window, and uncounted it
 // would be a free probe of a laser's aim. Not covered: T3T2's secmon (its
 // RAM is SRAM3, ECC off), three or more bits in one word, and registers.
-// (docs/core/misc/slh-countermeasures/gaps.md, G7.)
+// (docs/core/misc/slh-countermeasures/hardening.md, H5.)
 
 #include <trezor_bsp.h>
 

@@ -124,9 +124,9 @@ redundancy-interleaved = []
 # finished signature (slh_config.h says why).
 final-verify = []
 # SLH_MASK_OUTPUT: the per-root mode's units masked until the final
-# verification releases them (slh_config.h; gaps.md G1).
+# verification releases them (slh_config.h; hardening.md H1).
 mask-output = []
-# SLH_R_TWICE: R derived again in pass 2 (slh_config.h; gaps.md G2), for
+# SLH_R_TWICE: R derived again in pass 2 (slh_config.h; hardening.md H2), for
 # the sets it matters for (Bonsai, leanSPHINCS) where they are built.
 r-twice = []
 # SLH_HARDEN_*: the hardening of the comparisons.

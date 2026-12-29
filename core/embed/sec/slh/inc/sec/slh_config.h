@@ -248,7 +248,7 @@
 #error "SLH_FINAL_VERIFY needs the verifier (SLH_HAVE_VERIFY)"
 #endif
 
-// Masked release (docs/core/misc/slh-countermeasures/gaps.md, G1). The
+// Masked release (docs/core/misc/slh-countermeasures/hardening.md, H1). The
 // per-root mode writes every checked unit to the caller's buffer at once,
 // and the final verification runs only at the last step: a caller who
 // reads a faulty unit and then aborts never meets it, and nothing counts.
@@ -264,7 +264,7 @@
   (SLH_FINAL_VERIFY && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && \
    SLH_WHOLE_UNIT_CHECK)
 #endif
-// R derived again (gaps.md, G2). R = PRF_msg(SK.prf, opt_rand, M) was
+// R derived again (hardening.md, H2). R = PRF_msg(SK.prf, opt_rand, M) was
 // derived once; pass 2 and the verifier reuse it, so one fault that makes
 // it a constant (a skipped PRF, its copy, the absorption of SK.prf or of
 // the message) gives a fully valid signature with an R the attacker knows:
