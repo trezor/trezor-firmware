@@ -54,6 +54,8 @@
 // them (slh_config.h), so their code drops out.
 #define WOTSC_SUM(p) (SLH_HAVE_WOTSC ? (p)->wotsc_sum : 0)
 #define WOTSC_ZERO(p) (SLH_HAVE_WOTSC ? (p)->wotsc_zero : 0)
+// The first-counter scan of the signer's final verification (slh_config.h).
+#define WOTSC_FIRST (SLH_WOTSC_FIRST && SLH_HAVE_VERIFY && SLH_HAVE_WOTSC)
 #define BULK(p) (SLH_HAVE_BULK && (p)->wots.bulk)
 // Chains of one WOTS key: 64 (WOTS+C sets), more where the profile allows
 // (SLH-DSA-*-128-24: 68).
@@ -280,7 +282,8 @@ typedef struct {
 static bool verify_root(const slh_params *p, const slh_hash_vt *vt,
                         const uint8_t *pk_seed, const uint8_t *pk_root,
                         const slh_msgv *mv, const uint8_t *sig, size_t sig_len,
-                        uint8_t root[SLH_MAX_N], const slh_unmask *um);
+                        uint8_t root[SLH_MAX_N], const slh_unmask *um,
+                        bool first);
 #if SLH_MASK_OUTPUT
 static void mask_xor(const uint8_t key[32], size_t off, uint8_t *dst,
                      const uint8_t *src, size_t len, uint8_t poison);

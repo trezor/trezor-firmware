@@ -157,6 +157,7 @@ fn main() {
             "shuffle-chains" => ("SLH_SHUFFLE_CHAINS", true),
             "random-delays" => ("SLH_RANDOM_DELAYS", false),
             "decode-twice" => ("SLH_DECODE_TWICE", true),
+            "wotsc-first" => ("SLH_WOTSC_FIRST", true),
             "memory-check" => ("SLH_MEMORY_CHECK", true),
             _ => unreachable!("{feature}"),
         };
@@ -259,6 +260,11 @@ fn main() {
         ("slh_shuffle_any", shuffle_any),
         ("slh_random_delays", cm("random-delays")),
         ("slh_decode_twice", cm("decode-twice")),
+        // The scan sits in the verifier, for the WOTS+C sets.
+        (
+            "slh_wotsc_first",
+            cm("wotsc-first") && cm("verify") && (bonsai || leansphincs160 || leansphincs128),
+        ),
         ("slh_memory_check", cm("memory-check")),
         (
             "slh_need_rng",

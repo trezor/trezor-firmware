@@ -379,6 +379,22 @@
 #ifndef SLH_DECODE_TWICE
 #define SLH_DECODE_TWICE 1
 #endif
+// The signer's final verification accepts a WOTS+C counter only as the
+// first acceptable one of its key (hardening.md H23): every lower counter is
+// hashed again and must be unacceptable by a second test, written apart
+// from the search's (bit by bit, no digits: wotsc_reject_mask), and a
+// counter past the search's limit is refused. The signer always takes the
+// first acceptable counter. One fault on it in each pass (the passes then
+// agree on a later counter, with other digits) had a key sign one root
+// with two digit vectors, and that signature verifies: each chain whose
+// digit grew gives a forger the steps between. With this, the scan must
+// be faulted too: three faults. Only the signer's own check: slh_verify
+// accepts any acceptable counter, as the specifications do. Cost: the
+// search's hashes once more, in the last step (Bonsai about 4,100 a key,
+// leanSPHINCS-160 about 2,000, three keys a signature).
+#ifndef SLH_WOTSC_FIRST
+#define SLH_WOTSC_FIRST 1
+#endif
 // The platform's memory-error flags read over each redundant signature
 // (slh_memory_begin, slh_memory_errors: SRAM2's ECC on the STM32U5); an
 // error refuses and counts. A double-bit laser flip that ECC detects but

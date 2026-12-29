@@ -38,6 +38,7 @@ want it. What remains open, and the limits of these measures:
 | [H20](#h20-review-of-2026-12-28) | Review of 2026-12-28 | the first round's measures: one error word in the final check, R's word starting as a difference, the release key bound to it, chain orders in every backend, and more | listed in the entry |
 | [H21](#h21-the-layer-trees) | The layer trees | alternating node buffers, surrogates derived twice, top-root mismatches counted | two-fault routes through the layer trees; free calibration tries |
 | [H22](#h22-the-benchmark-interface-refused-in-production) | The benchmark interface refused in production | an `#error` under `SLH_PRODUCTION` | SK returned and signing under a caller's key in a production build |
+| [H23](#h23-the-first-wotsc-counter) | The first WOTS+C counter | the signer's final verification hashes every counter below the signed one and refuses if one is acceptable, by a test written apart from the search's | a fault on the first acceptable counter in both passes: one key signing one root with two digit vectors (Bonsai, leanSPHINCS) |
 
 ## Release
 
@@ -697,6 +698,47 @@ time (`slh_secure_bench.c`, `#error` under `SLH_PRODUCTION`; `make
 production` checks it): xtask's `--benchmark` was not refused with
 `--production`, and the interface returns SK, signs under a caller's key and
 reports which check refused at which step.
+
+### H23: The first WOTS+C counter
+
+**Why.** The WOTS+C signer takes, for each key, the first counter whose
+encoding is acceptable (its digits sum to the target, its leading bits are
+zero), and a verifier accepts any acceptable counter. A fault that spoils
+the first acceptable counter c0 (its hash, its sum or its compare) in both
+passes makes both take a later one: the passes agree, the signature
+verifies, nothing is counted, and one WOTS+C key has signed the same root
+with two digit vectors (two faults, Bonsai and leanSPHINCS; with R
+deterministic the attacker learns c0 from an honest signature of the same
+message). Reproduced on the code before (host test, repeat bit 32: released).
+
+**What it does.** The signer's own final verification
+(`wots_pk_from_sig` with `first`, from `verify_word` only; `slh_verify`
+accepts any acceptable counter, as the specifications do) hashes every
+counter below the signed one and refuses if one is acceptable
+(`wotsc_not_first`, Rust the same). The scan's test, `wotsc_reject_mask`,
+is written apart from the search's: one bit at a time, each weighted by
+its place in its digit, no digits, no branch on the encoding, so one fault
+does not repeat in both. The scan reads the message node and the counter
+the verification itself read and goes on to use; its loop's count is
+checked; a counter past the search's limit is refused (a caller's counter
+cannot make it run long). A fault must now spoil c0 in both passes and the
+scan too: three faults. `SLH_WOTSC_FIRST` (Rust `wotsc-first`), on by
+default, effective with the verifier and a WOTS+C set.
+
+**Tests.** C `wotsc_first_test`, Rust `wotsc_first_tests` and
+`repeated_faults`: the two tests agree on every encoding hashed and on
+2,000 built ones per set (acceptable, a digit up, a digit moved, a zero bit
+set); per key, the scan passes at the first acceptable counter c1 and at 0,
+255, 256 and 257 below it (Bonsai's digit hash keeps a prefix per 256
+counters), refuses at c1 + 1, at the second acceptable counter and past the
+limit; a signature whose first counters every pass passed over (repeat bit
+32) is refused and counted, Bonsai and leanSPHINCS-160. With the scan
+disabled, that signature is released and the scan's cases fail (removal
+check). The final step's fault simulation replaces the verifier with a
+stub, so it does not run the scan.
+
+**Cost.** The search's hashes once more, in the last step: about 4,100 per
+key for Bonsai and 2,000 for leanSPHINCS-160, three keys a signature.
 
 ## Cost
 

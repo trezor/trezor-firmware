@@ -173,4 +173,55 @@ fn repeated_faults() {
         assert!(r.is_err(), "{what}: released");
         assert!(plat.state.fault_count() >= 1, "{what}: not counted");
     }
+
+    // The WOTS+C counter (hardening.md H23): each key's first acceptable counter
+    // passed over in every pass (bit 32). The passes agree on a later one
+    // and the signature verifies; only the final verification's scan of the
+    // lower counters refuses it. Counted.
+    if config::WOTSC_FIRST {
+        let sets: Vec<(&str, &trezor_slh::Params, &dyn trezor_slh::Backend)> = vec![
+            #[cfg(feature = "bonsai")]
+            ("Bonsai", &trezor_slh::PARAMS_BONSAI, &trezor_slh::Blake2),
+            #[cfg(feature = "leansphincs160")]
+            (
+                "leanSPHINCS-160",
+                &trezor_slh::PARAMS_LEANSPHINCS160,
+                &trezor_slh::KeccakC,
+            ),
+        ];
+        for (what, p, b) in sets {
+            let ks: Vec<u8> = (0..2 * p.sk_bytes() + usize::from(p.n))
+                .map(|i| (i * 7 + 3) as u8)
+                .collect();
+            let key = trezor_slh::keygen(p, b, &ks, None).unwrap();
+            TEST_REPEAT.store(32, Relaxed);
+            TEST_REPEAT_HITS.store(0, Relaxed);
+            let mut sig = vec![0u8; p.sig_bytes()];
+            let mut plat = Mock::new();
+            let r = trezor_slh::sign_checked(
+                p,
+                b,
+                &mut *plat,
+                trezor_slh::SignMode::Redundant,
+                &key,
+                MSG,
+                Some(&ks[..usize::from(p.n)]),
+                None,
+                &mut sig,
+            );
+            TEST_REPEAT.store(0, Relaxed);
+            println!(
+                "{what}, the first counter passed over in every pass: {}, {} counted",
+                if r.is_err() { "refused" } else { "RELEASED" },
+                plat.state.fault_count()
+            );
+            assert_ne!(
+                TEST_REPEAT_HITS.load(Relaxed) & 32,
+                0,
+                "{what}: the hook did not act"
+            );
+            assert!(r.is_err(), "{what}: released");
+            assert!(plat.state.fault_count() >= 1, "{what}: not counted");
+        }
+    }
 }

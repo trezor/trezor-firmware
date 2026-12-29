@@ -37,7 +37,6 @@ counting it.
 | [G21](#g21-minor-platform-items) | CRS non-secure; MPCBB, flash SECBB, GPDMA attribution not locked | kernel | low | defence in depth | open |
 | [G23](#g23-known-open-routes) | the root-hash route (3 faults), step boundaries, side channels | physical | - | - | open (known) |
 | [G24](#g24-the-final-verification-compares-32-bits) | the final verification compares the root through a 32-bit fold, not all n bytes | physical | low | the n bytes compared as a word | documented |
-| [G26](#g26-wotsc-counter-choice) | WOTS+C: the first acceptable counter is not checked, the verifier accepts any; a fault on counter c0 in both passes makes a key sign one root twice | physical, 2 faults (Bonsai, leanSPHINCS) | high (those sets) | none yet: a design decision | open |
 | [G27](#g27-open-items-of-the-review) | interleaved mode never reads the memory check; `SLH_DEFINES` reaches the C signer only; Rust ignores `SLH_FAULT_LIMIT` and an explicit `SLH_R_TWICE`; production requires neither the final verification nor the mask; secmon SysTick against the I2C driver's same-priority exclusion | various | medium to low | listed | open |
 | [G29](#g29-open-items-of-the-second-review) | keygen computed once (route D); decode-twice checks the decoded positions, not the copies used (E); R grinding trusts pass 1's candidate (F); the RAMCFG interrupt routed non-secure; the stack scrub test blind to the entry's frame; the HASH guard one way | various | medium to low | listed | open |
 | [G30](#g30-what-the-hardening-leaves-open) | what the hardening measures leave open (interleaved mode, a skipped count, the memory check's reach, the store's provisioning, RNG recovery, TAMPPRIV, public defines) | various | low to medium | listed per item | open |
@@ -122,29 +121,6 @@ with probability 2^-32, against an attack that already needs a fault per
 attempt and is bounded by the lockout.
 
 The release token's own fold, which could cancel, is fixed: [H19](hardening.md#h19-the-release-tokens-parts-ored-then-encoded-positively).
-
-### G26: WOTS+C counter choice
-
-**Where.** `slh_sign.c` (the grind: the first counter whose digits sum to
-the target; the verifier recomputes the encoding at the signed counter
-only), Rust `core.rs` the same; Bonsai, leanSPHINCS-128 and -160.
-
-**The issue.** Nothing checks that the signed counter is the first
-acceptable one, and the verifier accepts any acceptable counter. The grind
-runs unshuffled at the start of each layer unit. A fault that spoils
-iteration c0 (its hash, its sum or its compare) in both passes makes both
-pick c1: the unit digests agree, the final verification passes, nothing
-is counted, and one WOTS+C key has signed the same root with two digit
-vectors. Two faults with a window of a whole hash, against three
-one-cycle faults for the root-hash route. With R deterministic for these
-sets the attacker learns c0 from an honest signature of the same message.
-An estimate (review, not checked): grafting after one success about 2^56
-hashes (leanSPHINCS-160) to 2^62 (Bonsai); with a third counter (four
-faults) about 2^37-2^42.
-
-**Status.** Open: a design decision (for example the signer checking
-again, a second way, that no counter below the signed one is acceptable;
-or the counter search shuffled or delayed).
 
 ### G27: open items of the review
 

@@ -723,6 +723,8 @@ pub(crate) fn wots_digits<B: Backend + ?Sized>(
     #[cfg(slh_bonsai)]
     let mut zip = (p.msg_mode == crate::MsgMode::Zip274)
         .then(|| crate::msg::ZipDigits::new(hc, layer, tree, keypair, msg));
+    #[cfg(slh_test_hooks)]
+    let mut passed_over = false;
     for c in 0..WOTSC_MAX_TRIES {
         #[cfg(slh_bonsai)]
         let zipped = if let Some(z) = zip.as_mut() {
@@ -738,6 +740,10 @@ pub(crate) fn wots_digits<B: Backend + ?Sized>(
             b.thash(hc, &mut enc[..n], &a, &input[..n + 4]);
         }
         match wotsc_encode(p, &enc, digits) {
+            // Host tests (repeat bit 32): the key's first acceptable counter
+            // passed over in every pass, a later one taken (hardening.md H23).
+            #[cfg(slh_test_hooks)]
+            Some(true) if !passed_over && test_repeat(32) => passed_over = true,
             Some(true) => return Ok(c),
             Some(false) => {}
             None => return Err(Error::Fault),
@@ -778,6 +784,77 @@ fn wotsc_encode(p: &Params, enc: &[u8], digits: &mut [u8; MAX_WOTS_LEN]) -> Opti
         digits[0] ^= 1;
     }
     (!config::DECODE_TWICE || digits_diff(p, enc, zero, digits) == 0).then_some(true)
+}
+
+/// 0 when the WOTS+C encoding `enc` is acceptable (its first `wotsc_zero`
+/// bits zero, its digits summing to `wotsc_sum`), all ones otherwise.
+/// Written apart from the search's test ([`wotsc_encode`]) so that one fault
+/// does not repeat in both: one bit at a time, each weighted by its place in
+/// its digit, no digits, no branch on the encoding.
+#[cfg(slh_wotsc_first)]
+pub(crate) fn wotsc_reject_mask(p: &Params, enc: &[u8]) -> u32 {
+    let (lw, zero) = (p.log2_w(), usize::from(p.wotsc_zero));
+    let bit = |b: usize| u32::from(enc.get(b / 8).copied().unwrap_or(0xFF) >> (7 - b % 8)) & 1;
+    let mut z = 0u32;
+    for b in 0..zero {
+        z |= bit(b);
+    }
+    let mut sum = 0u32;
+    for i in 0..p.wots_len() * lw {
+        sum += bit(zero + i) << (lw - 1 - i % lw);
+    }
+    let d = z | (sum ^ u32::from(p.wotsc_sum));
+    0u32.wrapping_sub((d | d.wrapping_neg()) >> 31)
+}
+
+/// Nonzero when a counter below `c` is acceptable for the key (layer, tree,
+/// keypair) and message `msg`, or `c` is past the search's limit: the
+/// signer takes the first acceptable counter, so such a signature is not
+/// its own (hardening.md H23). `msg` and `c` are the values the verification
+/// itself read and goes on to use. A loop cut short is caught by its count.
+#[cfg(slh_wotsc_first)]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn wotsc_not_first<B: Backend + ?Sized>(
+    p: &Params,
+    b: &B,
+    hc: &HashCtx,
+    layer: u32,
+    tree: u64,
+    keypair: u32,
+    msg: &[u8],
+    c: u32,
+) -> u32 {
+    if c >= WOTSC_MAX_TRIES {
+        return 1;
+    }
+    let n = p.n();
+    let mut enc = [0u8; MAX_N];
+    #[cfg(slh_bonsai)]
+    let mut zip = (p.msg_mode == crate::MsgMode::Zip274)
+        .then(|| crate::msg::ZipDigits::new(hc, layer, tree, keypair, msg));
+    let a = wots_adrs(b, types::WOTSC_ENCODE, layer, tree, keypair);
+    let mut input = [0u8; MAX_N + 4];
+    input[..n].copy_from_slice(&msg[..n]);
+    let mut found = 0u32;
+    let mut i = 0u32;
+    while core::hint::black_box(i) < c {
+        #[cfg(slh_bonsai)]
+        let zipped = if let Some(z) = zip.as_mut() {
+            z.hash(i, &mut enc);
+            true
+        } else {
+            false
+        };
+        #[cfg(not(slh_bonsai))]
+        let zipped = false;
+        if !zipped {
+            input[n..n + 4].copy_from_slice(&i.to_be_bytes());
+            b.thash(hc, &mut enc[..n], &a, &input[..n + 4]);
+        }
+        found |= !wotsc_reject_mask(p, &enc);
+        i += 1;
+    }
+    found | (core::hint::black_box(i) ^ c)
 }
 
 /// Signs msg with key pair (layer, tree, keypair); sig gets [counter] and
@@ -915,8 +992,9 @@ pub(crate) fn wots_chain<B: Backend + ?Sized, P: Platform + ?Sized>(
 
 /// The leaf (WOTS public key) that sig commits the message in `node` to,
 /// into `node`; false for a WOTS+C counter whose encoding is not
-/// acceptable. sig: [counter], then the chain values. `a` is left as the
-/// address of the tree's nodes (TREE).
+/// acceptable, or with `first` (the signer's own final verification) not
+/// the first acceptable one ([`wotsc_not_first`]). sig: [counter], then the
+/// chain values. `a` is left as the address of the tree's nodes (TREE).
 #[allow(clippy::too_many_arguments)]
 fn wots_pk_from_sig<B: Backend + ?Sized>(
     p: &Params,
@@ -928,8 +1006,11 @@ fn wots_pk_from_sig<B: Backend + ?Sized>(
     node: &mut [u8],
     sig: &[u8],
     a: &mut Adrs,
+    first: bool,
 ) -> bool {
     let n = p.n();
+    #[cfg(not(slh_wotsc_first))]
+    let _ = first;
     let mut digits = [0u8; MAX_WOTS_LEN];
     let chains = if !p.wotsc() {
         if wots_digits(p, b, hc, layer, tree, keypair, node, &mut digits).is_err() {
@@ -959,6 +1040,21 @@ fn wots_pk_from_sig<B: Backend + ?Sized>(
         // Not acceptable, or its digits read a second way differ: rejected
         // (the final check counts a verification that fails).
         if wotsc_encode(p, &enc, &mut digits) != Some(true) {
+            return false;
+        }
+        #[cfg(slh_wotsc_first)]
+        if first
+            && wotsc_not_first(
+                p,
+                b,
+                hc,
+                layer,
+                tree,
+                keypair,
+                node,
+                u32::from_be_bytes(*ctr),
+            ) != 0
+        {
             return false;
         }
         chains
@@ -1737,7 +1833,7 @@ fn verify_body<B: Backend + ?Sized>(
         off: 0,
         um: None,
     };
-    verify_root(p, b, hc, pk_root, msg, &mut rd, &mut root)?;
+    verify_root(p, b, hc, pk_root, msg, &mut rd, &mut root, false)?;
     let n = p.n();
     (root[..n] == *pk_root).then_some(())
 }
@@ -1804,7 +1900,9 @@ pub(crate) fn verify_fold_um<B: Backend + ?Sized>(
     if well_formed {
         let hc = HashCtx::new(b, pk_seed, &[]);
         let mut rd = SigReader { sig, off: 0, um };
-        let _ = verify_root(p, b, &hc, pk_root, msg, &mut rd, root);
+        // The signer's own verification (its only caller): the first
+        // acceptable WOTS+C counter only.
+        let _ = verify_root(p, b, &hc, pk_root, msg, &mut rd, root, true);
     }
     !fold_root(&root[..n.min(MAX_N)])
 }
@@ -1813,6 +1911,7 @@ pub(crate) fn verify_fold_um<B: Backend + ?Sized>(
 /// computed (an early return leaves it as the caller set it). The
 /// comparison with PK.root is the caller's; pk_root is an input of H_msg.
 #[cfg_attr(not(slh_verify), allow(dead_code))]
+#[allow(clippy::too_many_arguments)]
 fn verify_root<B: Backend + ?Sized>(
     p: &Params,
     b: &B,
@@ -1821,6 +1920,7 @@ fn verify_root<B: Backend + ?Sized>(
     msg: Msg<'_>,
     sig: &mut SigReader<'_, '_>,
     root: &mut [u8; MAX_N],
+    first: bool,
 ) -> Option<()> {
     let n = p.n();
     let mut digest = [0u8; MAX_DIGEST];
@@ -1864,7 +1964,18 @@ fn verify_root<B: Backend + ?Sized>(
         let (tree, leaf) = (pos.tree[j], pos.leaf[j]);
         let wots = sig.take(p.wots_sig_bytes())?;
         let layer = j as u32;
-        if !wots_pk_from_sig(p, b, hc, layer, tree, leaf, &mut node[..n], wots, &mut adrs) {
+        if !wots_pk_from_sig(
+            p,
+            b,
+            hc,
+            layer,
+            tree,
+            leaf,
+            &mut node[..n],
+            wots,
+            &mut adrs,
+            first,
+        ) {
             return None;
         }
         let auth = sig.take(p.h(j) as usize * n)?;
@@ -1872,4 +1983,153 @@ fn verify_root<B: Backend + ?Sized>(
     }
     root[..n].copy_from_slice(&node[..n]);
     Some(())
+}
+
+/// hardening.md H23, the first-counter scan (test_slh_sign.c's wotsc_first_test):
+/// the scan's test and the search's agree on every encoding hashed and on
+/// built ones; per key, with c1 and c2 its first two acceptable counters,
+/// the scan passes at c1 and at 0, 255, 256 and 257 below it (Bonsai's
+/// digit hash keeps a prefix per 256 counters), refuses at c1 + 1, at c2
+/// and past the search's limit.
+#[cfg(all(test, slh_wotsc_first))]
+mod wotsc_first_tests {
+    extern crate std;
+    use super::*;
+    use std::vec::Vec;
+
+    fn sets() -> [(&'static Params, &'static dyn Backend); 2] {
+        [
+            #[cfg(slh_bonsai)]
+            (&crate::params::PARAMS_BONSAI, &crate::hash::Blake2),
+            #[cfg(not(slh_bonsai))]
+            (&crate::params::PARAMS_LEANSPHINCS160, &crate::hash::KeccakC),
+            (&crate::params::PARAMS_LEANSPHINCS160, &crate::hash::KeccakC),
+        ]
+    }
+
+    fn put(enc: &mut [u8], off: usize, lw: usize, v: u32) {
+        for i in 0..lw {
+            let b = off + i;
+            let m = 0x80u8 >> (b % 8);
+            if (v >> (lw - 1 - i)) & 1 != 0 {
+                enc[b / 8] |= m;
+            } else {
+                enc[b / 8] &= !m;
+            }
+        }
+    }
+
+    #[test]
+    fn scan_and_predicate() {
+        let mut x = 0x9E37_79B9_7F4A_7C15u64;
+        let mut rand = move || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x >> 32) as u32
+        };
+        for (p, b) in sets() {
+            let (lw, zero, len) = (p.log2_w(), usize::from(p.wotsc_zero), p.wots_len());
+            let w = u32::from(p.wots.w);
+            let target = u32::from(p.wotsc_sum);
+            // Built encodings.
+            for _ in 0..2000 {
+                let mut enc = [0u8; MAX_N];
+                enc.iter_mut().for_each(|e| *e = rand() as u8);
+                for bit in 0..zero {
+                    enc[bit / 8] &= !(0x80u8 >> (bit % 8));
+                }
+                let mut d: Vec<u32> = (0..len).map(|_| rand() % w).collect();
+                let mut sum: u32 = d.iter().sum();
+                while sum != target {
+                    let i = rand() as usize % len;
+                    if sum < target && d[i] < w - 1 {
+                        d[i] += 1;
+                        sum += 1;
+                    } else if sum > target && d[i] > 0 {
+                        d[i] -= 1;
+                        sum -= 1;
+                    }
+                }
+                for (i, &v) in d.iter().enumerate() {
+                    put(&mut enc, zero + i * lw, lw, v);
+                }
+                assert_eq!(wotsc_reject_mask(p, &enc), 0, "{}: acceptable", p.name);
+                let mut digits = [0u8; MAX_WOTS_LEN];
+                assert_eq!(wotsc_encode(p, &enc, &mut digits), Some(true));
+                let i = rand() as usize % len;
+                let j = (i + 1) % len;
+                if d[i] < w - 1 {
+                    put(&mut enc, zero + i * lw, lw, d[i] + 1);
+                    assert_ne!(wotsc_reject_mask(p, &enc), 0, "{}: a digit up", p.name);
+                    if d[j] > 0 {
+                        put(&mut enc, zero + j * lw, lw, d[j] - 1);
+                        assert_eq!(wotsc_reject_mask(p, &enc), 0, "{}: moved", p.name);
+                        put(&mut enc, zero + j * lw, lw, d[j]);
+                    }
+                    put(&mut enc, zero + i * lw, lw, d[i]);
+                }
+                if zero != 0 {
+                    let bit = rand() as usize % zero;
+                    enc[bit / 8] |= 0x80u8 >> (bit % 8);
+                    assert_ne!(wotsc_reject_mask(p, &enc), 0, "{}: a zero bit set", p.name);
+                }
+            }
+            // Keys.
+            let seed: Vec<u8> = (0..p.n()).map(|i| 0xA5 ^ i as u8).collect();
+            let hc = HashCtx::new(b, &seed, &[]);
+            let (mut low, mut over) = (0, 0);
+            for k in 0..24u32 {
+                let msg: Vec<u8> = (0..p.n()).map(|_| rand() as u8).collect();
+                let (layer, tree, keypair) = (k % u32::from(p.d), u64::from(rand()), rand() % 16);
+                let a = wots_adrs(b, types::WOTSC_ENCODE, layer, tree, keypair);
+                #[cfg(slh_bonsai)]
+                let mut zip = (p.msg_mode == crate::MsgMode::Zip274)
+                    .then(|| crate::msg::ZipDigits::new(&hc, layer, tree, keypair, &msg));
+                let mut found = [u32::MAX; 2];
+                let mut c = 0u32;
+                while found[1] == u32::MAX && c < WOTSC_MAX_TRIES {
+                    let mut enc = [0u8; MAX_N];
+                    #[cfg(slh_bonsai)]
+                    let zipped = zip.as_mut().map(|z| z.hash(c, &mut enc)).is_some();
+                    #[cfg(not(slh_bonsai))]
+                    let zipped = false;
+                    if !zipped {
+                        let mut input = [0u8; MAX_N + 4];
+                        input[..p.n()].copy_from_slice(&msg);
+                        input[p.n()..p.n() + 4].copy_from_slice(&c.to_be_bytes());
+                        b.thash(&hc, &mut enc[..p.n()], &a, &input[..p.n() + 4]);
+                    }
+                    let mut digits = [0u8; MAX_WOTS_LEN];
+                    let search = wotsc_encode(p, &enc, &mut digits) == Some(true);
+                    assert_eq!(search, wotsc_reject_mask(p, &enc) == 0, "{}: c {c}", p.name);
+                    if search {
+                        found[usize::from(found[0] != u32::MAX)] = c;
+                    }
+                    c += 1;
+                }
+                let [c1, c2] = found;
+                assert_ne!(c2, u32::MAX, "{}: no two acceptable counters", p.name);
+                let nf = |c| wotsc_not_first(p, b, &hc, layer, tree, keypair, &msg, c);
+                assert_eq!(nf(c1), 0, "{}: c1 {c1}", p.name);
+                assert_eq!(nf(0), 0);
+                assert_ne!(nf(c1 + 1), 0, "{}: c1 + 1", p.name);
+                assert_ne!(nf(c2), 0, "{}: c2", p.name);
+                assert_ne!(nf(WOTSC_MAX_TRIES), 0);
+                assert_ne!(nf(u32::MAX), 0);
+                for edge in [255, 256, 257] {
+                    if edge < c1 {
+                        assert_eq!(nf(edge), 0, "{}: {edge} below c1 {c1}", p.name);
+                    }
+                }
+                low += usize::from(c1 < 256);
+                over += usize::from(c1 > 257);
+            }
+            assert!(
+                low > 0 && over > 0,
+                "{}: edges not reached ({low}, {over})",
+                p.name
+            );
+        }
+    }
 }

@@ -14,6 +14,7 @@
 //! | `SLH_HARDEN_COUNTS`       | 1                                | `harden-counts`      | on      |
 //! | `SLH_HARDEN_COPY`         | 1                                | `harden-copy`        | on      |
 //! | `SLH_DECODE_TWICE`        | 1                                | `decode-twice`       | on      |
+//! | `SLH_WOTSC_FIRST`         | 1                                | `wotsc-first`        | on      |
 //! | `SLH_MEMORY_CHECK`        | 1                                | `memory-check`       | on      |
 //! | `SLH_HARDEN_POISON`       | 1                                | `harden-poison`      | on      |
 //! | `SLH_HARDEN_LOCKOUT`      | 1                                | `harden-lockout`     | on      |
@@ -89,6 +90,8 @@ pub const HARDEN_COUNTS: bool = cfg!(slh_harden_counts);
 pub const HARDEN_COPY: bool = cfg!(slh_harden_copy);
 /// `SLH_DECODE_TWICE`.
 pub const DECODE_TWICE: bool = cfg!(slh_decode_twice);
+/// `SLH_WOTSC_FIRST` (effective: with the verifier and a WOTS+C set).
+pub const WOTSC_FIRST: bool = cfg!(slh_wotsc_first);
 /// `SLH_MEMORY_CHECK`.
 pub const MEMORY_CHECK: bool = cfg!(slh_memory_check);
 /// `SLH_HARDEN_POISON`.

@@ -31,6 +31,7 @@ default = [
     "shuffle-leaves",
     "shuffle-chains",
     "decode-twice",
+    "wotsc-first",
     "memory-check",
     "shrincs",
     "blake2s-unroll",
@@ -138,6 +139,9 @@ harden-lockout = []
 # SLH_DECODE_TWICE: the WOTS digits and leaf positions decoded a second
 # way in the signer and the verifier (slh_config.h says why).
 decode-twice = []
+# SLH_WOTSC_FIRST: the signer's final verification takes a WOTS+C counter
+# only as its key's first acceptable one (slh_config.h, gaps.md G26).
+wotsc-first = []
 # SLH_MEMORY_CHECK: the platform's memory-error flags read over each
 # redundant signature (Platform::memory_errors).
 memory-check = []

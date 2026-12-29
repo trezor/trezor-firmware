@@ -1427,12 +1427,12 @@ __attribute__((noinline)) static uint32_t verify_word(slh_sign_session *s) {
   // release's key.
   const slh_unmask um = {s->mask_key, s->unit_buf};
   (void)verify_root(s->p, s->hc.vt, s->hc.pk_seed, s->pk_root, &s->mv, s->sig,
-                    s->off, root, &um);
+                    s->off, root, &um, true);
   memcpy(s->vroot, root, n);
   memzero(s->unit_buf, sizeof(s->unit_buf));
 #else
   (void)verify_root(s->p, s->hc.vt, s->hc.pk_seed, s->pk_root, &s->mv, s->sig,
-                    s->off, root, NULL);
+                    s->off, root, NULL, true);
 #endif
   // Stored here, by the verification: a skipped call leaves PK.root's
   // complemented fold (begin), which never agrees.

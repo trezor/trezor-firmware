@@ -1562,6 +1562,189 @@ static int layer_routes_test(void) {
 }
 #endif
 
+#if SLH_WOTSC_FIRST && SLH_HAVE_VERIFY && \
+    (SLH_HAVE_BONSAI || SLH_HAVE_LEANSPHINCS160)
+bool slh_test_wotsc_enc(const slh_params *p, const slh_hash_vt *vt,
+                        const uint8_t *pk_seed, unsigned layer, uint64_t tree,
+                        uint32_t keypair, const uint8_t *msg, uint32_t c,
+                        bool *second);
+bool slh_test_wotsc_mask(const slh_params *p, const uint8_t enc[32]);
+uint32_t slh_test_wotsc_not_first(const slh_params *p, const slh_hash_vt *vt,
+                                  const uint8_t *pk_seed, unsigned layer,
+                                  uint64_t tree, uint32_t keypair,
+                                  const uint8_t *msg, uint32_t c);
+extern uint32_t slh_test_repeat, slh_test_repeat_hits;
+
+static uint64_t wf_state = 0x9E3779B97F4A7C15u;
+static uint32_t wf_rand(void) {
+  wf_state ^= wf_state << 13;
+  wf_state ^= wf_state >> 7;
+  wf_state ^= wf_state << 17;
+  return (uint32_t)(wf_state >> 32);
+}
+
+// Writes digit value v (lw bits) at bit offset off, most significant first.
+static void wf_put(uint8_t *enc, unsigned off, unsigned lw, unsigned v) {
+  for (unsigned i = 0; i < lw; i++) {
+    unsigned b = off + i;
+    uint8_t m = (uint8_t)(0x80u >> (b % 8));
+    if ((v >> (lw - 1 - i)) & 1u) {
+      enc[b / 8] |= m;
+    } else {
+      enc[b / 8] &= (uint8_t)~m;
+    }
+  }
+}
+
+// hardening.md H23, the first-counter scan of the signer's final verification:
+//   - the scan's test (wotsc_reject_mask) and the search's agree on every
+//     encoding hashed below, and on built ones: acceptable, one digit up,
+//     one digit moved (still acceptable), a leading zero bit set;
+//   - per key, with c1 and c2 its first two acceptable counters: the scan
+//     passes at c1 and at every counter up to c1 (0, 255, 256, 257 where
+//     below c1: the Bonsai hash keeps a prefix per 256 counters), refuses
+//     at c1 + 1 and c2, and refuses a counter past the search's limit;
+//   - a signature whose first acceptable counter every pass passed over
+//     (repeat bit 32): the passes agree and the signature verifies, so
+//     only the scan refuses it; counted.
+static int wotsc_first_test(void) {
+  struct {
+    const slh_params *p;
+    const slh_hash_vt *vt;
+  } sets[] = {
+#if SLH_HAVE_BONSAI
+      {&slh_params_bonsai, &slh_hash_blake2},
+#endif
+#if SLH_HAVE_LEANSPHINCS160
+      {&slh_params_leansphincs160, &slh_hash_keccak_c},
+#endif
+  };
+  bool ok = true;
+  for (size_t si = 0; si < sizeof(sets) / sizeof(sets[0]); si++) {
+    const slh_params *p = sets[si].p;
+    const slh_hash_vt *vt = sets[si].vt;
+    const unsigned lw = p->wots.w == 4 ? 2 : p->wots.w == 8 ? 3 : 4;
+    const unsigned len = p->wots.len, zero = p->wotsc_zero;
+    uint8_t seed[SLH_MAX_N], msg[SLH_MAX_N];
+    for (unsigned i = 0; i < p->n; i++) seed[i] = (uint8_t)(0xA5 ^ i);
+    unsigned mismatch = 0, built = 0, keys = 0, low = 0, over = 0, bad = 0;
+    // Built encodings.
+    for (unsigned t = 0; t < 2000; t++) {
+      uint8_t enc[32];
+      for (unsigned i = 0; i < 32; i++) enc[i] = (uint8_t)wf_rand();
+      for (unsigned b = 0; b < zero; b++) {
+        enc[b / 8] &= (uint8_t)~(0x80u >> (b % 8));
+      }
+      unsigned d[128], sum = 0;
+      for (unsigned i = 0; i < len; i++) {
+        d[i] = wf_rand() % p->wots.w;
+        sum += d[i];
+      }
+      // Move the sum to the target, a digit at a time.
+      while (sum != p->wotsc_sum) {
+        unsigned i = wf_rand() % len;
+        if (sum < p->wotsc_sum && d[i] < p->wots.w - 1u) d[i]++, sum++;
+        if (sum > p->wotsc_sum && d[i] > 0) d[i]--, sum--;
+      }
+      for (unsigned i = 0; i < len; i++) wf_put(enc, zero + i * lw, lw, d[i]);
+      bool good = slh_test_wotsc_mask(p, enc);
+      unsigned i = wf_rand() % len, j = (i + 1) % len;
+      bool up = false, moved = true, lead = false;
+      if (d[i] < p->wots.w - 1u) {
+        wf_put(enc, zero + i * lw, lw, d[i] + 1);
+        up = slh_test_wotsc_mask(p, enc);
+        wf_put(enc, zero + i * lw, lw, d[i]);
+      }
+      if (d[i] < p->wots.w - 1u && d[j] > 0) {
+        wf_put(enc, zero + i * lw, lw, d[i] + 1);
+        wf_put(enc, zero + j * lw, lw, d[j] - 1);
+        moved = slh_test_wotsc_mask(p, enc);
+        wf_put(enc, zero + i * lw, lw, d[i]);
+        wf_put(enc, zero + j * lw, lw, d[j]);
+      }
+      if (zero) {
+        unsigned b = wf_rand() % zero;
+        enc[b / 8] |= (uint8_t)(0x80u >> (b % 8));
+        lead = slh_test_wotsc_mask(p, enc);
+      }
+      built++;
+      if (!good || up || !moved || lead) mismatch++;
+    }
+    // Keys.
+    for (unsigned k = 0; k < 24; k++, keys++) {
+      for (unsigned i = 0; i < p->n; i++) msg[i] = (uint8_t)wf_rand();
+      unsigned layer = k % p->d;
+      uint64_t tree = wf_rand();
+      uint32_t keypair = wf_rand() % 16;
+      uint32_t c1 = UINT32_MAX, c2 = UINT32_MAX;
+      for (uint32_t c = 0; c < (1u << 20) && c2 == UINT32_MAX; c++) {
+        bool second;
+        bool first = slh_test_wotsc_enc(p, vt, seed, layer, tree, keypair, msg,
+                                        c, &second);
+        if (first != second) mismatch++;
+        if (first) {
+          if (c1 == UINT32_MAX) {
+            c1 = c;
+          } else {
+            c2 = c;
+          }
+        }
+      }
+      if (c2 == UINT32_MAX) {
+        bad++;
+        continue;
+      }
+      if (c1 < 256) low++;
+      if (c1 > 257) over++;
+#define NF(c) slh_test_wotsc_not_first(p, vt, seed, layer, tree, keypair, msg, c)
+      bool r = NF(c1) == 0 && NF(c1 + 1) != 0 && NF(c2) != 0 && NF(0) == 0 &&
+               NF(1u << 20) != 0 && NF(UINT32_MAX) != 0;
+      if (c1 > 255) r = r && NF(255) == 0 && NF(256) == 0;
+      if (c1 > 257) r = r && NF(257) == 0;
+#undef NF
+      if (!r) bad++;
+    }
+    bool sok = mismatch == 0 && bad == 0 && low > 0 && over > 0;
+    printf(
+        "%s first counter: the two tests disagree on %u (%u built), %u of %u "
+        "keys wrong (%u with c1 < 256, %u past 257)  %s\n",
+        p->name, mismatch, built, bad, keys, low, over,
+        sok ? "ok" : "FAIL");
+    ok &= sok;
+#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && \
+    ((SLH_WHOLE_UNIT_CHECK && SLH_FINAL_VERIFY) || !SLH_WHOLE_UNIT_CHECK)
+    // A signature whose first acceptable counters were passed over.
+    static uint8_t sig[17408];
+    uint8_t kseed[3 * SLH_MAX_N];
+    for (int i = 0; i < 3 * SLH_MAX_N; i++) kseed[i] = (uint8_t)(i * 7 + 3);
+    const uint8_t m[] = "SPHINCS-family benchmark message";
+    slh_key key;
+    slh_keygen(p, vt, &key, kseed, NULL);
+    slh_fault_reset();
+    STORE_WIPE();
+    slh_test_repeat = 32;
+    slh_test_repeat_hits = 0;
+    size_t l = slh_sign_checked(p, vt, SLH_SIGN_REDUNDANT, &key, m, sizeof(m),
+                                NULL, NULL, sig);
+    slh_test_repeat = 0;
+    bool hit = (slh_test_repeat_hits & 32) != 0;
+    bool g = hit && l == 0 && slh_fault_count() >= 1;
+    printf("%s, the first counter passed over in every pass: %s  %s\n",
+           p->name,
+           !hit ? "HOOK NOT HIT"
+           : l  ? "RELEASED"
+                : (slh_fault_count() ? "refused, counted"
+                                     : "refused, NOT COUNTED"),
+           g ? "ok" : "FAIL");
+    ok &= g;
+    slh_fault_reset();
+    STORE_WIPE();
+#endif
+  }
+  return !ok;
+}
+#endif
+
 // hardening.md H8: the Rust signer's detections go through slh_fault_note: the
 // one count in RAM (its lockout reads slh_fault_detections) and the store.
 static int fault_note_test(void) {
@@ -1973,6 +2156,10 @@ int main(int argc, char **argv) {
 #endif
 #if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_WHOLE_UNIT_CHECK
     failed += layer_routes_test();
+#endif
+#if SLH_WOTSC_FIRST && SLH_HAVE_VERIFY && \
+    (SLH_HAVE_BONSAI || SLH_HAVE_LEANSPHINCS160)
+    failed += wotsc_first_test();
 #endif
 #if SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES || \
     SLH_SHUFFLE_CHAINS

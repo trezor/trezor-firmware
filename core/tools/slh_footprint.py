@@ -207,6 +207,11 @@ BUILT_IN = (
         "SLH_DECODE_TWICE=0",
     ),
     (
+        "wotsc_first",
+        "WOTS+C counter checked to be the first acceptable one",
+        "SLH_WOTSC_FIRST=0",
+    ),
+    (
         "memory_check",
         "memory-error (SRAM ECC) check over each signature",
         "SLH_MEMORY_CHECK=0",
