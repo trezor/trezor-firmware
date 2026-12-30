@@ -58,6 +58,8 @@ static uint32_t pass_units(const slh_sign_session *s, unsigned step) {
   unsigned j = step - s->fors_steps;
   bool cached = j + 1u == p->d && s->top_cache != NULL;
   uint32_t sign = p->wots.len * (p->wots.w - 1) / 2;
+  // A cached top tree: the leaf that signs is still computed (xmss_leaf).
+  if (cached) sign += wots_leaf_units(p);
   return sign +
          tree_units(p->live[j], p->height[j], cached ? 0 : wots_leaf_units(p));
 }
@@ -79,7 +81,8 @@ __attribute__((weak)) void slh_memory_begin(void) {}
 __attribute__((weak)) uint32_t slh_memory_end(void) { return 0; }
 
 // Host tests: faults the hash wrapper cannot inject: bit 128 pass 1's
-// derivation of R, bit 2048 the top unit's root (computed wrong).
+// derivation of R, bit 2048 the top unit's root (computed wrong), bit 4096
+// the hash context set up from a wrong SK.seed.
 // slh_test_hits: the bits whose hooks acted (a test checks its fault was
 // injected).
 #ifdef SLH_TEST_HOOKS
@@ -380,6 +383,15 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
     return false;
   }
   if (!key_ctx(&s->hc, p, vt, key)) return false;
+#ifdef SLH_TEST_HOOKS
+  if (TEST_SKIP(4096)) {  // host tests: the context holds a wrong SK.seed
+    slh_key wrong = *key;
+    wrong.sk_seed[0] ^= 1;
+    if (!key_ctx(&s->hc, p, vt, &wrong)) return false;
+    memzero(&wrong, sizeof(wrong));
+    TEST_HIT(4096);
+  }
+#endif
   size_t n = p->n;
   uint8_t r[SLH_MAX_N];  // R as derived, not as read back from sig
   bool found = steps_digest(s, p, key, &mv, opt_rand, sig, r);
@@ -512,7 +524,9 @@ static bool unit(slh_sign_session *s, slh_sign_pass *ps, uint8_t *out,
     return true;
   }
   // The top layer: its path (from the cache, or rebuilt) is released only
-  // if it leads to PK.root, so a wrong cached node never leaves.
+  // if it leads to PK.root, so a wrong cached node never leaves; and the
+  // leaf that signs is always computed from the session's key (xmss_leaf),
+  // so a wrong SK.seed there never signs either.
   uint8_t path[SLH_MAX_TREE_H * SLH_MAX_N];
   layer_root(p, &s->hc, j, tree, leaf, path, ps->node, NULL, s->top_cache);
 #ifdef SLH_TEST_HOOKS

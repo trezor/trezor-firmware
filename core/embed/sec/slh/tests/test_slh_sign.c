@@ -654,9 +654,11 @@ static int r_thrice_test(void) {
 
 #if SLH_HAVE_REDUNDANT
 // The top layer's path is released only if it leads to PK.root: a top root
-// computed wrong (hook 2048), or a top cache with a wrong leaf (which both
-// passes would read alike), is refused at the first pass's top unit, before
-// the second pass writes anything.
+// computed wrong (hook 2048), a top cache with a wrong leaf (which both
+// passes would read alike), or a hash context holding a wrong SK.seed while
+// the top tree comes from the cache (hook 4096: both passes sign alike under
+// it, and the cached leaves do not depend on it), is refused at the first
+// pass's top unit, before the second pass writes anything.
 static int top_root_test(void) {
   const slh_params *p = &FAULT_SET;
   fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
@@ -670,11 +672,13 @@ static int top_root_test(void) {
   slh_keygen(p, &fault_vt, &key, seed, cache);
   g_fault_at = UINT64_MAX;
   bool ok = true;
-  for (int what = 0; what < 3; what++) {
-    // 0: the cache as generated; 1: the root computed wrong; 2: a wrong leaf.
+  for (int what = 0; what < 4; what++) {
+    // 0: the cache as generated; 1: the root computed wrong; 2: a wrong leaf;
+    // 3: a wrong SK.seed in the session's hash context, the cache right.
     memset(sig, 0, sizeof(sig));
     slh_test_hits = 0;
     if (what == 1) slh_test_skip = 2048;
+    if (what == 3) slh_test_skip = 4096;
     if (what == 2) cache[0] ^= 1;
     slh_sign_session st;
     int r = slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed,
@@ -697,12 +701,14 @@ static int top_root_test(void) {
     if (what == 2) cache[0] ^= 1;
     bool good = what == 0 ? r == 0 && l == slh_sig_bytes(p)
                           : r == -1 && l == 0 && steps == p->k + p->d;
-    good = good && !written && (what != 1 || (slh_test_hits & 2048) != 0);
+    good = good && !written && (what != 1 || (slh_test_hits & 2048) != 0) &&
+           (what != 3 || (slh_test_hits & 4096) != 0);
+    if (!good) printf("top unit: case %d fails\n", what);
     ok &= good;
   }
   printf(
-      "top unit: a wrong root or a wrong cached leaf refused in the first "
-      "pass  %s\n",
+      "top unit: a wrong root, a wrong cached leaf or a wrong SK.seed under "
+      "the cache refused in the first pass  %s\n",
       ok ? "ok" : "FAIL");
   return !ok;
 }

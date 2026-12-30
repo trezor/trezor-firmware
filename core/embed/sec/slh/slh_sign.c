@@ -394,14 +394,24 @@ typedef struct {
   unsigned layer;
   uint64_t tree;
   uint8_t *cache_out;       // keygen: record the top leaves
-  const uint8_t *cache_in;  // signing: read the top leaves
+  const uint8_t *cache_in;  // signing: read the top leaves, all but own
+  uint32_t own;             // signing: the leaf that signs
 } xmss_ctx;
 
 static void xmss_leaf(void *ctx, uint32_t idx, uint8_t *out) {
   xmss_ctx *x = ctx;
   size_t n = x->p->n;
   slh_wots_params w = x->p->wots;
-  if (x->cache_in != NULL) {
+  // The leaf that signs is computed from the key, never read from the
+  // cache. The cached leaves do not depend on the key the hash context
+  // holds: with every leaf read, the top root equals PK.root whatever
+  // SK.seed is in the context, and one fault while the context is set up
+  // has both passes sign alike under a wrong SK.seed (a seed with bytes the
+  // attacker knows gives the rest away by search over the released
+  // secrets). Computed, a wrong SK.seed gives a wrong leaf and a wrong
+  // root, which the top unit refuses in the first pass. One WOTS key more
+  // a pass.
+  if (x->cache_in != NULL && idx != x->own) {
     memcpy(out, x->cache_in + idx * n, n);
     return;
   }
@@ -418,7 +428,7 @@ static void layer_root(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
                        uint64_t tree, uint32_t leaf, uint8_t *auth,
                        uint8_t *root, uint8_t *cache_out,
                        const uint8_t *cache_in) {
-  xmss_ctx x = {p, hc, j, tree, cache_out, cache_in};
+  xmss_ctx x = {p, hc, j, tree, cache_out, cache_in, leaf};
   slh_adrs a;
   slh_adrs_init(&a, hc->vt->adrs_layout);
   slh_adrs_set_layer(&a, j);
