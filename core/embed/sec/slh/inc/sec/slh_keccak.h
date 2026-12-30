@@ -17,25 +17,23 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-// Host tests of slh_fault_store_optiga.c (test_fault_store.c): the Optiga
-// commands it uses, served by a model of the counter and the data object.
-
 #pragma once
+
 #include <stdbool.h>
-#include <stddef.h>
 #include <stdint.h>
 
-typedef enum { OPTIGA_SUCCESS = 0, OPTIGA_ERR = 1 } optiga_result;
+// Keccak-f[1600] on 25 little-endian lanes, for the Rust signer
+// (rust/trezor-slh, `extern-keccak`: its SHAKE and Keccak-256 backends run
+// on the image's permutation, SLH_RUST_EXTERN=1). Which one: slh_keccak.c.
+void slh_keccak_f1600(uint64_t s[25]);
 
+// Benchmark builds (SLH_KECCAK_RUNTIME=1): the permutation slh_keccak_f1600
+// runs, where the build has it (false: not built, nothing changed).
 typedef enum {
-  OPTIGA_OID_COUNTER = 0xE120,
-  OPTIGA_OID_BIG_DATA = 0xF1E0,
-} optiga_oid;
-
-optiga_result optiga_get_data_object(uint16_t oid, bool get_metadata,
-                                     uint8_t *data, size_t max_data_size,
-                                     size_t *data_size);
-optiga_result optiga_set_data_object(uint16_t oid, bool set_metadata,
-                                     const uint8_t *data, size_t data_size);
-optiga_result optiga_count_data_object(uint16_t oid, uint8_t count);
-optiga_result optiga_reset_counter(uint16_t oid, uint32_t limit);
+  SLH_KECCAK_IMPL_DEFAULT = 0,
+  SLH_KECCAK_IMPL_TC = 1,     // trezor-crypto
+  SLH_KECCAK_IMPL_MLDSA = 2,  // mldsa-native's C
+  SLH_KECCAK_IMPL_XKCP = 3,   // XKCP's ARMv7-M assembly
+  SLH_KECCAK_IMPL_ETH = 4,    // hardware-wallet-benchmark's Thumb-2
+} slh_keccak_impl;
+bool slh_keccak_select(slh_keccak_impl impl);

@@ -11,13 +11,13 @@ if TYPE_CHECKING:
 
 # Operations of slh_secure_bench (core/embed/sec/slh/inc/sec/slh_secure_bench.h).
 KAT, KEYGEN, SIGN, SIGN_FULL, VERIFY, CHECK = 1, 2, 3, 4, 5, 6
-OFFICIAL = 8  # official vectors: ACVP, BIP 363 (SHRINCS), ZIP 274, leanSPHINCS-128
+OFFICIAL = 8  # official vectors: ACVP, BIP 363 (SHRINCS), ZIP 274, leanSPHINCS-160
 # Signing in steps: begin (returns the total progress), step (the progress
 # done), finish; the session stays in the secure world in between.
 SIGN_BEGIN, SIGN_STEP, SIGN_FINISH = 12, 13, 14
 # Key generation in steps, as signing.
 KEYGEN_BEGIN, KEYGEN_STEP, KEYGEN_FINISH = 17, 18, 19
-# Why a Rust variant's last operation failed (sec/slh_rust.h).
+# Why the last operation failed (sec/slh_rust.h).
 LAST_ERROR = 21
 _OP_MASK = 0xFF
 # Flag for the signing operations: the kernel masks the USB interrupt for
@@ -40,16 +40,14 @@ SKIP_BUSY = 0x4000
 # Report the time spent in the progress paints of the run instead of the
 # whole run (with PROGRESS).
 PAINT_TIME = 0x8000
-# With STEPPED: all of FORS in one step (SLH_STEPS_FORS_ONCE, 1 + d steps)
-# instead of a step per tree (k + d); passed to the signer as
-# SLH_SECURE_FLAG_FORS_ONCE.
+# With STEPPED: all of FORS in one step (1 + d steps) instead of a step per
+# tree (k + d); passed to the signer as SLH_SECURE_FLAG_FORS_ONCE.
 FORS_ONCE = 0x10000
 _C_FORS_ONCE = 0x200
 # SLH_SECURE_FLAG_NO_CACHE: a stepped signature rebuilding every tree.
 _C_NO_CACHE = 0x800
-# With STEPPED: as SLH_SIGN_REDUNDANT (SLH_SECURE_FLAG_REDUNDANT), checked
-# as the signer is built: the whole signature twice, compared and verified,
-# or each FORS tree and layer twice (SLH_REDUNDANCY_INTERLEAVED).
+# With STEPPED: the redundant signature (SLH_SECURE_FLAG_REDUNDANT): two
+# passes, each unit of the second released only if it agrees with the first.
 REDUNDANT = 0x20000
 _C_REDUNDANT = 0x10000
 # Not passed down: with STEPPED, time every call apart too. The result is
@@ -58,7 +56,7 @@ _C_REDUNDANT = 0x10000
 # top tree.
 STEP_TIMES = 0x40000
 # What the signer's world is built with (slh_benchmark.features).
-_F_VERIFY, _F_REDUNDANT, _F_STEPS, _F_PER_STEP = 1, 2, 8, 0x20
+_F_VERIFY, _F_REDUNDANT, _F_STEPS = 1, 2, 8
 
 
 # The progress bar at its cheapest (measured): only the border redrawn, a
@@ -67,77 +65,44 @@ _F_VERIFY, _F_REDUNDANT, _F_STEPS, _F_PER_STEP = 1, 2, 8, 0x20
 _PROGRESS = STEPPED | PROGRESS | BORDER | SKIP_BUSY | FORS_ONCE
 LAST_RESULT = "slh/last-result"
 
-# Hash backends and parameter sets, by their ids there. The SHA-2 backends
-# all compute SLH-DSA-SHA2, "shake" computes SLH-DSA-SHAKE; "leansphincs128" and
-# "leansphincs160" are leanSPHINCS as those EIPs specify it.
+# The signer's hash backends, by their ids there (slh_secure_variant): SHA-2
+# in software or on the HASH peripheral and SHAKE compute SLH-DSA (and
+# SHRINCS), BLAKE2 Bonsai, Keccak-256 over ADRSc leanSPHINCS-160.
 VARIANTS = (
-    "sha2",
-    "sha2-opt",
-    "shake",
-    "sha2-hw-reseed",
-    "blake2",
-    "sha2-small",
-    "keccak",
-    "keccak-c",
-    # The Rust signer (rust/trezor-slh) next to the C one, where the build
-    # has it (sec/src/slh_rust.rs): rust-sha2-hw where sha2-hw-reseed is,
-    # rust-sha2 where the software SHA-2 is.
     "rust-sha2",
+    "rust-sha2-hw",
+    # FIPS 205 SHAKE256, where built (SLH_RUST_SHAKE=1).
+    "rust-shake",
     "rust-blake2",
     "rust-keccak-c",
-    "rust-sha2-hw",
-    "rust-keccak",
-    # The Rust signer on FIPS 205 SHAKE256, where built (SLH_RUST_SHAKE=1).
-    "rust-shake",
-    # Starknet L1's BLAKE2s instantiation, where built (SLH_HASH_BLAKE2S=1):
-    # SLH-BLAKE2s-128s and SLH-BLAKE2s-128f on the C signer and the Rust
-    # signer.
-    "blake2s",
-    "rust-blake2s",
     # Benchmark builds that compare the Keccak-f[1600] implementations
-    # (SLH_KECCAK_RUNTIME=1): each Keccak variant on trezor-crypto's (-tc),
+    # (SLH_KECCAK_RUNTIME=1): rust-keccak-c on trezor-crypto's (-tc),
     # mldsa-native's (-mldsa), XKCP's (-xkcp) and hardware-wallet-benchmark's
     # (-eth) permutation, where the build has it.
-    "keccak-tc",
-    "keccak-c-tc",
-    "rust-keccak-tc",
     "rust-keccak-c-tc",
-    "keccak-mldsa",
-    "keccak-c-mldsa",
-    "rust-keccak-mldsa",
     "rust-keccak-c-mldsa",
-    "keccak-xkcp",
-    "keccak-c-xkcp",
-    "rust-keccak-xkcp",
     "rust-keccak-c-xkcp",
-    "keccak-eth",
-    "keccak-c-eth",
-    "rust-keccak-eth",
     "rust-keccak-c-eth",
 )
 # A Keccak implementation's suffix: the variant computes as its base.
 _IMPLS = ("-tc", "-mldsa", "-xkcp", "-eth")
 
 
-def _base(variant: str) -> str:
-    """The variant without a Keccak implementation's suffix."""
+def _hash(variant: str) -> str:
+    """The backend's hash: the variant without the signer's prefix and a
+    Keccak implementation's suffix (sha2, sha2-hw, shake, blake2,
+    keccak-c)."""
     for s in _IMPLS:
         if variant.endswith(s) and "keccak" in variant:
-            return variant[: -len(s)]
-    return variant
+            variant = variant[: -len(s)]
+    return variant[len("rust-") :]
 
 
 # Backends of one set only: BLAKE2 is Bonsai's (ZIP 274), Keccak-256 over
-# ADRS leanSPHINCS's of leanSPHINCS-128, over ADRSc that of leanSPHINCS-160;
-# Starknet L1's BLAKE2s is the two FIPS 205 sets'.
+# ADRSc leanSPHINCS-160's.
 _ONLY = {
-    "blake2s": ("128s", "128f"),
     "blake2": ("bonsai",),
-    "keccak": ("leansphincs128",),
     "keccak-c": ("leansphincs160",),
-    "rust-blake2": ("bonsai",),
-    "rust-keccak-c": ("leansphincs160",),
-    "rust-keccak": ("leansphincs128",),
 }
 
 
@@ -177,10 +142,8 @@ _ERR_WHY = (
 
 
 def _why(variant: int, params: int, work: bytearray | None) -> str:
-    """Why a Rust variant's last operation failed, for the error message:
-    " (rust <op> <reason> step <n> at <progress>/1000)"; "" for the C."""
-    if not VARIANTS[variant].startswith("rust-"):
-        return ""
+    """Why the last operation failed, for the error message:
+    " (rust <op> <reason> step <n> at <progress>/1000)"."""
     try:
         code = slh_benchmark.run_value(
             LAST_ERROR, variant, params, work if work is not None else bytearray()
@@ -220,9 +183,7 @@ _STAT_NAMES = (
 
 
 def _stats_reset(variant: int, params: int, work: bytearray) -> bool:
-    """Resets the Rust HASH backend's counters; whether the build has them."""
-    if not VARIANTS[variant].startswith("rust-"):
-        return False
+    """Resets the HASH backend's counters; whether the build has them."""
     return bool(slh_benchmark.run_value(RUST_STATS | 0xFF << 24, variant, params, work))
 
 
@@ -236,79 +197,41 @@ def _stats(op: int, variant: int, params: int, work: bytearray) -> str:
     return "%s[%s]" % (_OP_LABELS.get(op, str(op)), ",".join(vals))
 
 
-def _hash(variant: str) -> str:
-    """The backend's hash, whichever signer runs it (rust-*: the Rust one)
-    and on whichever Keccak implementation (-tc, -mldsa, ...)."""
-    variant = _base(variant)
-    if variant.startswith("rust-"):
-        for h in (
-            "sha2-hw",
-            "blake2s",
-            "blake2",
-            "keccak-c",
-            "keccak",
-            "sha2",
-            "shake",
-        ):
-            if variant.endswith("-" + h):
-                return "sha2-hw-reseed" if h == "sha2-hw" else h
-    return variant
-
-
 def _only(variant: str) -> tuple:
-    """The sets a backend computes (BLAKE2: Bonsai's, Keccak: leanSPHINCS's)."""
-    return _ONLY.get(_hash(variant), PARAMS)
+    """The sets a backend computes (BLAKE2: Bonsai's, Keccak:
+    leanSPHINCS-160's)."""
+    return _ONLY.get(_hash(variant), ("128s", "shrincs"))
 
 
-# By slh_secure_params; a signer offers the sets it is built with (128f:
-# SLH_HAVE_128F).
+# By slh_secure_params; a signer offers the sets it is built with.
 PARAMS = (
     "128s",
     "shrincs",
     "bonsai",
-    "leansphincs128",
     "leansphincs160",
-    "128f",
-    # The trees of Bonsai and of leanSPHINCS-160 (EIP-8141) on SHA-256, in
-    # builds with SLH_HAVE_SHA2HW_SETS: the SHA-2 backends only.
-    "bonsai-sha2hw",
-    "leansphincs160-sha2hw",
 )
 _TITLES = (
     "SLH-DSA-128s",
     "SHRINCS fallback",
     "Bonsai",
-    "leanSPHINCS-128",
     "leanSPHINCS-160 standard",
-    "SLH-DSA-128f",
-    "Bonsai on SHA-256",
-    "leanSPHINCS-160 on SHA-256",
 )
 # Networks using each scheme, by parameter set and the hash family they
-# use it with, and that hash's name ("draft of SLH-DSA variants": which
-# network uses which scheme).
+# use it with ("draft of SLH-DSA variants": which network uses which
+# scheme).
 _NETWORKS = {
     "128s": (
-        ("sha2", "Solana, BNB Chain, Polygon, Sui", "SHA-2"),
-        ("shake", "Polkadot", "SHAKE"),
-        ("blake2s", "Starknet L1", "BLAKE2s"),
+        ("sha2", "Solana, BNB Chain, Polygon, Sui"),
+        ("shake", "Polkadot"),
     ),
-    "shrincs": (("sha2", "Bitcoin, Lightning, XRPL, Chia", "SHA-256"),),
-    "bonsai": (("blake2", "Zcash", "BLAKE2"),),
-    "leansphincs128": (("keccak", "Ethereum", "Keccak-256"),),
-    "leansphincs160": (("keccak-c", "Ethereum", "Keccak-256"),),
-    "128f": (
-        ("sha2", "Starknet L1", "SHA-2"),
-        ("blake2s", "Starknet L1", "BLAKE2s"),
-    ),
+    "shrincs": (("sha2", "Bitcoin, Lightning, XRPL, Chia"),),
+    "bonsai": (("blake2", "Zcash"),),
+    "leansphincs160": (("keccak-c", "Ethereum"),),
 }
 
 
-def _title(variant: str, params: int) -> str:
-    """The scheme's name: the set's, or SLH-BLAKE2s-128s / -128f on
-    Starknet L1's BLAKE2s (not an SLH-DSA instantiation of FIPS 205)."""
-    if _hash(variant) == "blake2s":
-        return "SLH-BLAKE2s-" + PARAMS[params]
+def _title(params: int) -> str:
+    """The scheme's name."""
     return _TITLES[params]
 
 
@@ -318,7 +241,7 @@ def _networks(variant: str, params: str) -> str:
     variant = _hash(variant)
     family = "sha2" if variant.startswith("sha2") else variant
     entries = _NETWORKS.get(params, ())
-    for fam, networks, _ in entries:
+    for fam, networks in entries:
         if fam == family:
             return networks
     if entries:
@@ -327,19 +250,16 @@ def _networks(variant: str, params: str) -> str:
     return "no network yet"
 
 
-# The FIPS 205 sets get every operation; the SPHINCS-family drafts (cost
-# models on the same signer) signing with the top tree cached, as their
-# signers keep it, and the SHRINCS fallback also signing without it.
-_FIPS_PARAMS = ("128s", "128f")
+# The FIPS 205 set gets every operation; the SPHINCS-family drafts signing
+# with the top tree cached, as their signers keep it, and the SHRINCS
+# fallback also signing without it.
+_FIPS_PARAMS = ("128s",)
 # Verify too for the sets signed with the top tree cached: the operation an
 # instruction-counting emulator runs whole, to compare with the device.
 _DRAFT_OPS = {
     "shrincs": (SIGN, SIGN_FULL),
     "bonsai": (SIGN, VERIFY),
-    "leansphincs128": (SIGN, VERIFY),
     "leansphincs160": (SIGN, VERIFY),
-    "bonsai-sha2hw": (SIGN, VERIFY),
-    "leansphincs160-sha2hw": (SIGN, VERIFY),
 }
 
 # Benchmark name suffix of each timed operation.
@@ -351,7 +271,7 @@ OPS = (
     ("sign-progress-usb-masked", SIGN_FULL | _PROGRESS | USB_MASKED),
     ("sign-cached-progress", SIGN | _PROGRESS),
     ("sign-cached-progress-usb-masked", SIGN | _PROGRESS | USB_MASKED),
-    # The same as SLH_SIGN_REDUNDANT: twice, compared, verified.
+    # The same, redundant: two passes, compared unit by unit.
     ("sign-redundant-progress", SIGN_FULL | _PROGRESS | REDUNDANT),
     (
         "sign-redundant-progress-usb-masked",
@@ -424,27 +344,17 @@ OPS = (
 # the USB interrupt masked, in both FORS modes.
 _STEPPED_PARAMS = ("128s", "shrincs")
 # FORS trees k and layers d of the FORS sets: a stepped signature takes
-# k + d steps, or 1 + d with FORS in one (slh_sign_step). The progress bar
-# moves by the work each step did.
+# k + d steps, or 1 + d with FORS in one. The progress bar moves by the
+# work each step did.
 _STEPS = {
     "128s": (14, 7),
     "shrincs": (10, 5),
     "bonsai": (18, 3),
-    "leansphincs128": (24, 3),
     "leansphincs160": (17, 3),
-    "128f": (33, 22),
-    "bonsai-sha2hw": (18, 3),
-    "leansphincs160-sha2hw": (17, 3),
 }
 # The world's SHA-2 backend: the HASH one, or where there is none (the
-# coreapp, the emulator) the software one of the build (SLH_SMALL).
-_STEPPED_VARIANTS = (
-    "sha2-hw-reseed",
-    "sha2-opt",
-    "sha2-small",
-    "rust-sha2-hw",
-    "rust-sha2",
-) + tuple(v for v in VARIANTS if v.endswith("-sha2-hw"))
+# coreapp) the software one.
+_STEPPED_VARIANTS = ("rust-sha2-hw", "rust-sha2")
 
 _WHERE = {1: "kernel", 2: "secmon", 3: "emulator", 4: "coreapp"}
 
@@ -519,17 +429,16 @@ class SlhDsaBenchmark:
         self.op = op
         self.usb_stopped = bool(op & USB_STOPPED)
         self.where = _WHERE.get(slh_benchmark.where(variant, params, 0), "?")
-        self.per_step = bool(slh_benchmark.features(variant, params) & _F_PER_STEP)
 
     def screen(self) -> tuple[str, str]:
         # The operation first: the lines below it may not fit.
         what = _OP_LABELS[self.op & _OP_MASK]
         if self.op & REDUNDANT:
-            what += ", redundant per step" if self.per_step else ", redundant"
+            what += ", redundant"
         if self.op & PROGRESS:
             # The progress screen has room for two lines under the title.
             return (
-                _title(VARIANTS[self.variant], self.params),
+                _title(self.params),
                 what + "\n" + VARIANTS[self.variant] + ", " + self.where,
             )
         lines = [
@@ -546,7 +455,7 @@ class SlhDsaBenchmark:
             lines.append("USB stopped")
         elif self.op & USB_MASKED:
             lines.append("USB IRQ masked")
-        return (_title(VARIANTS[self.variant], self.params), "\n".join(lines))
+        return (_title(self.params), "\n".join(lines))
 
     def _why(self) -> str:
         return _why(self.variant, self.params, self.work)
@@ -566,8 +475,7 @@ class SlhDsaBenchmark:
             steps = (1 if once else k) + d
             if op & REDUNDANT:
                 begin |= _C_REDUNDANT
-                if not self.per_step:
-                    steps = 2 * steps  # two passes, compared in the last
+                steps = 2 * steps  # two passes
         times = op & STEP_TIMES
         t = utime.ticks_us()
         if self.layout is not None:
@@ -692,14 +600,12 @@ class SlhDsaBenchmark:
 def _official(variant: str, params: str) -> str | None:
     """Source of the official vectors for a set and backend, if any."""
     variant = _hash(variant)
-    if params in _FIPS_PARAMS and variant not in ("blake2", "blake2s"):
+    if params in _FIPS_PARAMS and variant != "blake2":
         return "ACVP"
     if params == "shrincs" and variant.startswith("sha2"):
         return "BIP 363"
     if params == "bonsai" and variant == "blake2":
         return "ZIP 274"
-    if params == "leansphincs128" and variant == "keccak":
-        return "EIP-8504"
     if params == "leansphincs160" and variant == "keccak-c":
         return "EIP-8141"
     return None
@@ -726,7 +632,7 @@ class SlhDsaKnownAnswers:
 
     def screen(self) -> tuple[str, str]:
         return (
-            _title(VARIANTS[self.variant], self.params),
+            _title(self.params),
             VARIANTS[self.variant]
             + ", "
             + self.where
@@ -745,8 +651,8 @@ class SlhDsaKnownAnswers:
             ops = (OFFICIAL,) + ops
         stats = []
         for op in ops:
-            # Rust variants built with SLH_RUST_HW_STATS=1: the HASH backend's
-            # counters per operation, in the result.
+            # Built with SLH_RUST_HW_STATS=1: the HASH backend's counters per
+            # operation, in the result.
             counted = _stats_reset(self.variant, self.params, self.work)
             if not slh_benchmark.run(op, self.variant, self.params, self.work):
                 raise ValueError(
@@ -862,10 +768,10 @@ class SlhDsaLastResult:
 # (the indices of PARAMS and VARIANTS, the operations of OPS), and three
 # entries that are not benchmarks give the host the words:
 #   slh:p=128s,shrincs,...            the parameter sets, by number
-#   slh:v=sha2,sha2-opt,...           the backends, by number
+#   slh:v=rust-sha2,rust-sha2-hw,...  the backends, by number
 #   slh:o=2:keygen,4:sign,...         hex:name of every operation
 # core/tools/slh_names.py turns the list back into
-# slh/128s/sha2-hw-reseed/sign-cached-usb-masked and so on, which is what the
+# slh/128s/rust-sha2-hw/sign-cached-usb-masked and so on, which is what the
 # tools, the tests and the result files call a benchmark.
 def _name(p: int, v: int, code: int) -> str:
     return "slh/%d/%d/%x" % (p, v, code)

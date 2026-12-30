@@ -1,5 +1,5 @@
-# The Rust SLH signer's firmware glue (core/embed/sec/src/slh_rust.rs) as a
-# host static library, for test_secure_bench_rust (Makefile).
+# The SLH signer's firmware glue (core/embed/sec/src/slh_rust.rs) as a host
+# static library, for test_secure_bench (Makefile).
 [package]
 name = "slh-rust-glue"
 version = "0.0.0"
@@ -24,8 +24,7 @@ features = [
 ]
 
 [features]
-# As sec's: SLH-DSA-SHAKE-128s on the Rust signer (make
-# test_secure_bench_rust_shake).
+# As sec's: SLH-DSA-SHAKE-128s (make test_secure_bench_shake).
 slh_rust_shake = ["trezor-slh/shake"]
 
 [profile.release]

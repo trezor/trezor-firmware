@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Turn the leanSPHINCS-160 (EIP-8141) vectors (ethereum/lean-sphincs at 27c690a)
-into lines for test_leansphincs160.c:
+into lines for the signer's tests (rust/trezor-slh/tests/official.rs):
 
   KEYGEN <seed> <pk>
   SIGN   <seed> <msg> <sig>

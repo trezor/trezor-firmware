@@ -23,20 +23,16 @@ WORK_BYTES = {
     "128s": 64 + 512 * 16 + 7856,
     "shrincs": 64 + 512 * 16 + 5776,
     "bonsai": 80 + 512 * 20 + 7812,
-    "leansphincs128": 96 + 1024 * 16 + 7740,
     "leansphincs160": 104 + 1024 * 20 + 6772,
-    "128f": 64 + 8 * 16 + 17088,
 }
-# Sets a build has only with their switch (SLH-DSA-128f: SLH_HAVE_128F).
-OPTIONAL = ("128f",)
-# The sets with a hash of their own, and their backend (slh_backend_fits).
-OWN = {"bonsai": "blake2", "leansphincs128": "keccak", "leansphincs160": "keccak-c"}
+# The sets with a hash of their own, and their backend.
+OWN = {"bonsai": "rust-blake2", "leansphincs160": "rust-keccak-c"}
 
 
 def fits(variant: str, params: str) -> bool:
-    if variant.endswith("blake2s"):
-        # Starknet L1's BLAKE2s: the two FIPS 205 sets.
-        return params in ("128s", "128f")
+    for suffix in ("-tc", "-mldsa", "-xkcp", "-eth"):
+        if variant.endswith(suffix):
+            variant = variant[: -len(suffix)]
     if params in OWN:
         return OWN[params] == variant
     return variant not in OWN.values()
@@ -45,18 +41,14 @@ def fits(variant: str, params: str) -> bool:
 @unittest.skipUnless(slh_benchmark, "requires a --benchmark build")
 class TestSlhBenchmark(unittest.TestCase):
     def test_work_bytes(self):
+        # A world offers what its signer is built with (the emulator has
+        # none: nothing): a pair that is offered fits and has its size.
         for v, variant in enumerate(VARIANTS):
             for p, params in enumerate(PARAMS):
                 size = slh_benchmark.work_bytes(v, p)
-                if variant.startswith("sha2-hw") or variant == "sha2":
-                    # The emulator has no HASH peripheral; plain sha2 is
-                    # only the host tests' reference.
-                    self.assertEqual(size, 0, variant)
-                elif variant.endswith("blake2s") and size == 0:
-                    pass  # a build without the backend (SLH_HASH_BLAKE2S)
-                elif size != 0 or params not in OPTIONAL:
-                    want = WORK_BYTES[params] if fits(variant, params) else 0
-                    self.assertEqual(size, want, (variant, params))
+                if size != 0:
+                    self.assertTrue(fits(variant, params), (variant, params))
+                    self.assertEqual(size, WORK_BYTES[params], (variant, params))
         self.assertEqual(slh_benchmark.work_bytes(len(VARIANTS), 0), 0)
         self.assertEqual(slh_benchmark.work_bytes(0, len(PARAMS)), 0)
 

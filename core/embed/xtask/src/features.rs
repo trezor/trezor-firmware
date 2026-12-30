@@ -159,14 +159,13 @@ pub fn configure_cargo(args: &ResolvedBuildArgs, cmd: &mut process::Command) -> 
         rebuild_std = true;
     }
 
-    // The Rust SLH signer (benchmark builds: rust/trezor-slh in the world
-    // that runs the signer, secmon, a kernel signer or the coreapp) is
-    // optimized on its own, the rest of the image unchanged: SLH_RUST_OPT
-    // (0, 1, 2, 3, s, z), else its variant's opt-level
-    // (rust/trezor-slh/variants.txt: SLH_RUST_VARIANT in SLH_DEFINES_SECURE,
-    // else the model's row, else smallft at z); the variant `none`: 3 in a
-    // fast build and "s" in a small one (SLH_SMALL=1), as the C signer's -O2
-    // hot paths and -Os. Its build script reads the model's row too
+    // The SLH signer (benchmark builds: rust/trezor-slh in the world that
+    // runs the signer, secmon, a kernel signer or the coreapp) is optimized
+    // on its own, the rest of the image unchanged: SLH_RUST_OPT (0, 1, 2, 3,
+    // s, z), else its variant's opt-level (rust/trezor-slh/variants.txt:
+    // SLH_RUST_VARIANT in SLH_DEFINES_SECURE, else the model's row, else
+    // smallft at z); the variant `none`: 3 in a fast build and "s" in a
+    // small one (SLH_SMALL=1). Its build script reads the model's row too
     // (SLH_RUST_MODEL).
     if args.benchmark {
         let defines = std::env::var("SLH_DEFINES_SECURE").unwrap_or_default();
@@ -224,9 +223,8 @@ pub fn configure_cargo(args: &ResolvedBuildArgs, cmd: &mut process::Command) -> 
             "--config",
             &format!("profile.release.package.trezor-slh.opt-level={value}"),
         ]);
-        // SLH_RUST_SHAKE=1 in SLH_DEFINES_SECURE: the Rust signer with its
-        // SHAKE256 backend, for SLH-DSA-SHAKE-128s (sec's slh_rust_shake;
-        // the C side reads the define).
+        // SLH_RUST_SHAKE=1 in SLH_DEFINES_SECURE: the signer with its
+        // SHAKE256 backend, for SLH-DSA-SHAKE-128s (sec's slh_rust_shake).
         if define("SLH_RUST_SHAKE").is_some_and(|v| v != "0")
             && matches!(
                 args.project.package_name(),

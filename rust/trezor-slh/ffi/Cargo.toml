@@ -1,5 +1,5 @@
 # The hash primitives the firmware image already has (trezor-crypto's
-# SHA-256 and BLAKE2, the C signer's Keccak-f[1600], which is ML-DSA's where
+# SHA-256 and BLAKE2, the image's Keccak-f[1600], which is ML-DSA's where
 # linked), for trezor-slh's `extern-primitives`: only the declarations, the
 # one place with `unsafe` (the image defines the functions,
 # core/embed/sec/slh/slh_rust_prims.c). `host-c` builds that file and

@@ -4,10 +4,5 @@ include!("../../../src/slh_rust_cfg.rs");
 
 fn main() {
     slh_rust_cfgs(false, true);
-    slh_rust_generate(
-        "../../../src/slh_rust.rs",
-        false,
-        true,
-        false,
-    );
+    slh_rust_generate("../../../src/slh_rust.rs", false, true);
 }

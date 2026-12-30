@@ -29,10 +29,9 @@ a block on the STM32U5). Instructions are not cycles either (flash wait
 states, multi-cycle loads); docs/core/misc/slh-countermeasures/cost.md
 relates the counts to the device's times.
 
-Variants and sets as core/src/apps/benchmark/slh.py numbers them: the C
-signer on the HASH peripheral 3, BLAKE2 4, Keccak-256 over ADRS 6, over
-ADRSc 7; the Rust signer 11, 9, 12, 10. Sets: 128s 0, SHRINCS 1, Bonsai 2,
-leanSPHINCS-128 3, leanSPHINCS-160 4.
+Variants and sets as core/src/apps/benchmark/slh.py numbers them: SHA-2 in
+software 0, on the HASH peripheral 1, SHAKE 2, BLAKE2 3, Keccak-256 over
+ADRSc 4. Sets: 128s 0, SHRINCS 1, Bonsai 2, leanSPHINCS-160 3.
 """
 
 import json

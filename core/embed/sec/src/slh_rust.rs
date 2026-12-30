@@ -1,19 +1,17 @@
-//! The Rust SLH signer (rust/trezor-slh) behind the C benchmark dispatcher
+//! The SLH signer (rust/trezor-slh) behind the benchmark dispatcher
 //! (sec/slh/bench/slh_secure_bench.c, `SLH_RUST`): `extern "C"` functions
-//! over the Rust API, the platform (RNG, the signer's state) and the
+//! over the crate's API, the platform (RNG, the signer's state) and the
 //! stepped sessions in this world's RAM. Benchmark builds only
 //! (`slh_rust`). The prototypes are in sec/slh/inc/sec/slh_rust.h.
 //!
 //! The C caller passes raw pointers into its work buffer (the caller's
-//! memory, alive between the calls of one benchmark, as the C signer's
-//! session assumes); they become slices here. One call at a time: the
-//! dispatcher's busy word refuses re-entry.
+//! memory, alive between the calls of one benchmark); they become slices
+//! here. One call at a time: the dispatcher's busy word refuses re-entry.
 //!
 //! What it has follows the crate's build (sec/build.rs passes trezor-slh's
 //! switches on as `slh_rust_*` cfgs; trezor-slh's `defines` feature takes
-//! them from SLH_DEFINES_SECURE, as the C signer in the same image): the
-//! schemes (SLH_HAVE_*), the HASH peripheral backend (SLH_HASH_SHA2_HW),
-//! fast or small (SLH_SMALL).
+//! them from SLH_DEFINES_SECURE): the schemes (SLH_HAVE_*), the HASH
+//! peripheral backend (SLH_HASH_SHA2_HW), fast or small (SLH_SMALL).
 
 #![allow(
     static_mut_refs,
@@ -29,9 +27,8 @@ use core::mem::MaybeUninit;
 // (signature mode) or the second pass before its comparison (the hashed
 // mode) into `sig`, which they take for the signer's own buffer; this glue
 // passes the caller's (the coreapp's, on T3W1), so a production build takes
-// the per-root or the interleaved mode (docs/core/misc/slh-countermeasures/
-// hardening.md, H11); a benchmark build may still measure them. The C stages
-// them in its own buffer (g_checked_sig).
+// the per-root or the interleaved mode; a benchmark build may still measure
+// them.
 #[cfg(all(target_os = "none", feature = "production"))]
 const _: () = assert!(
     !(trezor_slh::config::HAVE_REDUNDANT
@@ -70,26 +67,25 @@ unsafe extern "C" {
 
 // The variants (slh_secure_variant) and sets (slh_secure_params). SHA-2 on
 // the HASH peripheral (rust-sha2-hw) or in software (rust-sha2), one or the
-// other as the C's sha2-hw-reseed and sha2-opt / sha2-small.
+// other.
 #[cfg(not(slh_rust_hw))]
-const RUST_SHA2: u32 = 8;
-#[cfg(slh_rust_bonsai)]
-const RUST_BLAKE2: u32 = 9;
-#[cfg(slh_rust_leansphincs160)]
-const RUST_KECCAK_C: u32 = 10;
+const RUST_SHA2: u32 = 0;
 #[cfg(slh_rust_hw)]
-const RUST_SHA2_HW: u32 = 11;
-// FIPS 205 SHAKE256 (rust-shake, SLH_RUST_SHAKE=1): after the instances'
-// and the small C signer's ids.
+const RUST_SHA2_HW: u32 = 1;
+// FIPS 205 SHAKE256 (rust-shake, SLH_RUST_SHAKE=1).
 #[cfg(slh_rust_shake)]
-const RUST_SHAKE: u32 = 28;
+const RUST_SHAKE: u32 = 2;
+#[cfg(slh_rust_bonsai)]
+const RUST_BLAKE2: u32 = 3;
+#[cfg(slh_rust_leansphincs160)]
+const RUST_KECCAK_C: u32 = 4;
 const P_128S: u32 = 0;
 #[cfg(slh_rust_shrincs)]
 const P_SHRINCS: u32 = 1;
 #[cfg(slh_rust_bonsai)]
 const P_BONSAI: u32 = 2;
 #[cfg(slh_rust_leansphincs160)]
-const P_LEANSPHINCS160: u32 = 4;
+const P_LEANSPHINCS160: u32 = 3;
 
 /// This build's SHA-2 variant.
 #[cfg(not(slh_rust_hw))]
@@ -97,9 +93,8 @@ const SHA2: u32 = RUST_SHA2;
 #[cfg(slh_rust_hw)]
 const SHA2: u32 = RUST_SHA2_HW;
 
-/// A parameter set on its hash backend, as this signer computes it: what
-/// the C caller holds (slh_rust.h: slh_rust_set) and hands to the entry
-/// points, as it hands the C signer its slh_params and slh_hash_vt.
+/// A parameter set on its hash backend, as the signer computes it: what the
+/// C caller holds (slh_rust.h: slh_rust_set) and hands to the entry points.
 pub struct Set {
     p: &'static Params,
     variant: u8,
@@ -128,9 +123,8 @@ static SETS: &[Set] = &[
 ];
 
 // ---------------------------------------------------------------------------
-// The HASH peripheral (sha2-hw-reseed's registers, secure alias): volatile
-// MMIO in secmon or a kernel that runs the signer; the engine model in the
-// host tests.
+// The HASH peripheral (its registers, secure alias): volatile MMIO in secmon
+// or a kernel that runs the signer; the engine model in the host tests.
 // ---------------------------------------------------------------------------
 
 #[cfg(all(slh_rust_hw, not(slh_rust_hw_model)))]
@@ -141,8 +135,7 @@ mod hw {
     const HASH_BASE: usize = 0x520C_0400;
 
     unsafe extern "C" {
-        // slh_secure_bench.c: __HAL_RCC_HASH_CLK_ENABLE(), as the C
-        // backend's seed().
+        // slh_secure_bench.c: __HAL_RCC_HASH_CLK_ENABLE().
         fn slh_rust_hash_clock_enable();
     }
 
@@ -168,7 +161,7 @@ mod hw {
             unsafe { core::ptr::write_volatile((HASH_BASE + offset) as *mut u32, value) }
         }
         fn clock_enable(&self) {
-            // SAFETY: an RCC bit set, as the C does.
+            // SAFETY: an RCC bit set.
             unsafe { slh_rust_hash_clock_enable() }
         }
     }
@@ -381,13 +374,9 @@ mod hw {
 }
 
 /// The platform: the firmware's RNG over the signer's state between calls
-/// (the C's globals: the detections, the refusal marks, the RNG pool).
+/// (the detections, the refusal marks, the RNG pool).
 struct Plat(State);
 
-// Kept whole (`used`): where nothing passes the state out of line, LLVM
-// would split it into a global per field (PLAT.0, PLAT.1, ...), and the
-// fault simulation (tests/fisim/prephase_rust.py) finds it by this symbol.
-#[used]
 static mut PLAT: Plat = Plat(State::new());
 
 impl Platform for Plat {
@@ -395,8 +384,7 @@ impl Platform for Plat {
         #[cfg(slh_rust_hw_stats)]
         let t = stats::now();
         let mut r = [0u8; 4];
-        // SAFETY: the firmware's RNG into 4 bytes of ours, as the C signer's
-        // slh_rand32 (rng_get).
+        // SAFETY: the firmware's RNG into 4 bytes of ours.
         unsafe { rng_fill_buffer(r.as_mut_ptr(), r.len()) };
         #[cfg(slh_rust_hw_stats)]
         stats::add(15, stats::now().wrapping_sub(t));
@@ -405,19 +393,8 @@ impl Platform for Plat {
     fn state(&mut self) -> &mut State {
         &mut self.0
     }
-    // One count of detections for both signers, one persistent store
-    // (hardening.md H8): a Rust detection is counted and persisted by the C's
-    // counter, and the lockout reads the store through it.
-    fn fault_detected(&mut self, _count: u32) {
-        // SAFETY: no arguments; the C counter is this world's.
-        unsafe { slh_fault_note() }
-    }
-    fn fault_persisted(&mut self) -> u32 {
-        // SAFETY: as above.
-        unsafe { slh_fault_persisted() }
-    }
-    // SRAM2's ECC flags over each operation of a signature, as the C
-    // signer's (sec/slh/stm32u5/slh_memory_ecc.c).
+    // SRAM2's ECC flags over each operation of a signature
+    // (sec/slh/stm32u5/slh_memory_ecc.c).
     #[cfg(slh_rust_ecc)]
     fn memory_begin(&mut self) {
         // SAFETY: no arguments; RAMCFG is this world's (secure, privileged).
@@ -442,20 +419,9 @@ unsafe extern "C" {
     fn slh_memory_end() -> u32;
 }
 
-unsafe extern "C" {
-    fn slh_fault_note();
-    fn slh_fault_detections() -> u32;
-    fn slh_fault_persisted() -> u32;
-}
-
 fn plat() -> &'static mut Plat {
     // SAFETY: one call at a time (the dispatcher's busy word).
-    let p = unsafe { &mut *addr_of_mut!(PLAT) };
-    // The count the C keeps (its detections and this signer's, noted
-    // there): what the Rust lockout reads.
-    // SAFETY: no arguments; the C counter is this world's.
-    p.0.set_faults(unsafe { slh_fault_detections() });
-    p
+    unsafe { &mut *addr_of_mut!(PLAT) }
 }
 
 /// The build's SHA-2 backend (SHRINCS's official vectors).
@@ -469,8 +435,8 @@ fn sha2() -> &'static hw::Hw {
 }
 
 // The caller's memory as slices. The caller is this world's dispatcher,
-// trusted as the C signer's: a pointer is valid for its length and not
-// NULL, but where slh_rust.h says it may be.
+// trusted: a pointer is valid for its length and not NULL, but where
+// slh_rust.h says it may be.
 unsafe fn sl<'a>(p: *const u8, len: usize) -> &'a [u8] {
     unsafe { core::slice::from_raw_parts(p, len) }
 }
@@ -498,9 +464,9 @@ unsafe fn opt_mut<'a>(p: *mut u8, len: usize) -> Option<&'a mut [u8]> {
 }
 
 // The key at the C boundary is trezor-slh's Key itself, in the caller's
-// storage (slh_rust.h: SLH_RUST_KEY_MAX bytes), as the C signer's slh_key
-// is: the dispatcher packs and unpacks it by KEY_SK and KEY_N (INFO). Key
-// is not repr(C), so its layout is asserted here, not assumed.
+// storage (slh_rust.h: SLH_RUST_KEY_MAX bytes): the dispatcher packs and
+// unpacks it by KEY_SK and KEY_N (INFO). Its layout is asserted here, not
+// assumed.
 const KEY_SK: usize = trezor_slh::MAX_SK;
 const KEY_N: usize = trezor_slh::MAX_N;
 const _: () = {
@@ -547,7 +513,7 @@ macro_rules! with_backend {
 impl Set {
     /// The set's backend; None for a set that is not an entry of SETS (a
     /// pointer from C that is not one of ours) or a variant this build does
-    /// not have (hardening.md H24: no fallback to SHA-2).
+    /// not have (no fallback to SHA-2).
     fn backend(&self) -> Option<&'static dyn Backend> {
         if !SETS.iter().any(|s| core::ptr::eq(s, self)) {
             return None;
@@ -617,64 +583,11 @@ struct Sessions {
     kg: MaybeUninit<Keygen>,
 }
 
-#[cfg(not(slh_rust_room))]
 fn sessions() -> &'static mut Sessions {
     static mut SESSIONS: MaybeUninit<Sessions> = MaybeUninit::zeroed();
     // SAFETY: one call at a time. Zeros (reset) are a Sessions: no marks
     // set, the sessions' bytes not read until a mark is.
     unsafe { (*addr_of_mut!(SESSIONS)).assume_init_mut() }
-}
-
-/// The C dispatcher's sessions (slh/bench/slh_secure_sessions.h), by their
-/// size and alignment.
-#[cfg(slh_rust_room)]
-#[allow(non_camel_case_types, dead_code)]
-mod c_sessions {
-    include!(concat!(env!("OUT_DIR"), "/slh_sessions.rs"));
-}
-
-/// One room for this signer's sessions and the C dispatcher's
-/// (SLH_SHARED_SESSIONS): one session at a time, whoever's, and the larger
-/// of the two decides the size. A kernel that runs the signer has no RAM
-/// for both (T3T1: 28 KB, its stack in it).
-#[cfg(slh_rust_room)]
-#[repr(C)]
-pub union SessionRoom {
-    rust: core::mem::ManuallyDrop<MaybeUninit<Sessions>>,
-    c: core::mem::ManuallyDrop<MaybeUninit<c_sessions::slh_c_sessions>>,
-}
-
-/// The room, under the name the C dispatcher has for it.
-#[cfg(slh_rust_room)]
-#[allow(non_upper_case_globals)]
-#[unsafe(no_mangle)]
-pub static mut slh_session_room: MaybeUninit<SessionRoom> = MaybeUninit::zeroed();
-
-/// Whose sessions the room holds: ROOM_RUST while this signer's, 0 when
-/// the C dispatcher ended its own or takes it (its end_sessions). Outside
-/// the room, so neither reads the other's bytes as its own.
-#[cfg(slh_rust_room)]
-#[allow(non_upper_case_globals)]
-#[unsafe(no_mangle)]
-pub static mut slh_session_room_owner: u32 = 0;
-#[cfg(slh_rust_room)]
-const ROOM_RUST: u32 = 0x5253_4C48;
-
-#[cfg(slh_rust_room)]
-fn sessions() -> &'static mut Sessions {
-    // SAFETY: one call at a time (the dispatcher's busy word). The room is
-    // aligned and large enough for Sessions (a member of the union). Not
-    // this signer's: zeroed first, all of it, and zeros are a Sessions (no
-    // marks set, the sessions' bytes not read until a mark is).
-    unsafe {
-        let room = addr_of_mut!(slh_session_room);
-        if *addr_of_mut!(slh_session_room_owner) != ROOM_RUST {
-            core::ptr::write_bytes(room, 0, 1);
-            core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
-            *addr_of_mut!(slh_session_room_owner) = ROOM_RUST;
-        }
-        &mut *(room as *mut Sessions)
-    }
 }
 
 /// Ends the signing session, if one is there: dropped, which zeroes it
@@ -738,9 +651,49 @@ pub extern "C" fn slh_rust_set_of(variant: u32, params: u32) -> Option<&'static 
         .find(|s| u32::from(s.variant) == variant && u32::from(s.params) == params)
 }
 
-/// The hash-level known answers' inputs (sec/slh/bench/slh_bench.c): F, H,
-/// PRF, T over 35 nodes in uneven pieces, a chain, a WOTS leaf, into
-/// out[op]; n, or 0.
+/// A set's sizes in bytes (slh_rust.h: slh_rust_sizes).
+#[repr(C)]
+pub struct Sizes {
+    n: u16,
+    sk: u16,
+    cache: u32,
+    sig: u32,
+}
+
+/// The set's sizes into out; 1, or 0 for a set this build's limits do not
+/// hold.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn slh_rust_set_sizes(set: &'static Set, out: *mut Sizes) -> u32 {
+    let p = set.p;
+    let sig = trezor_slh::sig_bytes(p);
+    if sig == 0 {
+        return 0;
+    }
+    // SAFETY: the caller's slh_rust_sizes.
+    unsafe {
+        out.write(Sizes {
+            n: u16::from(p.n),
+            sk: p.sk_bytes() as u16,
+            cache: trezor_slh::top_cache_bytes(p) as u32,
+            sig: sig as u32,
+        })
+    };
+    1
+}
+
+/// Binds the caller's key, put together from its parts, to the set (its
+/// digest after PK.root); 1, or 0 for a set the signer does not admit.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn slh_rust_key_bind(set: &'static Set, key: *mut u8) -> u32 {
+    // SAFETY: the caller's SLH_RUST_KEY_MAX bytes, all written; a Key is
+    // bytes at the offsets asserted above (not dropped here: the caller's).
+    let k = unsafe { &mut *(key as *mut Key) };
+    u32::from(k.bind(set.p).is_ok())
+}
+
+/// The hash-level known answers (sec/slh/bench/slh_bench_vectors.h) of fixed
+/// inputs: F, H, PRF, T over 35 nodes in uneven pieces, a chain, a WOTS
+/// leaf, into out[op]; n, or 0.
 #[cfg(not(slh_rust_min))]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slh_rust_kat(set: &'static Set, out: *mut [u8; 20]) -> u32 {
@@ -929,7 +882,7 @@ pub unsafe extern "C" fn slh_rust_sign_begin(
     unsafe { slh_rust_sign_abort(sig, sig_len) };
     let k = unsafe { key_in(key) };
     // SAFETY: the caller's message and cache stay where they are while the
-    // session runs (the step calls repoint the cache, as the C does).
+    // session runs (the step calls repoint the cache).
     let (msg, tc, sig): (&[u8], Option<&'static [u8]>, &mut [u8]) = unsafe {
         (
             sl(msg, msg_len),
@@ -1275,9 +1228,7 @@ pub unsafe extern "C" fn slh_rust_leansphincs160_keygen(
     }
 }
 
-
-// Where the C's build has a scheme the Rust one does not (host tests with
-// other defines than the C's flags): the entry points refuse.
+// A scheme this build does not have: its entry points refuse.
 #[cfg(not(any(slh_rust_shrincs, slh_rust_min)))]
 mod no_shrincs {
     #[unsafe(no_mangle)]
@@ -1349,25 +1300,6 @@ pub extern "C" fn slh_rust_leansphincs160_keygen(
     0
 }
 
-// leanSPHINCS-128 is not in this signer: the C dispatcher's entry refuses.
-#[cfg(not(slh_rust_min))]
-#[unsafe(no_mangle)]
-pub extern "C" fn slh_rust_leansphincs128_keygen(
-    _: *const u8,
-    _: *mut u8,
-    _: *mut u8,
-    _: usize,
-) -> u32 {
-    0
-}
-
-// ---------------------------------------------------------------------------
-// An image of one instance calls the entry points by their names (and reads
-// SLH_RUST_INFO). One of several instances (sec/build.rs generates them,
-// slh_rust_cfg.rs) has no names for them: the C dispatcher calls it through
-// its table (slh_rust.h: slh_rust_vt).
-// ---------------------------------------------------------------------------
-
-/// What this instance is built with.
+/// What the signer is built with (slh_rust.h).
 #[unsafe(no_mangle)]
 pub static SLH_RUST_INFO: Info = INFO;

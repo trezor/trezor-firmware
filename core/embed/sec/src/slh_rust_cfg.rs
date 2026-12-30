@@ -1,4 +1,4 @@
-// The Rust SLH signer glue's cfgs (sec/src/slh_rust.rs), from trezor-slh's
+// The SLH signer glue's cfgs (sec/src/slh_rust.rs), from trezor-slh's
 // switches (its build script's DEP_TREZOR_SLH_* metadata): included by
 // sec/build.rs and the host glue's (sec/slh/tests/rust_glue/build.rs).
 // hw: the HASH peripheral is there; model: the engine model stands in.
@@ -35,7 +35,7 @@ fn slh_rust_cfgs(hw: bool, model: bool) {
                 .is_ok_and(|d| d.split_whitespace().any(|x| x == "SLH_RUST_GLUE=min")),
         ),
         // SLH_RUST=0 in SLH_DEFINES_SECURE: the benchmark build without the
-        // Rust signer (its footprint's base; slh/build.rs drops SLH_RUST).
+        // signer (its footprint's base; slh/build.rs drops SLH_RUST).
         (
             "slh_rust_off",
             std::env::var("SLH_DEFINES_SECURE")
@@ -65,8 +65,8 @@ fn slh_rust_ecc() -> bool {
 /// Writes OUT_DIR/slh_rust_gen.rs: the glue (template: sec/src/slh_rust.rs)
 /// as a module, its cfgs resolved from trezor-slh's switches
 /// (DEP_TREZOR_SLH_*). hw: the HASH peripheral is there; model: the engine
-/// model stands in; room: the C signer's session room is shared.
-fn slh_rust_generate(template: &str, hw: bool, model: bool, room: bool) {
+/// model stands in.
+fn slh_rust_generate(template: &str, hw: bool, model: bool) {
     println!("cargo::rerun-if-changed={template}");
     let src = std::fs::read_to_string(template).unwrap();
     let defines = std::env::var("SLH_DEFINES_SECURE").unwrap_or_default();
@@ -97,15 +97,9 @@ fn slh_rust_generate(template: &str, hw: bool, model: bool, room: bool) {
         ("slh_rust_have_verify", on("slh_verify")),
         ("slh_rust_ecc", slh_rust_ecc()),
         ("slh_rust_hw_model", model && stm),
-        (
-            "slh_rust_hw_stats",
-            hw && stm && def("SLH_RUST_HW_STATS=1"),
-        ),
+        ("slh_rust_hw_stats", hw && stm && def("SLH_RUST_HW_STATS=1")),
         ("slh_rust_hw", (hw || model) && stm),
         ("slh_rust_min", def("SLH_RUST_GLUE=min")),
-        // The C signer's session room, shared (sec/slh/build.rs:
-        // SLH_SHARED_SESSIONS; never the host glue).
-        ("slh_rust_room", room),
     ];
     for (c, v) in cfgs {
         // Word-bounded: slh_rust_hw is a prefix of slh_rust_hw_model.
@@ -126,7 +120,8 @@ fn slh_rust_generate(template: &str, hw: bool, model: bool, room: bool) {
         out.push_str(rest);
         b = out;
     }
-    let out = format!("/// The Rust signer's glue.\n#{attrs}\npub mod slh_rust_single {{\n{b}\n}}\n");
+    let out =
+        format!("/// The SLH signer's glue.\n#{attrs}\npub mod slh_rust_single {{\n{b}\n}}\n");
     let dir = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
     std::fs::write(dir.join("slh_rust_gen.rs"), out).unwrap();
 }

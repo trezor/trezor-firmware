@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""The signers in their world, as the image runs them: the secure benchmark's
+"""The signer in its world, as the image runs it: the secure benchmark's
 entry (slh_secure_bench.c, slh_bench_local) in the world's own ELF, on the
-world's own stack section, in Unicorn (layer 2 of the fault tests:
-fisim/README.md). The HASH peripheral is the engine model of
+world's own stack section, in Unicorn. The HASH peripheral is the engine model of
 hw_wots_unicorn.py (SHA-256 of the bytes written, the flags always ready),
 the RNG a stand-in; a world without the peripheral computes its SHA-2 in
 its own code.
@@ -31,10 +30,9 @@ What is checked, per operation:
   the result   keygen, a signature, a redundant signature in steps and its
                verification succeed.
 
-Operations on 128s (0), for the C signer's SHA-2 variant and the Rust
-signer's in this image unless given (variant:params): on the HASH
-peripheral (3, 11) or in software (5 or 1, 8). Exits 1 on a residue, an
-overflow or a failed operation.
+Operations on 128s (0), for the image's SHA-2 variant unless given
+(variant:params): on the HASH peripheral (1) or in software (0). Exits 1 on
+a residue, an overflow or a failed operation.
 """
 
 import hashlib
@@ -72,7 +70,7 @@ PAINT = 0xA5
 # (4).
 WORLDS = {1: ("kernel", 256), 2: ("secmon", 64), 4: ("coreapp", 4096)}
 GUARD = 0x4000  # below the stack section: a write there is an overflow
-SCRUB_FRAME = 32  # the scrub routine's saved registers, not the signers'
+SCRUB_FRAME = 32  # the scrub routine's saved registers, not the signer's
 OPS = dict(
     WHERE=7,
     WORK_BYTES=0,
@@ -306,14 +304,13 @@ def main():
     m = Machine(argv[0])
     pairs = [tuple(int(x) for x in a.split(":")) for a in argv[1:]]
     if not pairs:
-        # This image's SHA-2 variant of the C signer and of the Rust one: on
-        # the HASH peripheral, else in software.
-        for candidates in ((3, 5, 1), (11, 8)):
-            for v in candidates:
-                wb, _ = m.run_once((OPS["WORK_BYTES"], v, 0, 0, 0), scrub=True)
-                if 0 < wb <= WORK_SIZE:
-                    pairs.append((v, 0))
-                    break
+        # This image's SHA-2 variant: on the HASH peripheral, else in
+        # software.
+        for v in (1, 0):
+            wb, _ = m.run_once((OPS["WORK_BYTES"], v, 0, 0, 0), scrub=True)
+            if 0 < wb <= WORK_SIZE:
+                pairs.append((v, 0))
+                break
     # The world, from a variant the image has (an unknown one answers 0).
     where = 0
     for v, p in pairs:

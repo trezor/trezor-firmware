@@ -18,7 +18,9 @@
  */
 
 // SRAM2's ECC flags over each of the signer's operations (slh_memory_begin,
-// slh_memory_errors, slh_memory_end in slh_sign.h). The signer's session and
+// slh_memory_errors and slh_memory_end, called by sec/src/slh_rust.rs: the
+// signer's Platform::memory_begin, memory_errors and memory_end). The
+// signer's session and
 // stack live in SRAM2 in each world that signs on the STM32U5 (T3W1 and D002
 // secmon at 0x300C0000, the T3B1, T3T1 and D003 kernels), and the option
 // bytes keep SRAM2's ECC on (SECDED per 32-bit word). The hardware corrects
@@ -43,9 +45,14 @@
 // RAM is SRAM3, ECC off), three or more bits in one word, and registers.
 // (docs/core/misc/slh-countermeasures/hardening.md, H5.)
 
+#include <stdbool.h>
+#include <stdint.h>
+
 #include <trezor_bsp.h>
 
-#include <sec/slh_sign.h>
+void slh_memory_begin(void);
+uint32_t slh_memory_errors(void);
+uint32_t slh_memory_end(void);
 
 #define FLAGS (RAMCFG_ISR_SEDC | RAMCFG_ISR_DED)
 

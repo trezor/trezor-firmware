@@ -6,8 +6,8 @@
 //!   and memzero, called as they are: [`Sha256Ctx`] and [`HmacSha256Ctx`]
 //!   are its contexts (core/embed/sec/slh/slh_rust_prims.c asserts their
 //!   layout), so the crate keeps no buffering or padding code of its own;
-//! - the compressions of slh_rust_prims.c (SHA-256, BLAKE2) and the C
-//!   signer's Keccak-f\[1600\].
+//! - the compressions of slh_rust_prims.c (SHA-256, BLAKE2) and the image's
+//!   Keccak-f\[1600\] (core/embed/sec/slh/slh_keccak.c).
 //!
 //! The C reads and writes exactly the sizes passed and keeps nothing.
 
@@ -173,13 +173,13 @@ unsafe extern "C" {
     /// BLAKE2s compression, as above (trezor-crypto's blake2s).
     #[link_name = "slh_prim_blake2s_compress"]
     pub safe fn blake2s_compress(h: &mut [u32; 8], block: &[u8; 64], t: u64, last: u32);
-    /// Keccak-f[1600] on 25 little-endian lanes (the C signer's, ML-DSA's
-    /// where the image links it).
+    /// Keccak-f[1600] on 25 little-endian lanes (the image's: ML-DSA's
+    /// where it is linked).
     #[link_name = "slh_keccak_f1600"]
     pub safe fn keccak_f1600(state: &mut [u64; 25]);
     /// Keccak-256 of PK.seed (20 bytes) || ADRSc (22) || `inlen` (20, 24 or
     /// 40) bytes of `input`, its first 20 bytes into `out`: leanSPHINCS-160's
-    /// one-block F, H and WOTS+C hashes on the C's Thumb-2 Keccak
+    /// one-block F, H and WOTS+C hashes on the image's Thumb-2 Keccak
     /// (slh_keccak_xkcp.c; device builds unless SLH_KECCAK_NATIVE_THASH=0).
     #[link_name = "slh_keccak_bi_thash_20"]
     fn c_keccak_bi_thash_20(

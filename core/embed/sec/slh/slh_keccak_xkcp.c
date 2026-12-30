@@ -22,9 +22,18 @@
 // of a lane in one word, the odd bits in the next), the permutation, and
 // back. The conversions are XKCP's (KeccakP-1600-inplace32BI.c, CC0).
 
-#include <string.h>
+#include <stddef.h>
+#include <stdint.h>
 
-#include <sec/slh_hash.h>
+// The ADRSc length.
+#define SLH_ADRS_COMPRESSED 22
+// A buffer that -ftrivial-auto-var-init need not zero: every word read is
+// written first.
+#if defined(__clang__) || (defined(__GNUC__) && __GNUC__ >= 12)
+#define SLH_UNINIT __attribute__((uninitialized))
+#else
+#define SLH_UNINIT
+#endif
 
 void KeccakP1600_Permute_24rounds(uint32_t state[50]);
 

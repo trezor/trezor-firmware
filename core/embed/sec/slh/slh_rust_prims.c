@@ -25,7 +25,7 @@
 //   memzero, called as they are on contexts the Rust declares: nothing here
 //   but the check of their layout;
 // - the SHA-256 and BLAKE2 compressions below (trezor-crypto's, shared with
-//   the rest of the image), and slh_keccak_f1600 (slh_hash_keccak.c: ML-DSA's
+//   the rest of the image), and slh_keccak_f1600 (slh_keccak.c: ML-DSA's
 //   Keccak-f[1600] where the image links it).
 // SLH_PRIM_HOST: the host build of that crate's tests, Keccak from
 // trezor-crypto's sha3.c.

@@ -60,9 +60,9 @@ mod unit_properties;
 include!("src/slh_rust_cfg.rs");
 
 fn main() -> Result<()> {
-    // The Rust SLH signer's glue (sec/src/slh_rust.rs) compiles what
-    // trezor-slh has (its build script's switches, from SLH_DEFINES_SECURE).
-    // The HASH peripheral backend where the C one is (slh/build.rs).
+    // The SLH signer's glue (sec/src/slh_rust.rs) compiles what trezor-slh
+    // has (its build script's switches, from SLH_DEFINES_SECURE). The HASH
+    // peripheral backend in privileged secure code on the STM32U5.
     let hw = cfg!(feature = "secure_mode")
         && cfg!(feature = "kernel_mode")
         && cfg!(feature = "hash_processor")
@@ -77,7 +77,7 @@ fn main() -> Result<()> {
         println!("cargo::rustc-cfg=slh_rust_off");
     }
     if rust_feature && slh::rust_here() {
-        slh_rust_generate("src/slh_rust.rs", hw, false, slh::rust_room());
+        slh_rust_generate("src/slh_rust.rs", hw, false);
     }
     xbuild::build(|lib| {
         lib.import_lib("sys")?;

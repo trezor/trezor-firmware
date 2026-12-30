@@ -19,15 +19,15 @@
 
 #pragma once
 
-// The Rust SLH signer (rust/trezor-slh) in this world, for the benchmark's
-// Rust variants (SLH_RUST: sec/src/slh_rust.rs). Its caller is trusted as
-// the C signer's is (slh_sign.h): a pointer is valid for its length and
-// not NULL, but where noted (a cache: none; opt_rand: deterministic; an
-// abort's signature: none to wipe). Variants and sets are the
-// slh_secure_variant and slh_secure_params ids. A key is the signer's own
-// (trezor_slh::Key, as the C signer's slh_key) in SLH_RUST_KEY_MAX bytes of
-// the caller's: SK.seed and SK.prf in key_sk bytes each, then PK.seed and
-// PK.root in key_n bytes each (slh_rust_info), the rest of each zero. pk is
+// The Rust SLH signer (rust/trezor-slh) in this world, behind the benchmark
+// dispatcher (sec/src/slh_rust.rs). Its caller is trusted: a pointer is
+// valid for its length and not NULL, but where noted (a cache: none;
+// opt_rand: deterministic; an abort's signature: none to wipe). Variants
+// and sets are the slh_secure_variant and slh_secure_params ids. A key is
+// the signer's own (trezor_slh::Key) in SLH_RUST_KEY_MAX bytes of the
+// caller's: SK.seed and SK.prf in key_sk bytes each, then PK.seed and
+// PK.root in key_n bytes each (slh_rust_info), the rest of each zero, then
+// the digest of the set it signs with (key_bind writes it). pk is
 // PK.seed || PK.root.
 //
 // An int32_t result is above 0 when done (1, a length or a progress), else
@@ -40,10 +40,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// SLH_RUST_GLUE=min in the defines: the production-shaped glue of an image
-// with one instance (keygen, signing in steps, verify; SLH_RUST_MIN marks
-// their entry points below), to measure the signer alone. The dispatcher
-// refuses the rest.
+// SLH_RUST_GLUE=min in the defines: the production-shaped glue (keygen,
+// signing in steps, verify; SLH_RUST_MIN marks their entry points below),
+// to measure the signer alone. The dispatcher refuses the rest.
 #define SLH_RUST_GLUE_min 1
 #define SLH_RUST_GLUE_IS_(x) SLH_RUST_GLUE_##x
 #define SLH_RUST_GLUE_IS(x) SLH_RUST_GLUE_IS_(x)
@@ -53,12 +52,12 @@
 #define SLH_RUST_MIN 0
 #endif
 
-// A parameter set on its hash backend as an instance computes it
+// A parameter set on its hash backend as the signer computes it
 // (slh_rust.rs, Set): from set_of() (NULL: none), for the calls that take
 // it.
 typedef struct slh_rust_set slh_rust_set;
 
-// What an instance is built with: SLH_SECURE_FEATURE_* bits, and its key's
+// What the signer is built with: SLH_SECURE_FEATURE_* bits, and its key's
 // layout.
 typedef struct {
   uint32_t features;
@@ -66,28 +65,42 @@ typedef struct {
   uint8_t key_n;
 } slh_rust_info;
 
+// A set's sizes in bytes: n, SK.seed and SK.prf, the top cache, the
+// signature.
+typedef struct {
+  uint16_t n;
+  uint16_t sk;
+  uint32_t cache;
+  uint32_t sig;
+} slh_rust_sizes;
+
 #define SLH_RUST_KEY_MAX 160
 
 // The entry points, F(result, name, parameters); in SLH_RUST_MIN builds
 // only those of SLH_RUST_ENTRIES_MIN exist.
 //
+// set_sizes: the set's sizes; 1.
+// key_bind: binds a key put together from its parts to the set (the set's
+// digest after PK.root); 1.
 // stat, stat_add: the HASH backend's counters with SLH_RUST_HW_STATS=1
 // (slh_rust.rs, stats): 0 operation cycles, 1 digests, 2/3 thash
 // cycles/calls, 4/5 T stream, 6/7 chain slot, 8/9 WOTS leaf, 10/11 FORS
 // leaf, 12/13 FORS tree, 14 SR polls, 15 RNG cycles; stat(0xff) resets.
-// kat: F, H, PRF, T35, chain and WOTS leaf of slh_bench_run's fixed inputs
-// into out[op]; n.
+// kat: F, H, PRF, T35, chain and WOTS leaf of fixed inputs into out[op]; n.
 // keygen: the key of seed, the top cache filled (cache NULL: none); 1.
-// sign: mode 0 fast, 1 redundant, 2 verified; the signature's length.
-// sign_begin, _step, _finish, _abort: signing in steps (steps: SLH_STEPS_*
-// bits): the total progress, the progress done after a step, the
-// signature's length at the end (0: unfinished).
+// sign: mode 0 fast (one pass), 1 redundant, 2 verified; the signature's
+// length.
+// sign_begin, _step, _finish, _abort: signing in steps (steps: 1 all of
+// FORS in the first step, 2 redundant): the total progress, the progress
+// done after a step, the signature's length at the end (0: unfinished).
 // keygen_begin, _step, _finish, _abort: keygen in steps alike; its step and
 // finish give 0 with no session.
-// shrincs_*, bonsai_*, leansphincs160_keygen, leansphincs128_keygen: the
-// schemes, for their official vectors.
+// shrincs_*, bonsai_*, leansphincs160_keygen: the schemes, for their
+// official vectors.
 #define SLH_RUST_ENTRIES_MIN(F)                                            \
   F(const slh_rust_set *, set_of, (uint32_t variant, uint32_t params))     \
+  F(uint32_t, set_sizes, (const slh_rust_set *set, slh_rust_sizes *out))   \
+  F(uint32_t, key_bind, (const slh_rust_set *set, uint8_t *key))           \
   F(int32_t, keygen,                                                       \
     (const slh_rust_set *set, const uint8_t *seed, size_t seed_len,        \
      uint8_t *key, uint8_t *cache, size_t cache_len))                      \
@@ -134,20 +147,17 @@ typedef struct {
     (const uint8_t *pk, const uint8_t *msg, size_t msg_len,                   \
      const uint8_t *ctx, size_t ctx_len, const uint8_t *sig, size_t sig_len)) \
   F(uint32_t, leansphincs160_keygen,                                          \
-    (const uint8_t *seed, uint8_t *key, uint8_t *cache, size_t cache_len))    \
-  F(uint32_t, leansphincs128_keygen,                                          \
     (const uint8_t *seed, uint8_t *key, uint8_t *cache, size_t cache_len))
 
-// Why a Rust variant's last operation failed (SLH_SECURE_OP_LAST_ERROR; the
-// dispatcher makes it of the results): bits 28..31 the operation (1 keygen,
-// 2 sign, 3 verify, 4..6 sign begin, step, finish, 7..9 keygen begin, step,
-// finish, 10 check, 11 hash-level known answers, 12 official vectors),
-// 24..27 the reason (1..11 as above; 0 refused before signing, 12
-// unfinished, 13 signature differs, 14 PK.root differs, 15 rejected /
-// differs), 12..23 the step (stepped: steps run; known answers: the
-// operation), 0..11 the progress then, per mille. 0: none.
+// Why the last operation failed (SLH_SECURE_OP_LAST_ERROR; the dispatcher
+// makes it of the results): bits 28..31 the operation (1 keygen, 2 sign,
+// 3 verify, 4..6 sign begin, step, finish, 7..9 keygen begin, step, finish,
+// 10 check, 11 hash-level known answers, 12 official vectors), 24..27 the
+// reason (1..11 as above; 0 refused before signing, 12 unfinished, 13
+// signature differs, 14 PK.root differs, 15 rejected / differs), 12..23 the
+// step (stepped: steps run; known answers: the operation), 0..11 the
+// progress then, per mille. 0: none.
 
-// The image's one instance: its entry points by name.
 extern const slh_rust_info SLH_RUST_INFO;
 #define SLH_RUST_F(result, name, parameters) result slh_rust_##name parameters;
 SLH_RUST_ENTRIES_MIN(SLH_RUST_F)
@@ -156,5 +166,5 @@ SLH_RUST_ENTRIES_FULL(SLH_RUST_F)
 #endif
 #undef SLH_RUST_F
 
-// The HASH peripheral's clock (slh_secure_bench.c), for the Rust backend.
+// The HASH peripheral's clock (slh_secure_bench.c), for the HASH backend.
 void slh_rust_hash_clock_enable(void);

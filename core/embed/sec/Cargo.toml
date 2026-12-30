@@ -14,10 +14,9 @@ models.workspace = true
 rtl.workspace = true
 sys.workspace = true
 
-# The Rust SLH signer next to the C one in benchmark builds (slh_rust),
-# configured as the C signer in the same image: the countermeasures, the
-# schemes, the HASH peripheral backend and fast / small from the
-# C's defines (SLH_DEFINES_SECURE, trezor-slh's `defines`; unset, the C's
+# The SLH signer in benchmark builds (slh_rust), configured by the build's
+# defines: the countermeasures, the schemes, the HASH peripheral backend and
+# fast / small (SLH_DEFINES_SECURE, trezor-slh's `defines`; unset, its
 # defaults).
 [dependencies.trezor-slh]
 path = "../../../rust/trezor-slh"
@@ -67,7 +66,7 @@ optiga = ["sys/i2c_bus", "time_estimate"]
 optiga_testing = []
 production = [
     "sys/production",
-    # The Rust signer's half of the rule: redundant signing only.
+    # The SLH signer's rule: redundant signing only.
     "trezor-slh?/production",
 ]
 rdi = []
@@ -75,27 +74,25 @@ secmon_verification = []
 secret = []
 secure_aes = []
 slh_bench = []
-# The Rust signer (rust/trezor-slh) next to the C one in the benchmark
-# (sec/src/slh_rust.rs): its variants rust-sha2-hw (the HASH peripheral) or
-# rust-sha2 (software), rust-blake2, rust-keccak-c. Every benchmark build of
-# every project has the feature; the glue is built only in the world that
-# runs the signer (secmon, the kernel of a slh_kernel_signer model, else the
-# coreapp: slh/build.rs, rust_here), where it shares the C sessions' room.
+# The SLH signer (rust/trezor-slh) in the benchmark (sec/src/slh_rust.rs):
+# its variants rust-sha2-hw (the HASH peripheral) or rust-sha2 (software),
+# rust-blake2, rust-keccak-c. Every benchmark build of every project has the
+# feature; the glue is built only in the world that runs the signer (secmon,
+# the kernel of a slh_kernel_signer model, else the coreapp: slh/build.rs,
+# rust_here).
 slh_rust = ["dep:trezor-slh"]
-# FIPS 205 SLH-DSA-SHAKE-128s on the Rust signer too (its SHAKE256 backend,
-# the benchmark's variant rust-shake): off by default, xtask turns it on
-# for SLH_RUST_SHAKE=1 in SLH_DEFINES_SECURE. (The C signer has the set
-# with SLH_HASH_KECCAK=1.)
+# FIPS 205 SLH-DSA-SHAKE-128s too (the signer's SHAKE256 backend, the
+# benchmark's variant rust-shake): off by default, xtask turns it on for
+# SLH_RUST_SHAKE=1 in SLH_DEFINES_SECURE.
 slh_rust_shake = ["slh_rust", "trezor-slh?/shake"]
-# The signer itself (sec/slh): only where it runs, secmon (or the coreapp of
-# a model without secmon); the kernel only forwards the calls to secmon.
+# The signer's world: secmon (or the coreapp of a model without secmon); the
+# kernel only forwards the calls to secmon.
 slh_signer = ["slh_bench"]
 # A model without secmon whose kernel runs the signer on the HASH peripheral;
 # its coreapp then calls it through the syscall, as on a secmon model.
 slh_kernel_signer = []
 # The model has secmon (its signer); without, the coreapp runs it.
 secmon_layout = []
-slh_profile_128s_shrincs = []
 storage = ["time_estimate"]
 storage_insecure_testing_mode = []
 suspend = []

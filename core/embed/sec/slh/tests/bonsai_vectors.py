@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Turn the ZIP 274 reference vectors (valargroup/bonsai vectors/kat.json)
-into lines for test_bonsai.c, "-" for an empty field:
+into lines for the signer's tests (rust/trezor-slh/tests/official.rs), "-"
+for an empty field:
 
   PARAM  <parameter block> <its BLAKE2b>
   KEY    <name> <mode 0|1> <secret> <S> <SK.seed> <SK.prf> <public key>
