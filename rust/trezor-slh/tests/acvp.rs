@@ -99,7 +99,7 @@ fn acvp_siggen() {
                 skipped += 1;
                 continue;
             };
-            let key = Key::from_bytes(p, &unhex(t.get("sk").unwrap().str())).unwrap();
+            let key = Key::from_bytes(p, b, &unhex(t.get("sk").unwrap().str())).unwrap();
             let rnd = (!det).then(|| unhex(t.get("additionalRandomness").unwrap().str()));
             let want = unhex(t.get("signature").unwrap().str());
             let len = common::sign1(

@@ -32,9 +32,11 @@
 //!   leanSPHINCS-160);
 //! - `memory-check`: the platform's memory-error flags are cleared before
 //!   and read after each operation ([`Platform`]);
-//! - the set bound to the key (always built): only a set the build lists
-//!   ([`params`]) and the key records ([`Key::set_digest`]) is signed with,
-//!   checked at begin, at every step and again as the signature ends.
+//! - the set and the hash bound to the key (always built): only a set the
+//!   build lists ([`params`]) and a backend's function family
+//!   ([`hash::suite`]) that the key records ([`Key::set_digest`]) are
+//!   signed with, checked at begin, at every step and again as the
+//!   signature ends.
 //!
 //! A refused signature leaves nothing: the caller's buffer and the session
 //! are zeroed.
@@ -202,9 +204,11 @@ pub struct Key {
     pub pk_seed: [u8; MAX_N],
     /// PK.root (n bytes used).
     pub pk_root: [u8; MAX_N],
-    /// The digest of the set the key was made for ([`Params::digest`]):
-    /// keygen writes it, [`Key::from_bytes`] and [`Key::bind`] for a key put
-    /// together from its parts; signing refuses a set whose digest differs.
+    /// The key's record of what it was made for: a digest of the set
+    /// ([`Params::digest`]) and of the backend's function family
+    /// ([`Backend::suite`]). Keygen writes it, [`Key::from_bytes`] and
+    /// [`Key::bind`] for a key put together from its parts; signing refuses
+    /// a set or a family that gives another record (hardening.md H24, H33).
     pub set_digest: [u8; 32],
 }
 
@@ -220,17 +224,19 @@ impl Key {
         }
     }
 
-    /// Binds a key put together from its parts to set `p`: an error, and
-    /// the digest cleared, for a set that is not admissible.
-    pub fn bind(&mut self, p: &Params) -> Result<(), Error> {
+    /// Binds a key put together from its parts to set `p` on backend `b`
+    /// (its function family, [`Backend::suite`]): an error, and the record
+    /// cleared, for a set that is not admissible or a backend that names no
+    /// family.
+    pub fn bind<B: Backend + ?Sized>(&mut self, p: &Params, b: &B) -> Result<(), Error> {
         self.set_digest = [0; 32];
-        self.set_digest = p.admitted().ok_or(Error::InvalidParams)?;
+        self.set_digest = p.key_record(b).ok_or(Error::InvalidParams)?;
         Ok(())
     }
 
     /// A key from its FIPS 205 encoding SK.seed || SK.prf || PK.seed ||
     /// PK.root.
-    pub fn from_bytes(p: &Params, sk: &[u8]) -> Result<Self, Error> {
+    pub fn from_bytes<B: Backend + ?Sized>(p: &Params, b: &B, sk: &[u8]) -> Result<Self, Error> {
         let (n, sl) = (usize::from(p.n), p.sk_bytes());
         if n > MAX_N || sl > MAX_SK || sk.len() != 2 * sl + 2 * n {
             return Err(Error::BadLength);
@@ -240,7 +246,7 @@ impl Key {
         k.sk_prf[..sl].copy_from_slice(&sk[sl..2 * sl]);
         k.pk_seed[..n].copy_from_slice(&sk[2 * sl..2 * sl + n]);
         k.pk_root[..n].copy_from_slice(&sk[2 * sl + n..]);
-        k.bind(p)?;
+        k.bind(p, b)?;
         Ok(k)
     }
 }

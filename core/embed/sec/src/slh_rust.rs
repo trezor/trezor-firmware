@@ -227,6 +227,9 @@ mod stats {
         fn name(&self) -> &'static str {
             self.0.name()
         }
+        fn suite(&self) -> u32 {
+            self.0.suite()
+        }
         fn adrs_layout(&self) -> trezor_slh::AdrsLayout {
             self.0.adrs_layout()
         }
@@ -640,14 +643,15 @@ pub unsafe extern "C" fn slh_rust_set_sizes(set: &'static Set, out: *mut Sizes) 
     1
 }
 
-/// Binds the caller's key, put together from its parts, to the set (its
-/// digest after PK.root); 1, or 0 for a set the signer does not admit.
+/// Binds the caller's key, put together from its parts, to the set and its
+/// backend's hash family (the record after PK.root); 1, or 0 for a set the
+/// signer does not admit or has no backend for.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slh_rust_key_bind(set: &'static Set, key: *mut u8) -> u32 {
     // SAFETY: the caller's SLH_RUST_KEY_MAX bytes, all written; a Key is
     // bytes at the offsets asserted above (not dropped here: the caller's).
     let k = unsafe { &mut *(key as *mut Key) };
-    u32::from(k.bind(set.p).is_ok())
+    u32::from(with_backend!(set, b => k.bind(set.p, b).is_ok(), false))
 }
 
 /// The hash-level known answers (sec/slh/bench/slh_bench_vectors.h) of fixed

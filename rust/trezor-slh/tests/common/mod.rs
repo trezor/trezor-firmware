@@ -297,6 +297,8 @@ pub struct FaultBackend<'a> {
     pub calls: Cell<u64>,
     pub fault_at: Cell<u64>,
     pub fired: Cell<u64>,
+    /// The backend names no function family.
+    pub no_family: Cell<bool>,
 }
 
 impl<'a> FaultBackend<'a> {
@@ -306,6 +308,7 @@ impl<'a> FaultBackend<'a> {
             calls: Cell::new(0),
             fault_at: Cell::new(u64::MAX),
             fired: Cell::new(0),
+            no_family: Cell::new(false),
         }
     }
 
@@ -333,6 +336,15 @@ impl<'a> FaultBackend<'a> {
 impl Backend for FaultBackend<'_> {
     fn name(&self) -> &'static str {
         "fault"
+    }
+    // The wrapped backend's functions, its family too (hardening.md H33),
+    // unless a test takes it away.
+    fn suite(&self) -> u32 {
+        if self.no_family.get() {
+            0
+        } else {
+            self.inner.suite()
+        }
     }
     fn adrs_layout(&self) -> AdrsLayout {
         self.inner.adrs_layout()

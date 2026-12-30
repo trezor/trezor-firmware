@@ -290,6 +290,30 @@ impl Params {
         let known = known || test_admitted(&digest);
         known.then_some(digest)
     }
+
+    /// What a key of this set on backend `b` records ([`key_commit`]); None
+    /// for a set the build does not admit or a backend that names no
+    /// function family.
+    pub(crate) fn key_record<B: Backend + ?Sized>(&self, b: &B) -> Option<[u8; 32]> {
+        let suite = b.suite();
+        self.admitted()
+            .filter(|_| suite != 0)
+            .map(|digest| key_commit(&digest, suite))
+    }
+}
+
+/// What a key records (`Key::set_digest`): SHA-256 of a tag, the set's
+/// digest and the backend's function family ([`crate::hash::suite`]), so
+/// that the key is bound to the set and to the functions it is signed with,
+/// not to one implementation (hardening.md H24, H33).
+pub(crate) fn key_commit(set_digest: &[u8; 32], suite: u32) -> [u8; 32] {
+    let mut h = crate::hash::sha256::Sha256::new();
+    h.update(b"SLH key v1");
+    h.update(set_digest);
+    h.update(&suite.to_be_bytes());
+    let mut out = [0u8; 32];
+    h.finalize_into(&mut out);
+    out
 }
 
 /// Host tests only: sets of their own (small trees) admitted by digest.

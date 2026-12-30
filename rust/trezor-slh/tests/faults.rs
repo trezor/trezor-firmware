@@ -594,6 +594,68 @@ fn set_reference_and_record() {
     }
 }
 
+/// The backend (hardening.md H33): a key made on SHA-2 is refused when
+/// signed on SHAKE, another function family; an implementation of the same
+/// family (the HASH peripheral backend, on its engine model) signs with it;
+/// a backend that names no family makes no key and signs with none.
+#[test]
+fn backend_family() {
+    let p = &trezor_slh::PARAMS_128S;
+    let ks: Vec<u8> = (0..48).map(|i| (i * 3 + 7) as u8).collect();
+    let key = trezor_slh::keygen(p, &Sha2, &ks, None).unwrap();
+    let mode = if config::HAVE_REDUNDANT {
+        SignMode::Redundant
+    } else {
+        SignMode::Fast
+    };
+    let sign = |b: &dyn Backend| {
+        let mut sig = vec![0xaau8; p.sig_bytes()];
+        let mut plat = Mock::new();
+        let r = trezor_slh::sign_checked(
+            p,
+            b,
+            &mut *plat,
+            mode,
+            &key,
+            b"backend",
+            Some(&ks[..16]),
+            None,
+            &mut sig,
+        );
+        assert!(r.is_ok() || sig.iter().all(|&x| x == 0), "bytes left");
+        (r, sig)
+    };
+    let (r, good) = sign(&Sha2);
+    assert_eq!(r, Ok(p.sig_bytes()), "the key's own family");
+    let (r, _) = sign(&trezor_slh::Shake);
+    assert_eq!(
+        r,
+        Err(Error::Fault),
+        "signed on another family than the key's"
+    );
+    #[cfg(slh_stm32_hash)]
+    {
+        use trezor_slh::hash::stm32_hash::{Stm32Hash, model::EngineModel};
+        let hw = Box::new(Stm32Hash::new(EngineModel::new()));
+        let (r, sig) = sign(&*hw);
+        assert_eq!(r, Ok(p.sig_bytes()), "the same family, implemented again");
+        assert!(sig == good);
+    }
+    // A backend that names no family (the fault wrapper around one, its
+    // family taken away).
+    let none = FaultBackend::new(FAULT_INNER);
+    none.no_family.set(true);
+    assert!(
+        trezor_slh::keygen(p, &none, &ks, None).is_err(),
+        "a key on a backend that names no family"
+    );
+    let mut k = Key::zero();
+    assert!(k.bind(p, &none).is_err(), "bound to no family");
+    let (r, _) = sign(&none);
+    assert_eq!(r, Err(Error::Fault), "signed on a backend with no family");
+    let _ = good;
+}
+
 /// The parameter set: a changed copy of a set is not admissible (keygen
 /// refuses it, a key cannot be bound to it), an exact copy is the same set;
 /// signing under a set other than the key's is refused.
@@ -608,7 +670,10 @@ fn parameter_set() {
         "keygen under a changed set"
     );
     let mut k = Key::zero();
-    assert!(k.bind(&lower).is_err(), "a key bound to a changed set");
+    assert!(
+        k.bind(&lower, &Sha2).is_err(),
+        "a key bound to a changed set"
+    );
     let key = trezor_slh::keygen(p, &Sha2, &ks, None).unwrap();
     // The check is in begin, which every mode goes through.
     let mode = if config::HAVE_REDUNDANT {

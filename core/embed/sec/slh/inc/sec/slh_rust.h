@@ -27,7 +27,8 @@
 // the signer's own (trezor_slh::Key) in SLH_RUST_KEY_MAX bytes of the
 // caller's: SK.seed and SK.prf in key_sk bytes each, then PK.seed and
 // PK.root in key_n bytes each (slh_rust_info), the rest of each zero, then
-// the digest of the set it signs with (key_bind writes it). pk is
+// its record of the set and the hash family it signs with (key_bind writes
+// it). pk is
 // PK.seed || PK.root.
 //
 // An int32_t result is above 0 when done (1, a length or a progress), else

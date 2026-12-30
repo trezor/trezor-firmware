@@ -47,6 +47,9 @@ impl Backend for Sha2 {
             "sha2-opt"
         }
     }
+    fn suite(&self) -> u32 {
+        crate::hash::suite::SHA2
+    }
 
     #[inline]
     fn adrs_layout(&self) -> AdrsLayout {

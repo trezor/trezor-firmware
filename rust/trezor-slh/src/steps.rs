@@ -35,14 +35,16 @@
 //! - `memory-check`: each operation (begin, every step) is a window of the
 //!   platform's memory-error flags ([`Platform::memory_begin`],
 //!   [`Platform::memory_end`]); an error in a window refuses.
-//! - the set bound to the key (always built): only a set the build lists
-//!   is signed with, and only the one the key records (keygen wrote its
-//!   digest into the key). Begin checks both before the set's first use;
-//!   every step holds the session's reference to the set to the copy begin
-//!   stored (`params_intact`); and the set is hashed again through that
-//!   reference, against the key's record, before pass 2 writes a unit and
-//!   in the last step (`set_intact`). A fault that swapped the table would
-//!   else give two passes that agree on it.
+//! - the set and the hash bound to the key (always built): only a set the
+//!   build lists is signed with, on a backend that names its function
+//!   family, and only the set and family the key records (keygen wrote a
+//!   digest of both into the key). Begin checks them before their first
+//!   use; every step holds the session's reference to the set to the copy
+//!   begin stored (`params_intact`); and the set is hashed again through
+//!   that reference, and the backend asked its family again, against the
+//!   key's record, before pass 2 writes a unit and in the last step
+//!   (`set_intact`). A fault that swapped the table or the hash would else
+//!   give two passes that agree on it.
 //!
 //! The key's secret seed is the other value both passes share (the hash
 //! context is built once, in begin). The top layer ties it to PK.root: the
@@ -182,8 +184,9 @@ pub struct SessionData {
     // The session's reference to the set, inverted, as begin stored it:
     // every step holds the reference to it (`params_intact`).
     p_inv: usize,
-    // The key's record of its set as begin copied it: the set the session
-    // signs with, hashed again, must be it (`set_intact`).
+    // The key's record of its set and hash family as begin copied it: the
+    // set and the backend the session signs with, asked again, must give it
+    // (`set_intact`).
     set_digest: [u8; 32],
     // The key's hash context. Zeroed with the rest: its own Drop never
     // runs.
@@ -390,7 +393,12 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         // by a fault or by its caller, is refused. p is the session's own
         // reference, the one every computation reads: the steps hold it to
         // p_inv, and the set is hashed again through it (`set_intact`).
-        if p.admitted() != Some(key.set_digest) {
+        // The backend's function family the key's too (hardening.md H33):
+        // a trait object, so no address to hold it to (the firmware's glue
+        // maps the caller's integer to one of its own backends); its family
+        // is asked through the session's backend, as every computation
+        // calls it.
+        if p.key_record(self.b) != Some(key.set_digest) {
             return Err(Error::Fault);
         }
         self.d.set_digest = key.set_digest;
@@ -657,10 +665,11 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     }
 
     /// Whether the set the session signs with, hashed again now through the
-    /// session's reference, is the key's (the record begin copied): checked
-    /// where the set was used, not only where it was chosen.
+    /// session's reference, and the function family of the session's
+    /// backend, asked again, are the key's (the record begin copied):
+    /// checked where they were used, not only where they were chosen.
     fn set_intact(&self) -> bool {
-        self.p.digest() == self.d.set_digest
+        crate::params::key_commit(&self.p.digest(), self.b.suite()) == self.d.set_digest
     }
 
     fn units_done(&self) -> bool {

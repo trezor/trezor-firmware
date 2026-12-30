@@ -23,6 +23,9 @@ impl Backend for Shake {
     fn name(&self) -> &'static str {
         "shake"
     }
+    fn suite(&self) -> u32 {
+        crate::hash::suite::SHAKE
+    }
 
     #[inline]
     fn adrs_layout(&self) -> AdrsLayout {

@@ -979,8 +979,9 @@ fn keygen_key_into<B: Backend + ?Sized>(
     if !p.is_valid() {
         return Err(Error::InvalidParams);
     }
-    // Only a set the build admits; the key records its digest.
-    key.bind(p)?;
+    // Only a set the build admits and a backend that names its function
+    // family; the key records both (hardening.md H24, H33).
+    key.bind(p, b)?;
     let (n, sl) = (p.n(), p.sk_bytes());
     // SK.seed, SK.prf, PK.seed.
     let Some((sk, pk_seed)) = seed.split_at_checked(2 * sl) else {

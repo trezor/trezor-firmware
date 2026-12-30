@@ -22,6 +22,9 @@ impl Backend for KeccakC {
     fn name(&self) -> &'static str {
         "keccak-c"
     }
+    fn suite(&self) -> u32 {
+        super::suite::KECCAK_C
+    }
     fn adrs_layout(&self) -> AdrsLayout {
         AdrsLayout::Compressed
     }
