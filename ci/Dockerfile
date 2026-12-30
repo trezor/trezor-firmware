@@ -42,15 +42,10 @@ ENV \
 COPY common_sync/git-filter-repo git-filter-repo
 RUN mv git-filter-repo $(git --exec-path)
 
-# to make multiple python versions and monero test suite available, run docker build
-# with the following argument: "--build-arg FULLDEPS_TESTING=1"
-ARG FULLDEPS_TESTING=0
-ENV FULLDEPS_TESTING=${FULLDEPS_TESTING}
-
 # nix-shell picks up shell.nix from the working directory, both here and in
 # the containers started by build-docker.sh
 COPY env/ /env/
 WORKDIR /env
-RUN nix-shell --arg fullDeps "$([ ${FULLDEPS_TESTING} = 1 ] && echo true || echo false)" --run "echo deps pre-installed"
+RUN nix-shell --run "echo deps pre-installed"
 
 CMD [ "nix-shell" ]
