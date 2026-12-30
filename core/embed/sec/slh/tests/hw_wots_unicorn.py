@@ -353,14 +353,14 @@ def known_answers(m, name, set_of, kat, leaf):
     pk, sk = bytes(range(16)), bytes(0x80 + i for i in range(16))
     prf_aw, chain_aw = (words(adrsc(t) + bytes(2), 6) for t in (5, 0))
     tops, secrets = chains_spec(
-        words(pk, 4), words(sk, 4), prf_aw, chain_aw, range(35), 15
+        words(pk, 4), words(sk, 4), prf_aw, chain_aw, 35, 15
     )
     want = hashlib.sha256(
         pk + bytes(48) + adrsc(1) + b"".join(tops[i] for i in range(35))
     ).digest()[:16]
     out = RAM + 0x1000
     m.uc.mem_write(out, bytes(6 * 20))
-    s = m.call(set_of, (11, 0))  # rust-sha2-hw, 128s
+    s = m.call(set_of, (1, 0))  # SLH_SECURE_RUST_SHA2_HW, 128s
     if s == 0:
         print(f"{name}: no SHA-2 on the HASH peripheral")
         return True
