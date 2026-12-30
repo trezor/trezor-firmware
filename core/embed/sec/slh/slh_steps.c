@@ -102,10 +102,9 @@ uint32_t slh_test_skip, slh_test_hits;
 // R0 + c, big-endian modulo 2^(8 n); else c XORed into the last bytes).
 #ifdef SLH_TEST_HOOKS
 // Host tests: the message's absorption skipped in the next slh_test_r_skip
-// derivations of R (the same skip at the same instruction of each:
-// gaps.md G33), slh_test_r_skipped counting them; slh_test_r_reject makes
-// pass 1's search pass over its first acceptable candidate (gaps.md G29,
-// route F).
+// derivations of R (the same skip at the same instruction of each),
+// slh_test_r_skipped counting them; slh_test_r_reject makes pass 1's search
+// pass over its first acceptable candidate.
 uint32_t slh_test_r_skip, slh_test_r_skipped, slh_test_r_reject;
 #endif
 
@@ -244,9 +243,9 @@ static bool steps_digest(slh_sign_session *s, const slh_params *p,
 // ends at the candidate pass 1 took (r_cand), with the R both passes sign
 // with (`r1`) and the digest pass 2 signs with; anything else, a search
 // that found nothing included, is a difference.
-//   Called at the switch to pass 2 (SLH_R_TWICE, hardening.md H2: one fault
-// that made R a constant gave valid signatures under an R the attacker
-// knows) and once more as pass 2 starts (SLH_R_THRICE, hardening.md H28).
+//   Called at the switch to pass 2 (SLH_R_TWICE, shared-values.md: one
+// fault that made R a constant gave valid signatures under an R the
+// attacker knows) and once more as pass 2 starts (SLH_R_THRICE).
 // The first two derivations are the same instructions at two moments the
 // request fixes, so one skip repeated in both (the message's absorption, a
 // block's compression) left them agreeing on an R that does not depend on
@@ -350,14 +349,14 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
                        slh_sign_steps steps) {
   memzero(s, sizeof(*s));
   const slh_msgv mv = msgv(pre, pre_len, msg, msg_len);
-  // The parameter set (hardening.md H24): stored first, then checked as
+  // The parameter set (key-binding.md): stored first, then checked as
   // stored, and only the stored pointer used from here on, so that what is
   // checked is what every computation reads (a fault between a check of the
   // argument and its store went unseen: the store's own pointer then made
   // p_inv). Admissible (one of the build's sets, with its digest) and the
   // key's (the digest keygen recorded): a set the key was not made for is
   // refused. The last step hashes it again.
-  // The backend the same (hardening.md H33), before any call through it
+  // The backend the same, before any call through it
   // (key_ctx, below, is the first): stored, read back, one of the build's
   // tables, and its function family the key's.
   s->p = p;
@@ -367,7 +366,7 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
   // Their complements now, before the checks: made at the end of begin, a
   // pointer changed after the checks got a complement that agreed with it,
   // one fault; now such a change disagrees with its complement, at the end
-  // of begin and at every step (hardening.md H33).
+  // of begin and at every step.
   s->p_inv = ~(uintptr_t)p;
   s->vt_inv = ~(uintptr_t)vt;
   if (!slh_params_valid(p)) return false;
@@ -648,7 +647,7 @@ static bool run_unit(slh_sign_session *s) {
 }
 
 // The session's pointers to the parameter set and to the hash backend as
-// begin set them (hardening.md H24, H33): a flipped pointer stops signing
+// begin set them (key-binding.md): a flipped pointer stops signing
 // instead of changing what both passes compute.
 static bool session_intact(const slh_sign_session *s) {
   return ((uintptr_t)s->p ^ s->p_inv) == UINTPTR_MAX &&
@@ -658,9 +657,9 @@ static bool session_intact(const slh_sign_session *s) {
 #if SLH_HAVE_REDUNDANT
 // 0 when the set the session signed with, hashed again now through the
 // session's pointer, and the family its backend names are the key's (the
-// commitment begin copied from the key), else nonzero (hardening.md H24,
-// H33): checked where the set and the backend were used, not only where
-// they were chosen.
+// commitment begin copied from the key), else nonzero (key-binding.md):
+// checked where the set and the backend were used, not only where they
+// were chosen.
 static uint32_t set_word(const slh_sign_session *s) {
   uint8_t dg[32], cm[32];
   slh_params_digest(s->p, dg);
@@ -814,7 +813,7 @@ bool slh_keygen_begin(slh_keygen_session *s, const slh_params *p,
   memzero(s, sizeof(*s));
   if (top_cache == NULL) return false;
   // Only an admissible set and backend, before any call through the
-  // backend (hardening.md H24, H33); finish records both in the key.
+  // backend (key-binding.md); finish records both in the key.
   uint8_t dg[32];
   if (slh_params_inadmissible(p, dg) != 0 ||
       slh_backend_inadmissible(vt) != 0) {
@@ -883,7 +882,7 @@ bool slh_keygen_finish(slh_keygen_session *s, slh_key *key) {
   if (ok) {
     *key = s->key;
     // The set and backend family the key was made for (it had none: a
-    // stepped key was refused at signing until bound; hardening.md H33).
+    // stepped key was refused at signing until bound).
     ok = slh_key_bind(s->p, s->hc.vt, key);
   }
   memzero(s, sizeof(*s));

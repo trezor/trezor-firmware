@@ -24,8 +24,7 @@ Counted:
 The engine model is always ready, so the time the device waits for the
 engine is not in the instruction count: HASH blocks give it (about 66 cycles
 a block on the STM32U5). Instructions are not cycles either (flash wait
-states, multi-cycle loads); docs/core/misc/slh-countermeasures/cost.md
-relates the counts to the device's times.
+states, multi-cycle loads): the device's times come from the benchmarks.
 
 Variants and sets as core/src/apps/benchmark/slh.py numbers them: the HASH
 peripheral 3, BLAKE2 4, Keccak-256 over ADRSc 6. Sets: 128s 0, SHRINCS 1,

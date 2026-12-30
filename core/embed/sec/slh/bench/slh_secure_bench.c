@@ -29,14 +29,15 @@
 #include "memzero.h"
 #include "sha2.h"
 
-// The benchmark interface is not a production interface (gaps.md G15): it
+// The benchmark interface is not a production interface
+// (docs/core/misc/slh-countermeasures/surroundings.md): it
 // takes SK, PK.root and the top cache from the caller, returns SK at key
 // generation, signs under the caller's key and reports which check refused
 // at which step (a tuning aid for a fault attacker). A production build that
 // includes it stops here; nothing else ties the benchmark switch to
 // PRODUCTION.
 #if SLH_PRODUCTION
-#error "the SLH benchmark interface is not for production builds (gaps.md G15)"
+#error "the SLH benchmark interface is not for production builds"
 #endif
 
 // Backend names in slh_bench_variants, by slh_secure_variant.

@@ -708,7 +708,7 @@ static bool keygen_body(const slh_params *p, const slh_hash_vt *vt,
                         slh_key *key, const uint8_t *seed, uint8_t *top_cache) {
   slh_hash_ctx hc;
   // Only an admissible set and backend, before any call through the
-  // backend (hardening.md H24, H33); the key records both (slh_key_commit).
+  // backend (key-binding.md); the key records both (slh_key_commit).
   uint8_t dg[32];
   if (slh_params_inadmissible(p, dg) != 0) return false;
   if (slh_backend_inadmissible(vt) != 0) return false;

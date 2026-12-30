@@ -92,7 +92,7 @@ INLINE void store_le32(uint8_t *p, uint32_t w) { __builtin_memcpy(p, &w, 4); }
 
 // A digest takes tens of cycles; a flag not set within this many polls is
 // an engine that stopped (a clock or a fault), and the device stops as on
-// any fatal error instead of hanging in the signer (hardening.md, H10). Not a
+// any fatal error instead of hanging in the signer. Not a
 // refusal: the step's digests would be garbage.
 #define WAIT_POLLS 1000000u
 

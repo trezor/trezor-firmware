@@ -40,7 +40,7 @@
 // it), so a corrected single error refuses too: its natural rate is far below
 // one in a window. Not covered: T3T2's secmon (its RAM is SRAM3, ECC off),
 // three or more bits in one word, and registers.
-// (docs/core/misc/slh-countermeasures/hardening.md, H5.)
+// (docs/core/misc/slh-countermeasures/memory-check.md.)
 
 #include <trezor_bsp.h>
 

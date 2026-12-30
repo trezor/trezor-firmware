@@ -139,7 +139,7 @@ typedef struct {
   // The set and the backend's function family the key was made for
   // (slh_key_commit over slh_params_digest and slh_hash_vt.suite): keygen
   // writes it, slh_key_bind for a key put together from its parts; signing
-  // refuses a set or a backend family that differs (hardening.md H24, H33).
+  // refuses a set or a backend family that differs (key-binding.md).
   uint8_t set_digest[32];
 } slh_key;
 
@@ -154,14 +154,15 @@ typedef struct {
   size_t msg_len;
 } slh_msgv;
 
-// The parameter set as data (hardening.md H24): SHA-256 of a canonical
+// The parameter set as data
+// (docs/core/misc/slh-countermeasures/key-binding.md): SHA-256 of a canonical
 // encoding of every field but the name. A set is admissible when it is one
 // of the sets this build has (the pointer) and its digest is that set's in
 // the build's table of admissible sets (slh_params.c): 0, else nonzero;
 // digest gets the set's digest either way.
 void slh_params_digest(const slh_params *p, uint8_t digest[32]);
 uint32_t slh_params_inadmissible(const slh_params *p, uint8_t digest[32]);
-// The hash backend (hardening.md H33): 0 when vt is one of the tables this
+// The hash backend (key-binding.md): 0 when vt is one of the tables this
 // build has (by address) and names its function family, else nonzero.
 uint32_t slh_backend_inadmissible(const slh_hash_vt *vt);
 // What a key records (slh_key.set_digest): SHA-256 of a tag, the set's
@@ -278,7 +279,7 @@ typedef struct {
   uint16_t fors_steps;  // steps FORS takes: k, or 1
   uint16_t pass_steps;  // steps of one signature: fors_steps + d
   bool redundant;       // SLH_STEPS_REDUNDANT
-  // The parameter set and the hash backend (hardening.md H24, H33): the
+  // The parameter set and the hash backend (key-binding.md): the
   // inverses of their pointers, from the stored pointers, compared at
   // every step; and the key's commitment to both as begin copied it, which
   // the last step compares the set it signed with, hashed again, and its

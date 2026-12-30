@@ -153,7 +153,7 @@ const slh_params *const slh_params_all[] = {
 const size_t slh_params_count =
     sizeof(slh_params_all) / sizeof(slh_params_all[0]);
 
-// The admissible sets (hardening.md H24): every set this build has, each
+// The admissible sets (key-binding.md): every set this build has, each
 // with its digest (slh_params_digest) as reviewed. A set changed in this
 // file no longer matches its digest and is refused, until its digest here
 // is changed too (the host test params_test prints the new one).
@@ -234,7 +234,7 @@ uint32_t slh_params_inadmissible(const slh_params *p, uint8_t digest[32]) {
   return miss;
 }
 
-// The admissible backends (hardening.md H33): every table this build may
+// The admissible backends (key-binding.md): every table this build may
 // link, by address. Weak, so that a table the build leaves out is a null
 // entry rather than a link error. A copy of a table, or bytes made to look
 // like one, is not admissible: no call goes through it. Some are declared

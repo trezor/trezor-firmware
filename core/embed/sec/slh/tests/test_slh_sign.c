@@ -50,7 +50,7 @@ static void f_t_finish(slh_stream *st, uint8_t *out) {
 }
 // Admits a backend table built in a test (slh_params.c, test builds only).
 void slh_test_admit_backend(const slh_hash_vt *vt);
-// The wrapped backend's functions, its family too (hardening.md H33); a
+// The wrapped backend's functions, its family too (key-binding.md); a
 // table built here, admitted in main (slh_test_admit_backend).
 static slh_hash_vt fault_vt = {
     .name = FAULT_NAME,
@@ -580,11 +580,11 @@ static size_t r_run(const slh_params *p, const slh_hash_vt *vt,
 // Each case a redundant signature:
 //   a. the message's absorption skipped in the first two derivations of R,
 //      the same skip at begin and at the switch to pass 2: they agree on an
-//      R that does not depend on the message. With SLH_R_THRICE the last
-//      step's derivation differs: refused. Without it the signature is
-//      released and verifies: the gap;
+//      R that does not depend on the message. With SLH_R_THRICE the third
+//      derivation, as the second pass starts, differs: refused. Without it
+//      the signature is released and verifies: the gap;
 //   b. Bonsai: pass 1's search passes over its first acceptable candidate,
-//      one fault. Pass 2's derivation and the last step's each replay the
+//      one fault. The second and the third derivation each replay the
 //      search: refused (taking pass 1's candidate would give a valid
 //      signature under the next one).
 static int r_thrice_test(void) {
@@ -755,7 +755,7 @@ static int begin_pointer_test(void) {
 }
 #endif
 
-// hardening.md H24, the parameter set:
+// The parameter set bound to the key (key-binding.md):
 //   - each built set's digest is the table's (a mismatch prints the line to
 //     put in slh_params.c);
 //   - a copy of a set, exact or with wotsc_sum lower, is not admissible (the
@@ -864,7 +864,7 @@ static int params_test(void) {
   ok &= c4;
 #endif
 #if SLH_HAVE_REDUNDANT
-  // hardening.md H33, the backend: (a) a copy of a table, its bytes the
+  // The backend (key-binding.md): (a) a copy of a table, its bytes the
   // same, is not admissible (keygen refuses it; signing through it is
   // refused); (b) a key made on SHA-2, signed on SHAKE (another family):
   // refused at begin; (c) an equivalent implementation (sha2-opt for a key

@@ -147,7 +147,8 @@
 // matches. Genet (TCHES 2023) with the per-root comparison of Castelnovi,
 // Martinelli, Prest (PQCrypto 2018) and BIP 363.
 
-// R derived again (hardening.md, H2). R = PRF_msg(SK.prf, opt_rand, M) was
+// R derived again (docs/core/misc/slh-countermeasures/shared-values.md).
+// R = PRF_msg(SK.prf, opt_rand, M) was
 // derived once and pass 2 reused it, so one fault that makes
 // it a constant (a skipped PRF, its copy, the absorption of SK.prf or of
 // the message) gives a fully valid signature with an R the attacker knows:
@@ -174,12 +175,12 @@
 #if SLH_R_TWICE && !SLH_HAVE_REDUNDANT
 #error "SLH_R_TWICE needs the redundant computation (its second pass)"
 #endif
-// R derived a third time (hardening.md, H28). SLH_R_TWICE's two derivations
+// R derived a third time. SLH_R_TWICE's two derivations
 // run the same instructions on the same inputs at two known moments (begin
 // and the switch to pass 2): the same skip in both (the message's
 // absorption, one block's compression, the peripheral's word load) makes
 // them agree on an R that no longer depends on the message, and the
-// signature verifies (two faults a signature; gaps.md G33).
+// signature verifies (two faults a signature).
 // The second pass's first step derives R once more, from fresh state and
 // in another call than the second derivation, and replays its search from
 // candidate 0: the first acceptable candidate must be the one pass 1 took,
@@ -192,12 +193,10 @@
 // the hash (no flash for one, and SHA-2 stays on the peripheral). Pass 2's
 // derivation replays the search too (one routine for both, r_replay), which
 // ends the trust in pass 1's candidate: one fault that rejected the first
-// acceptable candidate gave a valid signature under the next (gaps.md G29,
-// route F); three now. Cost: R's search twice more, at the switch and as
-// the second pass starts: one PRF_msg and one H_msg each where nothing is
-// pruned;
-// Bonsai about 512 candidates a search, leanSPHINCS-160 about 1,024 (a
-// digest each).
+// acceptable candidate gave a valid signature under the next; three now. Cost:
+// R's search twice more, at the switch and as the second pass starts: one
+// PRF_msg and one H_msg each where nothing is pruned; Bonsai about 512
+// candidates a search, leanSPHINCS-160 about 1,024 (a digest each).
 //   Not built: checks of each hash state's absorbed length. They catch a
 //   skipped update call, not a skip inside the primitive, so the route
 //   stays at three faults with or without them, for code in every hash

@@ -225,7 +225,7 @@ enum {
   SLH_MSG_FAMILY_SHAKE = 2,
 };
 
-// The function family a backend computes (hardening.md H33): every
+// The function family a backend computes (key-binding.md): every
 // function it can be asked for (F, H, T, PRF, PRF_msg, H_msg, the address
 // encoding, the secret derivation), the same for implementations that give
 // the same bytes (SHA-256 in software, optimized, small, on the HASH
