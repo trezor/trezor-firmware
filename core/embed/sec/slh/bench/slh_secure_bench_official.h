@@ -120,7 +120,6 @@ static const acvp_vector acvp_vectors[2][1] = {
     },
 };
 
-
 // SHRINCS BIP: keygen.csv's uxmss-6 row; the stateless signature
 // of "hello" (signatures_valid.csv, vector 4).
 static const shrincs_vector shrincs_official = {
@@ -195,7 +194,6 @@ static const bonsai_vector bonsai_official = {
     },
 };
 #endif
-
 
 #if SLH_HAVE_LEANSPHINCS160 && SLH_HASH_KECCAK
 // leanSPHINCS-160: lean-sphincs's Tests/Spec.lean, the standard-profile key
