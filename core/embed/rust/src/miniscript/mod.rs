@@ -1,6 +1,6 @@
 use core::str::FromStr;
 
-use miniscript::bitcoin::ScriptBuf;
+use miniscript::bitcoin::{ScriptBuf, Weight};
 use miniscript::descriptor::Wsh;
 use miniscript::expression::{FromTree, Tree};
 use miniscript::policy::{semantic, Liftable};
@@ -86,6 +86,14 @@ impl<Pk: FromStrKey + MiniscriptKey> Descriptor<Pk> {
             }),
         };
         result
+    }
+
+    /// Computes an upper bound on the difference between a non-satisfied
+    /// `TxIn`'s `segwit_weight` and a satisfied `TxIn`'s `segwit_weight`
+    pub fn max_weight_to_satisfy(&self) -> Result<Weight, Error> {
+        Ok(match *self {
+            Descriptor::Wsh(ref wsh) => wsh.max_weight_to_satisfy()?,
+        })
     }
 }
 

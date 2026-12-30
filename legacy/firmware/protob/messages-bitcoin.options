@@ -12,6 +12,7 @@ Address.address                                             max_size:130
 Address.mac                                                 type:FT_IGNORE
 
 SignTx.coin_name                                            max_size:21
+SignTx.policies                                             type:FT_IGNORE
 
 SignMessage.address_n                                       max_count:8
 SignMessage.message                                         max_size:1024
@@ -38,11 +39,13 @@ TxInputType.ownership_proof                                 max_size:147
 TxInputType.commitment_data                                 max_size:70
 TxInputType.orig_hash                                       max_size:32
 TxInputType.script_pubkey                                   max_size:520
+TxInputType.miniscript                                      type:FT_IGNORE
 
 TxOutputType.address                                        max_size:130
 TxOutputType.address_n                                      max_count:8
 TxOutputType.op_return_data                                 max_size:150
 TxOutputType.orig_hash                                      max_size:32
+TxOutputType.miniscript                                     type:FT_IGNORE
 
 TxOutputBinType.script_pubkey                               max_size:520
 
@@ -66,11 +69,13 @@ TxInput.ownership_proof                                     max_size:147
 TxInput.commitment_data                                     max_size:70
 TxInput.orig_hash                                           max_size:32
 TxInput.script_pubkey                                       max_size:520
+TxInput.miniscript                                          type:FT_IGNORE
 
 TxOutput.address                                            max_size:130
 TxOutput.address_n                                          max_count:8
 TxOutput.op_return_data                                     max_size:150
 TxOutput.orig_hash                                          max_size:32
+TxOutput.miniscript                                         type:FT_IGNORE
 
 PrevInput.prev_hash                                         max_size:32
 PrevInput.script_sig                                        max_size:1650

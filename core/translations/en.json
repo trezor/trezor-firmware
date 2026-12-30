@@ -607,6 +607,7 @@
     "coinjoin__title_progress": "Coinjoin in progress...",
     "coinjoin__waiting_for_others": "Waiting for others...",
     "confirm_total__fee_rate": "Fee rate",
+    "confirm_total__min_fee_rate": "Min. fee rate",
     "confirm_total__title_fee": "Fee info",
     "confirm_total__title_sending_from": {
       "Bolt": "",

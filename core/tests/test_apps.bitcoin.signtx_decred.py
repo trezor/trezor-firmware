@@ -5,6 +5,7 @@ if (
     utils.INTERNAL_MODEL in ("T2T1",)  # pylint: disable=internal-model-tuple-comparison
     and not utils.BITCOIN_ONLY
 ):
+    from trezor import TR
     from trezor.crypto import bip39
     from trezor.enums import AmountUnit, OutputScriptType
     from trezor.enums.RequestType import TXFINISHED, TXINPUT, TXMETA, TXOUTPUT
@@ -125,7 +126,7 @@ class TestSignTxDecred(unittest.TestCase):
             ui.confirm_total(
                 200_000_000,
                 100_000,
-                fee_rate,
+                (TR.confirm_total__fee_rate, fee_rate),
                 coin_decred,
                 AmountUnit.BITCOIN,
                 inp1.address_n[:3],
@@ -299,7 +300,7 @@ class TestSignTxDecred(unittest.TestCase):
             ui.confirm_total(
                 200_000_000,
                 100_000,
-                fee_rate,
+                (TR.confirm_total__fee_rate, fee_rate),
                 coin_decred,
                 AmountUnit.BITCOIN,
                 inp1.address_n[:3],

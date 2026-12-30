@@ -395,6 +395,93 @@ class TestCalculateTxWeight(unittest.TestCase):
         # segwit: segwit header, 2x estimated witness (including stack item count)
         # and 1x exact witness (including stack item count) 1*(2+108+108+107) = 325
 
+    @unittest.skipUnless(utils.USE_MINISCRIPT, "miniscript")
+    def test_segwit_miniscript_txweight(self):
+        # Miniscript supports only native P2WSH inputs, so it is compared against the same multisig input spent as native P2WSH.
+        from trezor.messages import (
+            MiniscriptDerivation,
+            MiniscriptKey,
+            MiniscriptPolicy,
+            MiniscriptRedeemPolicyType,
+            MiniscriptRegisteredInfo,
+        )
+
+        from apps.bitcoin.miniscript import RegisteredPolicy
+        from apps.bitcoin.sign_tx import NO_POLICIES, RegisteredPolicies
+
+        coin = coins.by_name("Testnet")
+        seed = bip39.seed(" ".join(["all"] * 12), "")
+        keychain = Keychain(seed, coin.curve_name, [AlwaysMatchingSchema])
+
+        keys = []
+        for index in range(1, 4):
+            path = [H_(48), H_(1), H_(index), H_(2)]  # BIP-48
+            node = keychain.derive(path)
+            keys.append(
+                MiniscriptKey(
+                    node=HDNodeType(
+                        depth=node.depth(),
+                        child_num=node.child_num(),
+                        fingerprint=node.fingerprint(),
+                        chain_code=node.chain_code(),
+                        public_key=node.public_key(),
+                    ),
+                    derivation_path=path,
+                    root_fingerprint=keychain.root_fingerprint(),
+                )
+            )
+
+        out1 = TxOutput(
+            address="tb1qch62pf820spe9mlq49ns5uexfnl6jzcezp7d328fw58lj0rhlhasge9hzy",
+            amount=1605000,
+            script_type=OutputScriptType.PAYTOADDRESS,
+        )
+
+        prev_hash = bytes.fromhex(
+            "c9348040bbc2024e12dcb4a0b4806b0398646b91acf314da028c3f03dd0179fc"
+        )
+
+        def get_weight(inp, registered_policies: RegisteredPolicies) -> int:
+            calculator = TxWeightCalculator(registered_policies)
+            calculator.add_input(inp)
+            calculator.add_output(output_derive_script(out1.address, coin))
+            return calculator.get_weight()
+
+        for m in range(1, 4):
+            # compute P2WSH multisig weight (without miniscript)
+            in1 = TxInput(
+                address_n=keys[0].derivation_path + [0, 0],
+                prev_hash=prev_hash,
+                prev_index=1,
+                script_type=InputScriptType.SPENDWITNESS,
+                multisig=MultisigRedeemScriptType(
+                    nodes=[key.node for key in keys],
+                    address_n=[0, 0],
+                    signatures=[b"", b"", b""],
+                    m=m,
+                ),
+                amount=1610436,
+            )
+            multisig_weight = get_weight(in1, NO_POLICIES)
+            # compute the same weight, using miniscript policy
+            in1.miniscript = MiniscriptRedeemPolicyType(
+                policy_index=0,
+                derivation=MiniscriptDerivation(internal=False, index=0),
+            )
+            in1.multisig = None
+            policy = RegisteredPolicy(
+                MiniscriptPolicy(
+                    descriptor=f"wsh(multi({m},@0/<0;1>/*,@1/<0;1>/*,@2/<0;1>/*))",
+                    keys=keys,
+                    own_index=0,
+                ),
+                MiniscriptRegisteredInfo(name=f"{m}-of-3"),
+                coin,
+            )
+            miniscript_weight = get_weight(in1, RegisteredPolicies([policy]))
+
+            self.assertEqual(multisig_weight, miniscript_weight)
+
 
 if __name__ == "__main__":
     unittest.main()

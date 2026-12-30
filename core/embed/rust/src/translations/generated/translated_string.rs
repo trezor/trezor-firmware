@@ -1529,6 +1529,7 @@ pub enum TranslatedString {
     buttons__join = 1342,  // "Join"
     misc__join_refer_a_friend = 1343,  // "Join the Refer a Friend program?"
     misc__title_refer_a_friend = 1344,  // "Refer a Friend"
+    confirm_total__min_fee_rate = 1345,  // "Min. fee rate"
 }
 
 impl TranslatedString {
@@ -2881,6 +2882,7 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Min. fee rate",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -4231,6 +4233,7 @@ impl TranslatedString {
                 18168,
                 18200,
                 18214,
+                18227,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -5580,6 +5583,7 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Min. fee rate",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -6930,6 +6934,7 @@ impl TranslatedString {
                 18168,
                 18200,
                 18214,
+                18227,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -8279,6 +8284,7 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Min. fee rate",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -9629,6 +9635,7 @@ impl TranslatedString {
                 18168,
                 18200,
                 18214,
+                18227,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -10978,6 +10985,7 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Min. fee rate",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -12328,6 +12336,7 @@ impl TranslatedString {
                 18168,
                 18200,
                 18214,
+                18227,
             ];
 
         } else if #[cfg(feature = "layout_caesar")] {
@@ -13678,6 +13687,7 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Min. fee rate",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -15028,6 +15038,7 @@ impl TranslatedString {
                 17427,
                 17459,
                 17473,
+                17486,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -16377,6 +16388,7 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Min. fee rate",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -17727,6 +17739,7 @@ impl TranslatedString {
                 17427,
                 17459,
                 17473,
+                17486,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -19076,6 +19089,7 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Min. fee rate",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -20426,6 +20440,7 @@ impl TranslatedString {
                 17427,
                 17459,
                 17473,
+                17486,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -21775,6 +21790,7 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Min. fee rate",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -23125,6 +23141,7 @@ impl TranslatedString {
                 17427,
                 17459,
                 17473,
+                17486,
             ];
 
         } else if #[cfg(feature = "layout_delizia")] {
@@ -24475,6 +24492,7 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Min. fee rate",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -25825,6 +25843,7 @@ impl TranslatedString {
                 19660,
                 19692,
                 19706,
+                19719,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -27174,6 +27193,7 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Min. fee rate",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -28524,6 +28544,7 @@ impl TranslatedString {
                 19660,
                 19692,
                 19706,
+                19719,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -29873,6 +29894,7 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Min. fee rate",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -31223,6 +31245,7 @@ impl TranslatedString {
                 19660,
                 19692,
                 19706,
+                19719,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -32572,6 +32595,7 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Min. fee rate",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -33922,6 +33946,7 @@ impl TranslatedString {
                 19660,
                 19692,
                 19706,
+                19719,
             ];
 
         } else if #[cfg(feature = "layout_eckhart")] {
@@ -35272,6 +35297,7 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Min. fee rate",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -36622,6 +36648,7 @@ impl TranslatedString {
                 20759,
                 20791,
                 20805,
+                20818,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -37971,6 +37998,7 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Min. fee rate",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -39321,6 +39349,7 @@ impl TranslatedString {
                 20759,
                 20791,
                 20805,
+                20818,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -40670,6 +40699,7 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Min. fee rate",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -42020,6 +42050,7 @@ impl TranslatedString {
                 20759,
                 20791,
                 20805,
+                20818,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -43369,6 +43400,7 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Min. fee rate",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -44719,6 +44751,7 @@ impl TranslatedString {
                 20759,
                 20791,
                 20805,
+                20818,
             ];
 
         }
@@ -45144,6 +45177,7 @@ impl TranslatedString {
         (Qstr::MP_QSTR_coinjoin__title_progress, Self::coinjoin__title_progress),
         (Qstr::MP_QSTR_coinjoin__waiting_for_others, Self::coinjoin__waiting_for_others),
         (Qstr::MP_QSTR_confirm_total__fee_rate, Self::confirm_total__fee_rate),
+        (Qstr::MP_QSTR_confirm_total__min_fee_rate, Self::confirm_total__min_fee_rate),
         (Qstr::MP_QSTR_confirm_total__title_fee, Self::confirm_total__title_fee),
         (Qstr::MP_QSTR_confirm_total__title_sending_from, Self::confirm_total__title_sending_from),
         #[cfg(feature = "debug")]

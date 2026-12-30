@@ -1,6 +1,7 @@
 # flake8: noqa: F403,F405
 from common import *  # isort:skip
 
+from trezor import TR
 from trezor.crypto import bip39
 from trezor.enums import AmountUnit, OutputScriptType
 from trezor.enums.RequestType import TXFINISHED, TXINPUT, TXMETA, TXOUTPUT
@@ -116,7 +117,7 @@ class TestSignTx(unittest.TestCase):
             ui.confirm_total(
                 3_801_747,
                 50_000,
-                fee_rate,
+                (TR.confirm_total__fee_rate, fee_rate),
                 coin_bitcoin,
                 AmountUnit.BITCOIN,
                 inp1.address_n[:3],

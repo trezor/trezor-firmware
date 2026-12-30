@@ -103,6 +103,18 @@ extern "C" fn upy_collect_keys(desc_obj: Obj) -> Obj {
     unsafe { util::try_or_raise(block) }
 }
 
+extern "C" fn upy_max_weight_to_satisfy(desc_obj: Obj) -> Obj {
+    let block = || {
+        let desc_str: StrBuffer = desc_obj.try_into()?;
+        let weight = with_alloc(|| {
+            // Heap allocation is needed for miniscript parsing
+            Descriptor::<KeyExpr>::parse(&desc_str)?.max_weight_to_satisfy()
+        })?;
+        weight.to_wu().try_into()
+    };
+    unsafe { util::try_or_raise(block) }
+}
+
 extern "C" fn upy_compile(desc_obj: Obj, derive_cb: Obj) -> Obj {
     let block = || {
         let desc_str: StrBuffer = desc_obj.try_into()?;
@@ -124,6 +136,10 @@ pub static mp_module_trezorminiscript: Module = obj_module! {
     /// def collect_keys(descriptor: str) -> list[tuple[int, int, int]]:
     ///     """Parse the descriptor string and returns a list of `KeyExpr` tuples."""
     Qstr::MP_QSTR_collect_keys => obj_fn_1!(upy_collect_keys).as_obj(),
+
+    /// def max_weight_to_satisfy(descriptor: str) -> int:
+    ///     """Parse the descriptor string and returns max weight to satisfy."""
+    Qstr::MP_QSTR_max_weight_to_satisfy => obj_fn_1!(upy_max_weight_to_satisfy).as_obj(),
 
     /// def compile(descriptor: str, derive_cb: Callable[[int, int, int], bytes]) -> bytes:
     ///     """
