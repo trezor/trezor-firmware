@@ -151,74 +151,36 @@ fn main() {
                 feature == "require-redundant" && production
             }
     };
+    // The redundant computation: the per-root recomputation (each unit of
+    // pass 2 compared with pass 1's digest before it is released).
     let redundant = cm("redundant");
-    // The redundancy mode by its name (Cargo.toml): a feature other than
-    // the default, else with `defines` SLH_REDUNDANCY as the C reads it,
-    // else the default per-root recomputation (none: signature).
-    for old in [
-        "SLH_REDUNDANT_PER_STEP",
-        "SLH_WHOLE_PASS1_HASH",
-        "SLH_WHOLE_UNIT_CHECK",
-    ] {
-        assert!(
-            !(from_defines && define(old).is_some()),
-            "{old}: the redundancy mode is chosen by SLH_REDUNDANCY"
-        );
-    }
-    let mode = if f("redundancy-interleaved") {
-        "interleaved"
-    } else if f("redundancy-signature-hashed") {
-        "signature-hashed"
-    } else if f("redundancy-signature") {
-        "signature"
-    } else if from_defines {
-        match define("SLH_REDUNDANCY").as_deref() {
-            None | Some("SLH_REDUNDANCY_PER_ROOT") => "per-root",
-            Some("SLH_REDUNDANCY_SIGNATURE") => "signature",
-            Some("SLH_REDUNDANCY_SIGNATURE_HASHED") => "signature-hashed",
-            Some("SLH_REDUNDANCY_INTERLEAVED") => "interleaved",
-            Some(v) => panic!("SLH_REDUNDANCY={v}: unknown mode"),
-        }
-    } else if f("redundancy-per-root") {
-        "per-root"
-    } else {
-        "signature"
-    };
-    let per_step = redundant && mode == "interleaved";
-    let pass1_hash = redundant && mode == "signature-hashed";
-    let unit_check = redundant && mode == "per-root";
-    let whole = redundant && !per_step;
     let lockout = cm("harden-lockout");
     let fault_store = cm("fault-store");
     assert!(
         !fault_store || lockout,
         "fault-store keeps the lockout's count (harden-lockout)"
     );
-    let shuffle_fors = cm("shuffle-fors") && whole && !pass1_hash;
+    let shuffle_fors = cm("shuffle-fors") && redundant;
     let shuffle_any = shuffle_fors
         || cm("shuffle-wots")
         || cm("shuffle-leaves")
         || cm("shuffle-chains")
         || cm("shuffle-subtrees");
     let infect = cm("harden-infect");
-    let r_twice = redundant && !per_step && cm("r-twice") && (bonsai || leansphincs160);
+    let r_twice = redundant && cm("r-twice") && (bonsai || leansphincs160);
     let cfgs = [
         ("slh_small", small),
         ("slh_verify", cm("verify")),
         ("slh_redundant", redundant),
         ("slh_require_redundant", cm("require-redundant")),
         ("slh_production", production),
-        ("slh_per_step", per_step),
-        ("slh_pass1_hash", pass1_hash),
-        ("slh_unit_check", unit_check),
         // The finished signature verified (needs the verifier).
         (
             "slh_final_verify",
-            unit_check && cm("verify") && cm("final-verify"),
+            redundant && cm("verify") && cm("final-verify"),
         ),
-        // R derived again in pass 2 (a whole-signature mode), where a set
-        // it matters for is built (slh_config.h's default: a small
-        // hypertree, Bonsai and leanSPHINCS).
+        // R derived again in pass 2, where a set it matters for is built (a
+        // small hypertree: Bonsai, leanSPHINCS-160).
         ("slh_r_twice", r_twice),
         // R derived a third time in the final check, its search replayed
         // (with r-twice: its inputs are the second derivation's).
@@ -226,11 +188,8 @@ fn main() {
         // The masked release (needs the final verification).
         (
             "slh_mask_output",
-            unit_check && cm("verify") && cm("final-verify") && cm("mask-output"),
+            redundant && cm("verify") && cm("final-verify") && cm("mask-output"),
         ),
-        ("slh_whole", whole),
-        // The parts staged through the scratch (per step, pass-1 hash).
-        ("slh_parts", per_step || pass1_hash),
         ("slh_harden_infect", infect),
         ("slh_harden_counts", cm("harden-counts")),
         ("slh_harden_copy", cm("harden-copy")),

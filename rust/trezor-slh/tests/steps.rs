@@ -78,7 +78,7 @@ fn modes(p: &Params, b: &dyn Backend, with_cache: bool) {
     let mut sig = vec![0u8; len];
     let mut cases = vec![(Steps::FORS_TREES, k + d), (Steps::FORS_ONCE, 1 + d)];
     if config::HAVE_REDUNDANT {
-        let m = if config::REDUNDANT_PER_STEP { 1 } else { 2 };
+        let m = 2;
         cases.push((Steps::FORS_TREES | Steps::REDUNDANT, m * (k + d)));
         cases.push((Steps::FORS_ONCE | Steps::REDUNDANT, m * (1 + d)));
     }
@@ -249,36 +249,6 @@ fn session_refusals() {
     }
 }
 
-/// The whole-signature redundant mode without unit checks writes only to
-/// the signer's own buffer: a step with another one is refused.
-#[test]
-fn secure_output_buffer() {
-    if !config::HAVE_REDUNDANT || config::REDUNDANT_PER_STEP || config::WHOLE_UNIT_CHECK {
-        return;
-    }
-    let p = &tiny(false);
-    let key = trezor_slh::keygen(p, &Sha2, &seed(p), None).unwrap();
-    let mut sig = vec![0u8; p.sig_bytes()];
-    let mut other = sig.clone();
-    let mut plat = Mock::new();
-    let mut s = SignSession::new(p, &Sha2 as &dyn Backend);
-    s.begin(
-        &mut *plat,
-        &key,
-        b"m",
-        None,
-        None,
-        &mut sig,
-        Steps::REDUNDANT,
-    )
-    .unwrap();
-    assert_eq!(s.step(&mut *plat, b"m", &mut sig), Ok(Step::More));
-    assert_eq!(s.step(&mut *plat, b"m", &mut other), Err(Error::Fault));
-    assert!(other.iter().all(|&x| x == 0));
-    assert!(!s.is_active());
-    assert_eq!(s.finish(&mut *plat, &mut sig), 0);
-}
-
 /// The layer trees as signing builds them: the first tree's leaves a fresh
 /// permutation, not in index order, another for the next signature; each
 /// leaf's chains in a cyclic order with a stride coprime to len.
@@ -346,7 +316,7 @@ fn layer_orders() {
 /// left open.
 #[test]
 fn memory_windows() {
-    if !config::MEMORY_CHECK || !config::HAVE_REDUNDANT || config::REDUNDANT_PER_STEP {
+    if !config::MEMORY_CHECK || !config::HAVE_REDUNDANT {
         return;
     }
     let p = &tiny(false);
@@ -411,7 +381,7 @@ fn memory_windows() {
 /// was dropped with the session).
 #[test]
 fn memory_error_then_abort() {
-    if !config::MEMORY_CHECK || !config::HAVE_REDUNDANT || config::REDUNDANT_PER_STEP {
+    if !config::MEMORY_CHECK || !config::HAVE_REDUNDANT {
         return;
     }
     let p = &tiny(false);
@@ -450,7 +420,7 @@ fn memory_error_then_abort() {
 /// makes finish refuse and count it, instead of releasing.
 #[test]
 fn memory_error_after_final_check() {
-    if !config::MEMORY_CHECK || !config::HAVE_REDUNDANT || config::REDUNDANT_PER_STEP {
+    if !config::MEMORY_CHECK || !config::HAVE_REDUNDANT {
         return;
     }
     let p = &tiny(false);

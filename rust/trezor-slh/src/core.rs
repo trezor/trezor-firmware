@@ -11,7 +11,7 @@
 
 // Items some configurations leave unused (the default one uses them all).
 #![cfg_attr(
-    not(all(slh_unit_check, slh_harden_infect, slh_shuffle_fors)),
+    not(all(slh_redundant, slh_harden_infect, slh_shuffle_fors)),
     allow(dead_code, unused_imports, unused_variables, unused_mut)
 )]
 
@@ -1307,45 +1307,6 @@ pub(crate) fn wots_sign<B: Backend + ?Sized, P: Platform + ?Sized>(
         ps.wipe();
     }
     r
-}
-
-/// WOTS chain i's value at its digit, as wots_sign computes each, from its
-/// secret in a local buffer (the part-by-part modes).
-#[cfg(slh_parts)]
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn wots_chain<B: Backend + ?Sized, P: Platform + ?Sized>(
-    p: &Params,
-    b: &B,
-    hc: &HashCtx,
-    plat: &mut P,
-    layer: u32,
-    tree: u64,
-    keypair: u32,
-    i: usize,
-    digit: u8,
-    out: &mut [u8],
-) {
-    let n = p.n();
-    let mut sk = wots_adrs(b, types::WOTS_PRF, layer, tree, keypair);
-    let mut a = wots_adrs(b, types::WOTS_HASH, layer, tree, keypair);
-    let mut v = [0u8; MAX_N];
-    if p.bulk() && b.has_prf_stream() {
-        // Bulk secrets come from one stream: chain i's is its output i.
-        let mut ps = Stream::default();
-        b.prf_begin(&mut ps, hc, &sk);
-        for _ in 0..=i {
-            b.prf_next(&mut ps, &mut v[..n]);
-        }
-        ps.wipe();
-    } else {
-        sk.set_word(2, i as u32);
-        prf(b, hc, &mut v[..n], &sk);
-    }
-    a.set_word(2, i as u32);
-    jitter(b, hc, plat, 1);
-    chain(b, hc, &mut v[..n], &a, 0, u32::from(digit));
-    out[..n].copy_from_slice(&v[..n]);
-    wipe(&mut v);
 }
 
 /// The leaf (WOTS public key) that sig commits the message in `node` to,

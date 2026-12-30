@@ -20,9 +20,9 @@
 //!
 //! Signing runs in steps ([`SignSession`], `slh_steps.c`), with the fault
 //! countermeasures of the C behind the same switches (cargo features, see
-//! [`config`] for the mapping): the redundant computation (whole signature
-//! compared per unit by default, or whole, or with its first pass hashed, or
-//! per step), its hardening (infection, verdict words, counts, poison, copy
+//! [`config`] for the mapping): the redundant computation (the signature
+//! twice, each unit of the second pass compared with the first's before it
+//! is released), its hardening (infection, verdict words, counts, poison, copy
 //! check), the lockout after [`config::FAULT_LIMIT`] detections, refusal
 //! counting and the persistent store, shuffled orders and random delays.
 //! The platform (RNG, fault hooks, the signer's state) is a trait the caller
@@ -103,9 +103,9 @@ pub use params::test_admit;
 pub use params::{MsgMode, PARAMS_128S, PARAMS_ALL, Params};
 #[cfg(slh_bonsai)]
 pub use params::{PARAMS_BONSAI, PARAMS_BONSAI_CUSTODY};
-pub use platform::{Platform, State};
 #[cfg(slh_test_hooks)]
-pub use platform::{TestHooks, TestPart};
+pub use platform::TestHooks;
+pub use platform::{Platform, State};
 #[cfg(slh_test_hooks)]
 pub use steps::SessionFault;
 pub use steps::{KeygenSession, SignMode, SignSession, Step, Steps};
@@ -154,16 +154,9 @@ const _: () = assert!(
 );
 /// The largest signature of the parameter sets (128s).
 pub const MAX_SIG_BYTES: usize = 7856;
-/// The largest part a per-step redundant step stages: a FORS tree's secret
-/// leaf and auth path (`SLH_SIGN_PART_MAX`).
-pub const PART_MAX: usize = (MAX_TREE_H + 1) * MAX_N;
 /// The largest unit: a layer's WOTS+C counter, WOTS signature and auth
-/// path, or a FORS tree (`SLH_SIGN_UNIT_MAX`).
-pub const UNIT_MAX: usize = if 4 + (MAX_WOTS_LEN + MAX_TREE_H) * MAX_N > PART_MAX {
-    4 + (MAX_WOTS_LEN + MAX_TREE_H) * MAX_N
-} else {
-    PART_MAX
-};
+/// path (a FORS tree, its secret leaf and auth path, is smaller).
+pub const UNIT_MAX: usize = 4 + (MAX_WOTS_LEN + MAX_TREE_H) * MAX_N;
 
 /// Why an operation was refused.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -310,10 +303,9 @@ api! {
 api! {
     /// [`sign`] with the checks of `mode` (`slh_sign_checked`):
     /// [`SignMode::Redundant`] is the stepped redundant signature in one
-    /// call. On failure (but in `Fast` mode) `sig` is zeroed. In the
-    /// whole-signature mode without unit checks and in `Verified` mode,
-    /// `sig` must be memory of the signer's world: the unchecked signature
-    /// is written there first.
+    /// call. On failure (but in `Fast` mode) `sig` is zeroed. In `Verified`
+    /// mode `sig` must be memory of the signer's world: the unchecked
+    /// signature is written there first.
     pub fn sign_checked(
         plat;
         mode: SignMode,

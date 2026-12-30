@@ -23,19 +23,6 @@
 
 use core::mem::MaybeUninit;
 
-// The whole-signature redundancy modes write the unchecked first pass
-// (signature mode) or the second pass before its comparison (the hashed
-// mode) into `sig`, which they take for the signer's own buffer; this glue
-// passes the caller's (the coreapp's, on T3W1), so a production build takes
-// the per-root or the interleaved mode; a benchmark build may still measure
-// them.
-#[cfg(all(target_os = "none", feature = "production"))]
-const _: () = assert!(
-    !(trezor_slh::config::HAVE_REDUNDANT
-        && !trezor_slh::config::REDUNDANT_PER_STEP
-        && !trezor_slh::config::WHOLE_UNIT_CHECK),
-    "the whole-signature redundancy modes would write unchecked output to the caller's buffer"
-);
 use core::ptr::addr_of_mut;
 
 #[cfg(slh_rust_shrincs)]
@@ -636,8 +623,7 @@ const INFO: Info = {
     Info {
         features: (if c::HAVE_VERIFY { 1 } else { 0 })
             | (if c::HAVE_REDUNDANT { 2 } else { 0 })
-            | 8
-            | (if c::REDUNDANT_PER_STEP { 0x20 } else { 0 }),
+            | 8,
         key_sk: KEY_SK as u8,
         key_n: KEY_N as u8,
     }

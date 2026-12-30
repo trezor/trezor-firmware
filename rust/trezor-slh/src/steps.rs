@@ -16,7 +16,7 @@
 
 // Items some configurations leave unused (the default one uses them all).
 #![cfg_attr(
-    not(all(slh_unit_check, slh_harden_infect, slh_shuffle_fors)),
+    not(all(slh_redundant, slh_harden_infect, slh_shuffle_fors)),
     allow(dead_code, unused_imports, unused_variables, unused_mut)
 )]
 
@@ -38,9 +38,7 @@ use crate::params::Params;
 use crate::platform::{PENDING_W, Platform, fault_detected, shuffle, test_order, test_skip};
 use crate::util::wipe;
 use crate::{Error, Key, MAX_D, MAX_DIGEST, MAX_K, MAX_N, MAX_TREE_H};
-#[cfg(slh_parts)]
-use crate::{MAX_WOTS_LEN, PART_MAX};
-#[cfg(slh_unit_check)]
+#[cfg(slh_redundant)]
 use crate::{UNIT_MAX, UNIT_SHA_LEN};
 
 // The session's mode and release token as words: a flipped bit makes none
@@ -138,8 +136,7 @@ impl Steps {
     pub const FORS_TREES: Steps = Steps(0);
     /// All of FORS in one step, then the layers: 1 + d.
     pub const FORS_ONCE: Steps = Steps(1);
-    /// The redundant computation (twice the steps in the whole-signature
-    /// modes).
+    /// The redundant computation (twice the steps).
     pub const REDUNDANT: Steps = Steps(2);
 }
 
@@ -153,9 +150,8 @@ impl BitOr for Steps {
 /// Checks of a one-call signature (`slh_sign_mode`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SignMode {
-    /// Two passes compared: the mode to ship. The signature recomputation
-    /// (`redundancy-signature`) then verifies (with `verify`); the default
-    /// per-root recomputation does not.
+    /// Two passes, each unit of the second compared with the first's before
+    /// it is released: the mode to ship.
     Redundant,
     /// One pass, verified against PK.root before release; not a fault
     /// countermeasure.
@@ -227,11 +223,11 @@ fn unit_digest(
 // check); a table entry never written is zero. A digest that a fault left
 // uncomputed (its call skipped, or the hash's last step) agrees with none
 // of the others left so, where zeros everywhere would all agree.
-#[cfg(slh_unit_check)]
+#[cfg(slh_redundant)]
 const UNSET_PASS1: u8 = 0xA5;
-#[cfg(slh_unit_check)]
+#[cfg(slh_redundant)]
 const UNSET_PASS2: u8 = 0x5A;
-#[cfg(slh_unit_check)]
+#[cfg(slh_redundant)]
 const UNSET_COPY: u8 = 0xC3;
 
 /// Randomized infective computation (Gierlichs, Schmidt, Tunstall 2012):
@@ -335,15 +331,9 @@ pub struct SessionData {
     // The key's set digest as begin copied it: the final check compares the
     // set it signed with, hashed again, against it (hardening.md H24).
     set_digest: [u8; 32],
-    // The whole-signature redundant mode writes to one buffer, the
-    // signer's own: its address.
-    sig_addr: usize,
-    sig_inv: usize,
     done: u32,
     total: u32,
     a: Pass, // the pass (the first of two per unit, per step)
-    #[cfg(slh_per_step)]
-    b: Pass, // the second, apart from the first
     // The key's hash context. Zeroed with the rest: its own Drop never
     // runs.
     hc: ManuallyDrop<HashCtx>,
@@ -360,17 +350,12 @@ pub struct SessionData {
     fors_perm: [u8; MAX_K], // the pass's order of the FORS trees
     r: [u8; MAX_N],         // R, kept
     nonce: [u8; 32],        // per signature, in every infection
-    first: [u8; 32],        // SHA-256 of the first pass's signature
     msg_sha: [u8; 32],      // SHA-256 of the message, to tell it changed
-    #[cfg(slh_pass1_hash)]
-    run: Sha256, // the first pass: R and its parts so far
-    #[cfg(slh_parts)]
-    scratch: [u8; PART_MAX], // a part, until compared or hashed
-    #[cfg(slh_unit_check)]
+    #[cfg(slh_redundant)]
     // The first pass, per unit: the first bytes of its SHA-256 (lib.rs says
     // why not all of them).
     unit_sha: [[u8; UNIT_SHA_LEN]; MAX_K + MAX_D],
-    #[cfg(slh_unit_check)]
+    #[cfg(slh_redundant)]
     unit_buf: [u8; UNIT_MAX], // a unit, until compared
     // The masked release (`mask-output`): K, from the RNG, SK.prf and a
     // count; K_m = SHA-256(K || PK.root), the keystream every byte written
@@ -414,13 +399,9 @@ impl SessionData {
         changed: false,
         p_inv: 0,
         set_digest: [0; 32],
-        sig_addr: 0,
-        sig_inv: 0,
         done: 0,
         total: 0,
         a: Pass::ZERO,
-        #[cfg(slh_per_step)]
-        b: Pass::ZERO,
         hc: ManuallyDrop::new(HashCtx::empty()),
         pk_root: [0; MAX_N],
         #[cfg(slh_verify)]
@@ -430,15 +411,10 @@ impl SessionData {
         fors_perm: [0; MAX_K],
         r: [0; MAX_N],
         nonce: [0; 32],
-        first: [0; 32],
         msg_sha: [0; 32],
-        #[cfg(slh_pass1_hash)]
-        run: Sha256::ZERO,
-        #[cfg(slh_parts)]
-        scratch: [0; PART_MAX],
-        #[cfg(slh_unit_check)]
+        #[cfg(slh_redundant)]
         unit_sha: [[0; UNIT_SHA_LEN]; MAX_K + MAX_D],
-        #[cfg(slh_unit_check)]
+        #[cfg(slh_redundant)]
         unit_buf: [0; UNIT_MAX],
         #[cfg(slh_mask_output)]
         mask_base: [0; 32],
@@ -809,34 +785,11 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         self.d.steps = self.d.pass_steps;
         if redundant {
             self.d.redundant = true;
-            #[cfg(slh_per_step)]
-            {
-                // The second pass's digest and positions, derived again from
-                // R: both must agree now, and each pass then keeps its own.
-                // The message cannot change within this call: a difference
-                // is a fault (no hash of the message after the fact to
-                // excuse it: one fault there would uncount a detection).
-                let again = self.digest_r(true, msg).is_ok();
-                let differ = !again || self.d.a != self.d.b;
-                if differ {
-                    fault_detected(plat);
-                    wipe(&mut sig[..n]); // R (hardening.md H12), as the C does
-                    return Err(Error::Fault);
-                }
-            }
-            #[cfg(slh_whole)]
+            #[cfg(slh_redundant)]
             {
                 self.d.steps = 2 * self.d.pass_steps;
                 if !config::COUNT_REFUSALS {
                     self.d.msg_sha = msg.sha256(); // to tell a changed message
-                }
-                #[cfg(slh_pass1_hash)]
-                {
-                    // The first pass writes nothing: the buffer is poisoned
-                    // once, now.
-                    sig[n..len].fill(POISON);
-                    self.d.run = Sha256::new();
-                    self.d.run.update(&sig[..n]);
                 }
             }
             if config::HARDEN_INFECT {
@@ -941,25 +894,19 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         }
         self.d.mode_w = if redundant { REDUNDANT_W } else { SINGLE_W };
         self.d.p_inv = !(p as *const Params as usize);
-        self.d.sig_addr = sig.as_ptr() as usize;
-        self.d.sig_inv = !self.d.sig_addr;
         self.d.total = (0..self.d.steps).map(|i| self.step_units(i)).sum();
         self.d.active = true;
         Ok(())
     }
 
-    /// The message digest for the session's R into a pass (`second`: per
-    /// step's pass b), which reads its positions from it. `Grinding`: a
-    /// layer's leaf is not kept (pruned sets), so not this R. One copy:
-    /// begin's, and that of every pass that derives both again.
-    fn digest_r(&mut self, second: bool, msg: Msg<'_>) -> Result<(), Error> {
+    /// The message digest for the session's R into the pass, which reads its
+    /// positions from it. `Grinding`: a layer's leaf is not kept (pruned
+    /// sets), so not this R.
+    fn digest_r(&mut self, msg: Msg<'_>) -> Result<(), Error> {
         let p = self.p;
         let (n, m) = (p.n(), p.digest_bytes());
         let d = &mut self.d;
-        #[cfg(slh_per_step)]
-        let ps = if second { &mut d.b } else { &mut d.a };
-        #[cfg(not(slh_per_step))]
-        let (ps, _) = (&mut d.a, second);
+        let ps = &mut d.a;
         let r = h_msg(
             p,
             self.b,
@@ -1032,15 +979,6 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         jitter(self.b, &self.d.hc, plat, bits);
     }
 
-    /// Whether the session writes to the signer's own buffer (the
-    /// whole-signature redundant mode without unit checks).
-    fn secure_output(&self) -> bool {
-        config::HAVE_REDUNDANT
-            && !config::REDUNDANT_PER_STEP
-            && !config::WHOLE_UNIT_CHECK
-            && self.d.mode_w == REDUNDANT_W
-    }
-
     /// Whether the session still holds the parameters begin was given.
     /// 0 when the set the session signed with, hashed again now through the
     /// session's pointer, is the key's (the digest begin copied), else
@@ -1058,9 +996,8 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         (self.p as *const Params as usize ^ self.d.p_inv) == usize::MAX
     }
 
-    /// The session's mode and parameter pointer as begin set them, and in
-    /// the secure-output mode the signer's buffer.
-    fn session_intact(&self, sig: &[u8]) -> bool {
+    /// The session's mode and parameter pointer as begin set them.
+    fn session_intact(&self) -> bool {
         let d = &self.d;
         let mode = match d.mode_w {
             REDUNDANT_W => d.redundant,
@@ -1068,8 +1005,6 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             _ => false,
         };
         mode && self.params_intact()
-            && (d.sig_addr ^ d.sig_inv) == usize::MAX
-            && (!self.secure_output() || sig.as_ptr() as usize == d.sig_addr)
     }
 
     /// Whether the session is single-pass, read again from memory: only
@@ -1082,14 +1017,14 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     /// addresses are derived from it at each call: otherwise the compiler
     /// keeps them in registers from the dispatch, and code reached by a
     /// skipped branch dereferences whatever those registers hold then.
-    #[cfg(slh_unit_check)]
+    #[cfg(slh_redundant)]
     fn single_confirmed(&self) -> bool {
         let d = black_box(&self.d);
         *black_box(&d.mode_w) == *black_box(&SINGLE_MEM) && !*black_box(&d.redundant)
     }
 
     /// Whether the caller's message is still the one begin hashed.
-    #[cfg(slh_whole)]
+    #[cfg(slh_redundant)]
     fn msg_unchanged(&self, msg: Msg<'_>) -> bool {
         let mut d = msg.sha256();
         let same = d == self.d.msg_sha;
@@ -1173,7 +1108,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             if config::HARDEN_LOCKOUT && lockout_word(plat, false) != 0 {
                 break 'refused (if self.params_intact() { len } else { 0 }, false);
             }
-            if !self.session_intact(sig) {
+            if !self.session_intact() {
                 // Always a detection; sig zeroed if the parameters still say
                 // how long it is.
                 break 'refused (if self.params_intact() { len } else { 0 }, true);
@@ -1184,11 +1119,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 st.pending = PENDING_W; // cleared by a completed step
             }
             let mut step = self.d.step;
-            if config::HAVE_REDUNDANT
-                && !config::REDUNDANT_PER_STEP
-                && self.d.mode_w == REDUNDANT_W
-                && step >= self.d.pass_steps
-            {
+            if config::HAVE_REDUNDANT && self.d.mode_w == REDUNDANT_W && step >= self.d.pass_steps {
                 step -= self.d.pass_steps; // the second pass repeats the first
             }
             // The step says how many units; each pass's count says which.
@@ -1204,7 +1135,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             }
             self.d.done += self.step_units(self.d.step);
             self.d.step += 1;
-            #[cfg(slh_whole)]
+            #[cfg(slh_redundant)]
             {
                 if self.d.mode_w == REDUNDANT_W
                     && self.d.step == self.d.steps
@@ -1250,23 +1181,6 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                     // again.
                     let first_done = self.units_done();
                     let n = p.n();
-                    // With unit checks the first pass left only its unit
-                    // digests, and R is the session's.
-                    #[cfg(not(slh_unit_check))]
-                    {
-                        let d = &mut self.d;
-                        #[cfg(slh_pass1_hash)]
-                        d.run.finalize_into(&mut d.first);
-                        #[cfg(not(slh_pass1_hash))]
-                        {
-                            d.first = Sha256::digest(&sig[..d.off]);
-                            if config::HARDEN_POISON {
-                                // A unit the second pass skips leaves poison.
-                                sig[n..d.off].fill(POISON);
-                            }
-                        }
-                        d.r[..n].copy_from_slice(&sig[..n]); // R as sig holds it
-                    }
                     // A random pause: the second pass starts at no fixed offset.
                     self.pause(plat, config::JITTER_PASS_BITS);
                     // Nothing of the first pass carries over: its roots, node
@@ -1286,7 +1200,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                     if !config::COUNT_REFUSALS && !self.msg_unchanged(msg) {
                         break 'refused (len, false);
                     }
-                    let again = drawn && first_done && self.digest_r(false, msg).is_ok();
+                    let again = drawn && first_done && self.digest_r(msg).is_ok();
                     if !again {
                         break 'refused (len, true);
                     }
@@ -1329,10 +1243,6 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         }
         #[allow(unused_mut)]
         let mut why = self.d.a.why;
-        #[cfg(slh_per_step)]
-        if why == 0 {
-            why = self.d.b.why;
-        }
         if let Some(s) = sig.get_mut(..len) {
             wipe(s);
         }
@@ -1363,31 +1273,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         if self.d.off > total {
             return false;
         }
-        #[cfg(slh_per_step)]
-        if self.d.mode_w == REDUNDANT_W {
-            let u = usize::from(self.d.a.unit);
-            if u >= p.k() + p.d() {
-                return false; // every unit done: none repeats
-            }
-            let parts = unit_parts(p, u);
-            let mut da = [0u8; MAX_WOTS_LEN];
-            let mut db = [0u8; MAX_WOTS_LEN];
-            let mut ok = true;
-            for i in 0..parts {
-                if !ok {
-                    break;
-                }
-                ok = self.check_part(plat, i, &mut da, &mut db, i + 1 == parts, sig);
-            }
-            wipe(&mut da);
-            wipe(&mut db);
-            return ok;
-        }
-        #[cfg(slh_pass1_hash)]
-        if self.d.mode_w == REDUNDANT_W && self.d.step < self.d.pass_steps {
-            return self.run_unit_hashed(plat, total - self.d.off);
-        }
-        #[cfg(slh_unit_check)]
+        #[cfg(slh_redundant)]
         {
             // Anything but a confirmed single-pass session goes the checked
             // way, a faulted load or compare of the mode included.
@@ -1401,7 +1287,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         }
         let _ = msg;
         let u = usize::from(self.d.a.unit);
-        if cfg!(slh_whole)
+        if cfg!(slh_redundant)
             && self.d.redundant
             && self.d.step >= self.d.pass_steps
             && test_skip(plat, 1)
@@ -1430,7 +1316,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         sig: &mut [u8],
         total: usize,
     ) -> bool {
-        #[cfg(slh_unit_check)]
+        #[cfg(slh_redundant)]
         if !self.single_confirmed() {
             fault_detected(plat);
             return false;
@@ -1446,190 +1332,11 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         l != 0
     }
 
-    /// Per step: part i of the next unit, computed by both passes into the
-    /// scratch and written to sig only if both agree (compared twice).
-    #[cfg(slh_per_step)]
-    #[allow(clippy::too_many_arguments)]
-    fn check_part<P: Platform + ?Sized>(
-        &mut self,
-        plat: &mut P,
-        i: usize,
-        da: &mut [u8; MAX_WOTS_LEN],
-        db: &mut [u8; MAX_WOTS_LEN],
-        last: bool,
-        sig: &mut [u8],
-    ) -> bool {
-        let total = self.p.sig_bytes();
-        if self.d.off > total {
-            return false;
-        }
-        let room = total - self.d.off;
-        let (ua, ub) = (self.d.a.unit, self.d.b.unit);
-        if i == 0 {
-            self.pause(plat, config::JITTER_UNIT_BITS);
-        }
-        let ra = self.part(false, plat, i, da);
-        let mut ok = ra.is_some();
-        let la = ra.unwrap_or(0).min(PART_MAX);
-        let mut h0 = [0u8; 32];
-        let (mut miss_a, mut miss_b) = (MISS_UNSET, MISS_UNSET);
-        unit_digest(
-            ua,
-            i as u16,
-            &self.d.scratch[..la],
-            &mut h0,
-            &mut miss_a,
-            false,
-        );
-        #[cfg(slh_test_hooks)]
-        let test_a = self.d.scratch;
-        if config::HARDEN_POISON {
-            // A skipped second computation leaves poison.
-            self.d.scratch.fill(POISON);
-        }
-        let lb;
-        if !test_skip(plat, 1) {
-            if i == 0 {
-                self.pause(plat, config::JITTER_UNIT_BITS);
-            }
-            let rb = self.part(true, plat, i, db);
-            ok = rb.is_some() && ok;
-            lb = rb.unwrap_or(0);
-        } else {
-            if last {
-                self.d.b.unit += 1; // the attacker's best case: the count moves
-            }
-            lb = la;
-        }
-        let lbc = lb.min(PART_MAX);
-        let mut h1 = [0u8; 32];
-        unit_digest(
-            ub,
-            i as u16,
-            &self.d.scratch[..lbc],
-            &mut h1,
-            &mut miss_b,
-            false,
-        );
-        #[cfg(slh_test_hooks)]
-        if h0 != h1 {
-            let off = self.d.off;
-            let h = &mut plat.state().hooks;
-            if h.nparts < h.parts.len() {
-                let t = &mut h.parts[h.nparts];
-                t.off = off;
-                t.len = lbc;
-                t.a = test_a;
-                t.b = self.d.scratch;
-                h.nparts += 1;
-            }
-        }
-        let d = &mut self.d;
-        // Both digests over all of their bytes, and equal.
-        let mut w = agree_word(&h0, &h1)
-            .wrapping_add(miss_a)
-            .wrapping_add(miss_b);
-        if config::HARDEN_COUNTS {
-            // Both passes on the same part, of one length; each count moved
-            // by one with the unit's last part, else not at all.
-            let s = u16::from(last);
-            w = w
-                .wrapping_add((la ^ lb) as u32)
-                .wrapping_add(u32::from(ua ^ ub))
-                .wrapping_add(u32::from(d.a.unit ^ ua.wrapping_add(s)))
-                .wrapping_add(u32::from(d.b.unit ^ ub.wrapping_add(s)));
-        }
-        if config::HARDEN_INFECT {
-            infect(&d.hc, &d.nonce, &h0, &h1, &mut d.scratch[..lbc]);
-        }
-        if test_skip(plat, 2) {
-            w = OK_WORD;
-        }
-        // The verdicts and the release, as run_unit_checked's: each check
-        // with its own load of its constant and its own place for its word,
-        // sig's place taken between the two verdicts.
-        let w2 = black_box(w); // checked again, from memory
-        let mut released = false;
-        let mut copy_bad = false;
-        if ok
-            && w == OK_WORD
-            && lb <= room
-            && let Some(dst) = sig.get_mut(d.off..d.off + lb)
-            && let Some(src) = d.scratch.get(..lb)
-            && w2 == ok_word()
-        {
-            dst.copy_from_slice(src);
-            if test_skip(plat, 8) && !dst.is_empty() {
-                // Host tests: the copy differs from what was compared.
-                dst[dst.len() / 2] ^= 1;
-            }
-            released = true;
-            if config::HARDEN_COPY {
-                // The bytes released are the ones compared.
-                let mut h2 = [0u8; 32];
-                let mut miss_c = MISS_UNSET;
-                unit_digest(ub, i as u16, dst, &mut h2, &mut miss_c, false);
-                if agree_word(&h2, &h0).wrapping_add(miss_c) != ok_word() && !test_skip(plat, 2) {
-                    wipe(dst);
-                    released = false;
-                    copy_bad = true;
-                }
-            }
-            if released {
-                d.off += lb;
-            }
-        }
-        ok = released;
-        // A refusal for a difference is a fault; a copy that differs from
-        // what was compared too.
-        if !ok && (w != OK_WORD || copy_bad) {
-            fault_detected(plat);
-        }
-        wipe(&mut d.scratch);
-        ok
-    }
-
-    /// Pass-1 hash: the next unit of the first pass, part by part through
-    /// the scratch into the running digest; nothing written to sig.
-    #[cfg(slh_pass1_hash)]
-    fn run_unit_hashed<P: Platform + ?Sized>(&mut self, plat: &mut P, room: usize) -> bool {
-        let p = self.p;
-        let u = usize::from(self.d.a.unit);
-        if u >= p.k() + p.d() {
-            return false;
-        }
-        let parts = unit_parts(p, u);
-        let mut digits = [0u8; MAX_WOTS_LEN];
-        let mut total = 0;
-        let mut ok = true;
-        self.pause(plat, config::JITTER_UNIT_BITS);
-        for i in 0..parts {
-            if !ok {
-                break;
-            }
-            let r = self.part(false, plat, i, &mut digits);
-            ok = r.is_some();
-            let l = r.unwrap_or(0);
-            total += l;
-            ok = ok && l <= PART_MAX && total <= room;
-            if ok {
-                let d = &mut self.d;
-                d.run.update(&d.scratch[..l]);
-            }
-        }
-        wipe(&mut self.d.scratch);
-        wipe(&mut digits);
-        if ok {
-            self.d.off += total;
-        }
-        ok
-    }
-
     /// Unit check: a unit of either pass through the unit buffer. The first
     /// pass keeps its digest; the second compares its own with it (the
     /// verdict a word, checked twice; the bytes infected by any difference)
     /// and only then writes the unit to sig, checking the copy.
-    #[cfg(slh_unit_check)]
+    #[cfg(slh_redundant)]
     fn run_unit_checked<P: Platform + ?Sized>(
         &mut self,
         plat: &mut P,
@@ -1848,7 +1555,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     /// mask) against pass 1's digests. Taken before the final verification,
     /// so that a fault on it cannot uncount the verification's detection: a
     /// refusal it causes releases nothing.
-    #[cfg(slh_unit_check)]
+    #[cfg(slh_redundant)]
     fn caller_changed(&mut self, msg: Msg<'_>, sig: &[u8]) -> bool {
         let p = self.p;
         let n = p.n();
@@ -2083,7 +1790,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     /// `OK_WORD` once: summed, two of them cancelled (a corrected memory
     /// error, 1, plus R's difference, all ones, is 0), and a signature under
     /// a faulted R was released. An error word is 0 only if every term is.
-    #[cfg(slh_whole)]
+    #[cfg(slh_redundant)]
     fn final_check<P: Platform + ?Sized>(
         &mut self,
         plat: &mut P,
@@ -2097,182 +1804,101 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         let faults = plat.state().faults;
         // The set, hashed again through the session's pointer (set_word).
         let sw = self.set_word();
-        if config::WHOLE_UNIT_CHECK {
-            // What only a fault changes, never the caller: the second pass's
-            // count and length, a memory error, R as derived twice. Counted
-            // before the caller's changes are told, so none of them ends as
-            // an uncounted refusal (hardening.md H5: that would be a free probe).
-            #[allow(unused_mut)]
-            let mut e = u32::from(self.d.a.unit ^ all)
-                | (self.d.off ^ p.sig_bytes()) as u32
-                | memory_errors(plat, self.d.mem_err)
-                | sw;
-            #[cfg(slh_r_twice)]
-            {
-                e |= self.d.r_diff; // R as derived twice
-            }
-            if !config::COUNT_REFUSALS && e != 0 {
-                fault_detected(plat);
-            }
-            // The caller's changes, told next: refused, uncounted.
-            #[cfg(slh_unit_check)]
-            if !config::COUNT_REFUSALS && self.caller_changed(msg, sig) {
-                return false;
-            }
-            // R derived a third time, its search replayed (r_replay). It
-            // reads the message, so it comes after the caller's changes
-            // were told: a difference now is a fault, counted below, and
-            // enters the release key.
-            // (Host tests, bit 65536: the message's absorption skipped.)
-            #[cfg(slh_r_thrice)]
-            let r3 = {
-                let faults = RFaults::of(plat, [(65536, RFaults::NO_MSG), (0, 0), (0, 0)]);
-                self.r_replay(msg, 0x9C, faults)
-            };
-            #[cfg(not(slh_r_thrice))]
-            let r3 = 0u32;
-            e |= r3;
-            if config::HARDEN_LOCKOUT {
-                // Still under the limits (the store read again).
-                e |= lockout_word(plat, true);
-            }
-            #[cfg(slh_final_verify)]
-            let (vw, vr) = {
-                // Both words from the session, none from a call here
-                // (hardening.md H19): with two calls, one glitch over the
-                // second left the first one's word in the register the
-                // second comes from (PK.root folded first: a skipped
-                // verify_word, the small build's final step; the
-                // verification first: a skipped fold, the C Bonsai build's).
-                // Now PK.root's fold is begin's and the verification stores
-                // its own: a skipped call leaves vfold at PK.root's
-                // complemented fold.
-                let vw = black_box(self.verify_word(plat, msg, sig));
-                let vr = self.session_fold();
-                e |= vw ^ vr;
-                (vw, vr)
-            };
-            // The memory errors again, after the slow part (the caller's
-            // changes, the store, the verification): an error raised there
-            // is a fault too, counted below, not only a spoiled token (an
-            // uncounted refusal: hardening.md H5).
-            let me2 = memory_errors(plat, self.d.mem_err);
-            e |= me2;
-            let w = OK_WORD.wrapping_add(e);
-            let w2 = black_box(w);
-            #[allow(unused_mut)]
-            let mut ok = w == OK_WORD && self.units_done() && w2 == ok_word();
-            #[cfg(slh_final_verify)]
-            let differ = vw != vr;
-            #[cfg(not(slh_final_verify))]
-            let differ = false;
-            #[cfg(slh_final_verify)]
-            {
-                // Checked again, from memory.
-                ok = ok && self.folds_from_memory().0 == self.folds_from_memory().1;
-            }
-            // Every unit agreed with its first pass, nothing above differed,
-            // and the signature does not verify, or memory flipped while it
-            // was checked: a fault (with count-refusals the step counts it),
-            // once.
-            let late = differ || (me2 | r3) != 0;
-            if late && !config::COUNT_REFUSALS && plat.state().faults == faults {
-                fault_detected(plat);
-            }
-            // The release key's word (hardening.md H1): the error word
-            // itself, every term of the verdict as this check saw it. It
-            // held only what a verifying signature does not show (R,
-            // memory errors, the set): the lockout and the pass's counts
-            // then gated the bytes through one branch.
-            #[cfg(slh_mask_output)]
-            {
-                self.d.rel_e = e;
-            }
-            if ok {
-                // The token, from fresh loads of the folds (token_word).
-                #[cfg(slh_final_verify)]
-                let (va, vb) = self.folds_from_memory();
-                #[cfg(not(slh_final_verify))]
-                let (va, vb) = (0u32, 0u32);
-                self.d.checked_w =
-                    token_word(*black_box(&w2), va, vb, memory_errors(plat, self.d.mem_err));
-            }
-            return ok;
-        }
-        if !config::COUNT_REFUSALS && !self.msg_unchanged(msg) {
-            return false;
-        }
-        let off = self.d.off;
-        let mut second = Sha256::digest(&sig[..off]);
-        // The passes' difference as an error word: agree_word's offset from
-        // OK_WORD (d times an odd constant, 0 only for d = 0).
-        let mut e = agree_word(&second, &self.d.first).wrapping_sub(OK_WORD) | sw;
-        if config::HARDEN_COUNTS {
-            // The second pass did every unit once.
-            e |= u32::from(self.d.a.unit ^ all) | (off ^ p.sig_bytes()) as u32;
-        }
-        if config::HARDEN_INFECT {
-            // The buffer is the signature infected by any difference.
-            let d = &self.d;
-            infect(&d.hc, &d.nonce, &d.first, &second, &mut sig[..off]);
-        }
-        if test_skip(plat, 2) {
-            e = 0;
-        }
-        // No memory error during the signature (read again for the token).
-        e |= memory_errors(plat, self.d.mem_err);
+        // What only a fault changes, never the caller: the second pass's
+        // count and length, a memory error, R as derived twice. Counted
+        // before the caller's changes are told, so none of them ends as
+        // an uncounted refusal (hardening.md H5: that would be a free probe).
+        #[allow(unused_mut)]
+        let mut e = u32::from(self.d.a.unit ^ all)
+            | (self.d.off ^ p.sig_bytes()) as u32
+            | memory_errors(plat, self.d.mem_err)
+            | sw;
         #[cfg(slh_r_twice)]
         {
             e |= self.d.r_diff; // R as derived twice
         }
-        #[cfg(slh_r_thrice)]
-        {
-            // And a third time, its search replayed.
-            let faults = RFaults::of(plat, [(65536, RFaults::NO_MSG), (0, 0), (0, 0)]);
-            e |= self.r_replay(msg, 0x9C, faults);
+        if !config::COUNT_REFUSALS && e != 0 {
+            fault_detected(plat);
         }
+        // The caller's changes, told next: refused, uncounted.
+        #[cfg(slh_redundant)]
+        if !config::COUNT_REFUSALS && self.caller_changed(msg, sig) {
+            return false;
+        }
+        // R derived a third time, its search replayed (r_replay). It
+        // reads the message, so it comes after the caller's changes
+        // were told: a difference now is a fault, counted below, and
+        // enters the release key.
+        // (Host tests, bit 65536: the message's absorption skipped.)
+        #[cfg(slh_r_thrice)]
+        let r3 = {
+            let faults = RFaults::of(plat, [(65536, RFaults::NO_MSG), (0, 0), (0, 0)]);
+            self.r_replay(msg, 0x9C, faults)
+        };
+        #[cfg(not(slh_r_thrice))]
+        let r3 = 0u32;
+        e |= r3;
         if config::HARDEN_LOCKOUT {
             // Still under the limits (the store read again).
             e |= lockout_word(plat, true);
         }
-        // The verification's verdict as two folds that must agree
-        // (verify_word), in the error word too, so that the token carries it
-        // in w2 (token_word).
-        #[cfg(slh_verify)]
+        #[cfg(slh_final_verify)]
         let (vw, vr) = {
-            // Both from the session (see the per-root branch).
+            // Both words from the session, none from a call here
+            // (hardening.md H19): with two calls, one glitch over the
+            // second left the first one's word in the register the
+            // second comes from (PK.root folded first: a skipped
+            // verify_word, the small build's final step; the
+            // verification first: a skipped fold, the C Bonsai build's).
+            // Now PK.root's fold is begin's and the verification stores
+            // its own: a skipped call leaves vfold at PK.root's
+            // complemented fold.
             let vw = black_box(self.verify_word(plat, msg, sig));
             let vr = self.session_fold();
             e |= vw ^ vr;
             (vw, vr)
         };
-        let w = OK_WORD.wrapping_add(e);
-        let w2 = black_box(w); // checked again, from memory
-        let mut ok = w == OK_WORD;
-        let faulty = !ok;
-        // The memory errors again, after the verification (counted below).
+        // The memory errors again, after the slow part (the caller's
+        // changes, the store, the verification): an error raised there
+        // is a fault too, counted below, not only a spoiled token (an
+        // uncounted refusal: hardening.md H5).
         let me2 = memory_errors(plat, self.d.mem_err);
-        // Checked again: one skipped comparison does not release it.
-        ok = ok && self.units_done() && w2 == ok_word() && me2 == 0;
+        e |= me2;
+        let w = OK_WORD.wrapping_add(e);
+        let w2 = black_box(w);
         #[allow(unused_mut)]
-        let mut faulty = faulty || me2 != 0;
-        #[cfg(slh_verify)]
+        let mut ok = w == OK_WORD && self.units_done() && w2 == ok_word();
+        #[cfg(slh_final_verify)]
+        let differ = vw != vr;
+        #[cfg(not(slh_final_verify))]
+        let differ = false;
+        #[cfg(slh_final_verify)]
         {
+            // Checked again, from memory.
             ok = ok && self.folds_from_memory().0 == self.folds_from_memory().1;
-            // The passes agreed and the signature does not verify: a fault.
-            faulty = faulty || vw != vr;
         }
-        wipe(&mut second);
-        // The message was checked before the comparison (above): a
-        // difference now is a fault (with count-refusals the step counts).
-        if !config::COUNT_REFUSALS && faulty && plat.state().faults == faults {
+        // Every unit agreed with its first pass, nothing above differed,
+        // and the signature does not verify, or memory flipped while it
+        // was checked: a fault (with count-refusals the step counts it),
+        // once.
+        let late = differ || (me2 | r3) != 0;
+        if late && !config::COUNT_REFUSALS && plat.state().faults == faults {
             fault_detected(plat);
         }
+        // The release key's word (hardening.md H1): the error word
+        // itself, every term of the verdict as this check saw it. It
+        // held only what a verifying signature does not show (R,
+        // memory errors, the set): the lockout and the pass's counts
+        // then gated the bytes through one branch.
+        #[cfg(slh_mask_output)]
+        {
+            self.d.rel_e = e;
+        }
         if ok {
-            // The token, from fresh loads (token_word).
-            #[cfg(slh_verify)]
+            // The token, from fresh loads of the folds (token_word).
+            #[cfg(slh_final_verify)]
             let (va, vb) = self.folds_from_memory();
-            #[cfg(not(slh_verify))]
+            #[cfg(not(slh_final_verify))]
             let (va, vb) = (0u32, 0u32);
             self.d.checked_w =
                 token_word(*black_box(&w2), va, vb, memory_errors(plat, self.d.mem_err));
@@ -2294,17 +1920,13 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         if d.active {
             // The whole-signature modes release with the final comparison's
             // token, not on the step count.
-            let whole = config::HAVE_REDUNDANT && !config::REDUNDANT_PER_STEP;
+            let whole = config::HAVE_REDUNDANT;
             let total = p.sig_bytes();
             let mut done = sig.len() >= total
-                && self.session_intact(sig)
+                && self.session_intact()
                 && d.step == d.steps
                 && self.units_done()
                 && d.off == total;
-            #[cfg(slh_per_step)]
-            {
-                done = done && (d.mode_w != REDUNDANT_W || usize::from(d.b.unit) == p.k() + p.d());
-            }
             // The token, read twice from memory, and the mode with it (the
             // places through the black box: by value the two reads were one
             // load, and one faulted load of the mode would skip both
@@ -2337,11 +1959,6 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                     // (hardening.md H27).
                     fault_detected(plat);
                 }
-                // An unfinished signature in the signer's own buffer.
-                if self.secure_output() && sig.as_ptr() as usize == d.sig_addr {
-                    let l = total.min(sig.len());
-                    wipe(&mut sig[..l]);
-                }
             }
             if whole
                 && *black_box(&d.mode_w) == REDUNDANT_W
@@ -2372,10 +1989,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         if config::MEMORY_CHECK && self.d.active && self.d.mem_err != 0 {
             fault_detected(plat);
         }
-        if self.d.active && self.secure_output() && sig.as_ptr() as usize == self.d.sig_addr {
-            let l = self.p.sig_bytes().min(sig.len());
-            wipe(&mut sig[..l]);
-        }
+        let _ = sig;
         self.top_cache = None;
         self.d.zero();
     }
@@ -2434,9 +2048,9 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         let d = &mut self.d;
         let out = match out {
             Some(o) => o,
-            #[cfg(slh_unit_check)]
+            #[cfg(slh_redundant)]
             None => &mut d.unit_buf[..],
-            #[cfg(not(slh_unit_check))]
+            #[cfg(not(slh_redundant))]
             None => return 0,
         };
         let Some(out) = out.get_mut(..l) else {
@@ -2522,132 +2136,6 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             wipe(&mut path);
         }
         if ok { l } else { 0 }
-    }
-
-    /// Part i of a pass's unit into the scratch; digits carry the pass's
-    /// chain lengths from part 0 to its chains. The unit's last part moves
-    /// the pass's count. Its length; None if it failed (the pass's `why`
-    /// says if not for a fault). Not inlined, as unit().
-    #[cfg(slh_parts)]
-    #[inline(never)]
-    fn part<P: Platform + ?Sized>(
-        &mut self,
-        second: bool,
-        plat: &mut P,
-        i: usize,
-        digits: &mut [u8; MAX_WOTS_LEN],
-    ) -> Option<usize> {
-        let p = self.p;
-        let b = self.b;
-        let n = p.n();
-        // The top layer's first part: its cache checked first.
-        {
-            #[cfg(slh_per_step)]
-            let u = usize::from(if second { self.d.b.unit } else { self.d.a.unit });
-            #[cfg(not(slh_per_step))]
-            let u = usize::from(self.d.a.unit);
-            if i == 0 && u + 1 == p.k() + p.d() && !self.cache_unchanged() {
-                return None;
-            }
-        }
-        let d = &mut self.d;
-        #[cfg(slh_per_step)]
-        let ps = if second { &mut d.b } else { &mut d.a };
-        #[cfg(not(slh_per_step))]
-        let ps = &mut d.a;
-        let out = &mut d.scratch;
-        let u = usize::from(ps.unit);
-        if u >= p.k() + p.d() || i >= unit_parts(p, u) {
-            return None;
-        }
-        if u < p.k() {
-            let l = unit_bytes(p, u);
-            // Host tests: the pass's first FORS unit.
-            #[cfg(slh_test_hooks)]
-            crate::core::TEST_FORS_FIRST.store(u == 0, Ordering::Relaxed);
-            if !fors_unit(p, b, &d.hc, ps, plat, u, &mut out[..l], u + 1 == p.k()) {
-                return None;
-            }
-            ps.unit = u as u16 + 1;
-            return Some(l);
-        }
-        let j = u - p.k();
-        let top = j + 1 == p.d();
-        let Some((tree, leaf)) = pass_pos(p, ps, j) else {
-            fault_detected(plat);
-            return None;
-        };
-        if i == 0 {
-            return match crate::core::wots_digits(
-                p,
-                b,
-                &d.hc,
-                j as u32,
-                tree,
-                leaf,
-                &ps.node[..n],
-                digits,
-            ) {
-                Ok(ctr) if p.wotsc() => {
-                    out[..4].copy_from_slice(&ctr.to_be_bytes());
-                    Some(4)
-                }
-                Ok(_) => Some(0),
-                // The digits read a second way differ: a fault.
-                Err(Error::Fault) => {
-                    fault_detected(plat);
-                    None
-                }
-                // WOTS+C: grinding gave up.
-                Err(_) => {
-                    ps.why = WHY_GRINDING;
-                    None
-                }
-            };
-        }
-        if i <= p.wots_len() {
-            crate::core::wots_chain(
-                p,
-                b,
-                &d.hc,
-                plat,
-                j as u32,
-                tree,
-                leaf,
-                i - 1,
-                digits[i - 1],
-                &mut out[..n],
-            );
-            return Some(n);
-        }
-        let l = p.h(j) as usize * n;
-        let cache = if top { self.top_cache } else { None };
-        if !layer_root(
-            p,
-            b,
-            &d.hc,
-            plat,
-            j,
-            tree,
-            leaf,
-            Some(&mut out[..l]),
-            &mut ps.node[..n],
-            None,
-            cache,
-            true,
-        ) {
-            wipe(&mut out[..l]);
-            return None;
-        }
-        ps.unit = u as u16 + 1;
-        // The top layer's path is released only if it leads to PK.root; a
-        // mismatch is a fault (the cache was checked at begin), counted.
-        if top && ps.node[..n] != d.pk_root[..n] {
-            wipe(&mut out[..l]);
-            fault_detected(plat);
-            return None;
-        }
-        Some(l)
     }
 }
 
@@ -2902,13 +2390,6 @@ fn fors_pk<B: Backend + ?Sized>(
         b.t_absorb(&mut st, &r[..n]);
     }
     b.t_finish(&mut st, out);
-}
-
-/// Parts of unit u, each staged on its own: a FORS tree is one; a layer is
-/// its WOTS+C counter (with the digits), its chains, then its auth path.
-#[cfg(slh_parts)]
-fn unit_parts(p: &Params, u: usize) -> usize {
-    if u < p.k() { 1 } else { 2 + p.wots_len() }
 }
 
 /// One signature through the steps, all of FORS in the first

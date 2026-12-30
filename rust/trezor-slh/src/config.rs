@@ -8,8 +8,7 @@
 //! | `SLH_HAVE_VERIFY`         | 1                                | `verify`             | on      |
 //! | `SLH_HAVE_REDUNDANT`      | 1                                | `redundant`          | on      |
 //! | `SLH_REQUIRE_REDUNDANT`   | 0                                | `require-redundant`  | off     |
-//! | `SLH_REDUNDANCY`          | `SLH_REDUNDANCY_PER_ROOT`        | `redundancy-*`       | per-root |
-//! | `SLH_FINAL_VERIFY`        | VERIFY && WHOLE_UNIT_CHECK       | `final-verify`       | on      |
+//! | `SLH_FINAL_VERIFY`        | VERIFY && REDUNDANT              | `final-verify`       | on      |
 //! | `SLH_HARDEN_INFECT`       | SLH_FAULT_HARDENING (1)          | `harden-infect`      | on      |
 //! | `SLH_HARDEN_COUNTS`       | 1                                | `harden-counts`      | on      |
 //! | `SLH_HARDEN_COPY`         | 1                                | `harden-copy`        | on      |
@@ -20,7 +19,7 @@
 //! | `SLH_HARDEN_LOCKOUT`      | 1                                | `harden-lockout`     | on      |
 //! | `SLH_COUNT_REFUSALS`      | 0 (forced 0 without the lockout) | `count-refusals`     | off     |
 //! | `SLH_FAULT_STORE`         | 0 (needs the lockout)            | `fault-store`        | off     |
-//! | `SLH_SHUFFLE_FORS`        | REDUNDANT && whole && !PASS1     | `shuffle-fors`       | on      |
+//! | `SLH_SHUFFLE_FORS`        | REDUNDANT                        | `shuffle-fors`       | on      |
 //! | `SLH_SHUFFLE_WOTS`        | 1                                | `shuffle-wots`       | on      |
 //! | `SLH_SHUFFLE_LEAVES`      | 1                                | `shuffle-leaves`     | on      |
 //! | `SLH_SHUFFLE_CHAINS`      | 1                                | `shuffle-chains`     | on      |
@@ -48,12 +47,8 @@
 //! model's row (variants.txt); there `SLH_RUST_SMALL`, not the C's
 //! `SLH_SMALL`, selects `small`.
 //!
-//! The redundancy mode is chosen by its name in the literature
-//! (`redundancy-per-root`, the default, `-signature`, `-signature-hashed`,
-//! `-interleaved`: Cargo.toml says which wins). Where the C stops the build with `#error`
-//! (`SLH_SHUFFLE_FORS` with a mode that does not release FORS trees by
-//! place), the feature is ignored; `fault-store` without `harden-lockout`
-//! stops the build, as in the C.
+//! The redundant computation is the per-root recomputation (Cargo.toml,
+//! `redundant`). `fault-store` without `harden-lockout` stops the build.
 
 /// `SLH_SMALL`: minimum flash.
 pub const SMALL: bool = cfg!(slh_small);
@@ -63,12 +58,6 @@ pub const HAVE_VERIFY: bool = cfg!(slh_verify);
 pub const HAVE_REDUNDANT: bool = cfg!(slh_redundant);
 /// `SLH_REQUIRE_REDUNDANT`.
 pub const REQUIRE_REDUNDANT: bool = cfg!(slh_require_redundant);
-/// `SLH_REDUNDANT_PER_STEP` (effective: with the redundant computation).
-pub const REDUNDANT_PER_STEP: bool = cfg!(slh_per_step);
-/// `SLH_WHOLE_PASS1_HASH` (effective).
-pub const WHOLE_PASS1_HASH: bool = cfg!(slh_pass1_hash);
-/// `SLH_WHOLE_UNIT_CHECK` (effective).
-pub const WHOLE_UNIT_CHECK: bool = cfg!(slh_unit_check);
 /// `SLH_FINAL_VERIFY` (effective: the per-root recomputation, the verifier).
 pub const FINAL_VERIFY: bool = cfg!(slh_final_verify);
 /// `SLH_MASK_OUTPUT` (effective).

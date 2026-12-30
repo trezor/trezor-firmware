@@ -17,7 +17,6 @@ default = [
     "shake",
     "verify",
     "redundant",
-    "redundancy-per-root",
     "final-verify",
     "mask-output",
     "r-twice",
@@ -94,7 +93,10 @@ stm32-hash = []
 hw-model = []
 # SLH_HAVE_VERIFY: verify, SignMode::Verified, the whole-signature check.
 verify = []
-# SLH_HAVE_REDUNDANT: the redundant computation (Steps::REDUNDANT).
+# The redundant computation (Steps::REDUNDANT), the per-root recomputation:
+# the signature is computed twice; pass 1 keeps a digest of each unit (a
+# FORS tree, a layer), pass 2 recomputes each unit and writes it to the
+# caller only if its digest agrees. A difference refuses the signature.
 redundant = []
 # SLH_REQUIRE_REDUNDANT: refuse single-pass signing.
 require-redundant = []
@@ -104,17 +106,6 @@ require-redundant = []
 # with `defines`) or has no `redundant` stops (compile_error!). Development
 # builds may leave it off.
 production = []
-# The redundancy mode by its name in the literature (SLH_REDUNDANCY with
-# `defines`), one of: per-root recomputation (the default: each unit
-# compared with pass 1's digest before release), signature recomputation
-# (the whole signature twice, compared at the end), the same with pass 1
-# only hashed, interleaved subtree recomputation (each part twice, back to
-# back). Several: the first of interleaved, signature-hashed, signature,
-# per-root; none: signature.
-redundancy-per-root = []
-redundancy-signature = []
-redundancy-signature-hashed = []
-redundancy-interleaved = []
 # SLH_FINAL_VERIFY: the per-root recomputation's last step verifies the
 # finished signature (slh_config.h says why).
 final-verify = []

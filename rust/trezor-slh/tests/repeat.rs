@@ -18,7 +18,7 @@ const MSG: &[u8] = b"SPHINCS-family benchmark message\0";
 
 #[test]
 fn repeated_faults() {
-    if !config::HAVE_REDUNDANT || !config::WHOLE_UNIT_CHECK || !config::DECODE_TWICE {
+    if !config::HAVE_REDUNDANT || !config::DECODE_TWICE {
         return;
     }
     let fb = FaultBackend::new(FAULT_INNER);
@@ -270,7 +270,7 @@ fn repeated_faults() {
     // layer tree's hooks here) the first H call of the first cut level, its
     // store skipped (8), its output wrong (128), and that output and its
     // second hash wrong alike (128 and 256: the limit that is left).
-    if config::SHUFFLE_SUBTREES && config::WHOLE_UNIT_CHECK {
+    if config::SHUFFLE_SUBTREES && config::HAVE_REDUNDANT {
         let p = FAULT_SET;
         let b: &dyn trezor_slh::Backend = &fb;
         let ks: Vec<u8> = (0..2 * p.sk_bytes() + usize::from(p.n))
@@ -345,7 +345,7 @@ fn repeated_faults() {
     // are hashed twice in each pass (`tree-recheck`): refused and counted;
     // without it released, and the signature does not verify. The second
     // hash wrong alike (4096, 16384): released, the limit (five faults).
-    if config::WHOLE_UNIT_CHECK && config::FINAL_VERIFY {
+    if config::HAVE_REDUNDANT && config::FINAL_VERIFY {
         let cases: Vec<(
             &str,
             u32,
@@ -441,7 +441,7 @@ fn repeated_faults() {
     // second hashes too (262144): the same as without, the limit (six
     // faults).
     #[cfg(feature = "bonsai")]
-    if config::WHOLE_UNIT_CHECK && config::FINAL_VERIFY {
+    if config::HAVE_REDUNDANT && config::FINAL_VERIFY {
         let (p, b) = (&trezor_slh::PARAMS_BONSAI, &trezor_slh::Blake2);
         let n = usize::from(p.n);
         let ks: Vec<u8> = (0..2 * p.sk_bytes() + n)

@@ -89,11 +89,7 @@ fn stepped_released(
         None,
         sig,
         mode,
-        |_, _, sig| {
-            if config::REDUNDANT_PER_STEP {
-                released |= sig.iter().zip(good).any(|(&x, &g)| x != 0 && x != g);
-            }
-        },
+        |_, _, _| {},
     );
     fb.disarm();
     released |= r.len != 0 && (r.len != good.len() || sig != good);
@@ -117,11 +113,7 @@ fn one_fault() {
     let (released, r) = stepped_released(&fb, &key, &good, u64::MAX, &mut sig);
     let rcalls = fb.calls.get();
     let kd = u32::from(p.k) + u32::from(p.d);
-    let want = if config::REDUNDANT_PER_STEP {
-        kd
-    } else {
-        2 * kd
-    };
+    let want = 2 * kd;
     assert!(!released && r.last == Ok(Step::Done) && r.steps == want && sig == good);
     assert!(rcalls + 1 >= 2 * calls, "{rcalls} {calls}"); // R once
     for permille in [1u64, 20, 120, 300, 450, 500, 550, 700, 860, 950, 999] {
@@ -199,7 +191,6 @@ fn state_and_control_faults() {
     for (f, at) in [(SessionFault::DigestBit, 0), (SessionFault::NodeBit, k)] {
         let mut sig = vec![0u8; len];
         let mut plat = Mock::new();
-        let mut leaked = false;
         let r = stepped(
             p,
             &fb,
@@ -210,17 +201,14 @@ fn state_and_control_faults() {
             None,
             &mut sig,
             mode,
-            |i, st, sig| {
+            |i, st, _| {
                 if i == at {
                     st.test_fault(f);
-                }
-                if config::REDUNDANT_PER_STEP {
-                    leaked |= sig.iter().zip(&good).any(|(&x, &g)| x != 0 && x != g);
                 }
             },
         );
         assert!(
-            r.last.is_err() && r.len == 0 && !leaked && zero_or(&sig, &good),
+            r.last.is_err() && r.len == 0 && zero_or(&sig, &good),
             "{f:?}"
         );
     }
@@ -247,12 +235,9 @@ fn state_and_control_faults() {
                 None,
                 &mut sig,
                 mode,
-                |i, st, sig| {
+                |i, st, _| {
                     if i == k + l + 1 {
                         st.test_fault(f);
-                    }
-                    if config::REDUNDANT_PER_STEP {
-                        leaked |= check(sig);
                     }
                 },
             );
@@ -280,19 +265,7 @@ fn unit_len(p: &Params, u: usize) -> usize {
 
 /// 0: plain or zero, 1: noise, 2: leak (few bytes differ: a faulty
 /// computation's structured output).
-fn classify(p: &Params, got: &[u8], good: &[u8], plat: &Mock) -> u32 {
-    if config::REDUNDANT_PER_STEP {
-        // A part released equal to a faulty computation's bytes.
-        let h = &plat.state.hooks;
-        for t in &h.parts[..h.nparts] {
-            let (g, ok) = (&got[t.off..t.off + t.len], &good[t.off..t.off + t.len]);
-            let (a, b) = (&t.a[..t.len], &t.b[..t.len]);
-            if (a != ok && g == a) || (b != ok && g == b) {
-                return 2;
-            }
-        }
-        return u32::from(got.iter().zip(good).any(|(&x, &y)| x != 0 && x != y));
-    }
+fn classify(p: &Params, got: &[u8], good: &[u8]) -> u32 {
     let mut worst = 0;
     let mut off = 0;
     for u in 0..1 + p.k as usize + p.d as usize {
@@ -331,7 +304,7 @@ fn two_faults_and_lockout() {
     // recomputation): its unit is the one released, so a faulty one with
     // the verdict (and the copy check) skipped must leave as noise: the
     // infection.
-    let modes: &[(u32, bool)] = if config::WHOLE_UNIT_CHECK {
+    let modes: &[(u32, bool)] = if config::HAVE_REDUNDANT {
         &[
             (1, false),
             (2, false),
@@ -372,13 +345,13 @@ fn two_faults_and_lockout() {
             fb.disarm();
             // Masked, the buffer is a one-time pad until the release: what
             // the caller holds at the end is what counts.
-            if (config::REDUNDANT_PER_STEP || config::WHOLE_UNIT_CHECK) && !config::MASK_OUTPUT {
+            if config::HAVE_REDUNDANT && !config::MASK_OUTPUT {
                 for g in &steps_seen {
-                    seen = seen.max(classify(p, g, &good, &plat));
+                    seen = seen.max(classify(p, g, &good));
                 }
             }
             if r.len != 0 {
-                seen = seen.max(classify(p, &sig, &good, &plat));
+                seen = seen.max(classify(p, &sig, &good));
             }
             assert!(skip <= 3 || r.len == 0, "skip {skip}: unit digests agree");
             worst = worst.max(seen);
@@ -453,7 +426,7 @@ fn two_faults_and_lockout() {
 /// signature does not.
 #[test]
 fn count_refusals() {
-    if !(config::COUNT_REFUSALS && config::HAVE_REDUNDANT && !config::REDUNDANT_PER_STEP) {
+    if !(config::COUNT_REFUSALS && config::HAVE_REDUNDANT) {
         return;
     }
     let p = FAULT_SET;
@@ -660,9 +633,6 @@ fn order_faults() {
     for (kind, fault, second, plain) in cases {
         let off = (kind == 1 && !config::SHUFFLE_FORS)
             || (kind == 2 && !config::SHUFFLE_WOTS)
-            // Per step, a redundant layer's chains run one per part: no
-            // WOTS order is drawn (the C's case list fails here).
-            || (kind == 2 && !plain && config::REDUNDANT_PER_STEP)
             || (kind == 3 && !config::SHUFFLE_LEAVES)
             || (kind == 4 && !config::SHUFFLE_CHAINS)
             || (kind == 5 && !config::SHUFFLE_SUBTREES)
@@ -680,7 +650,6 @@ fn order_faults() {
             (true, 1) => 2,
             // Pass-1 hash: the first pass signs its chains part by part,
             // so the second pass draws the first WOTS order.
-            (true, 2) if config::WHOLE_PASS1_HASH => 1,
             (true, 2) => d + 1,
             // A FORS tree draws one order of subtrees a pass.
             (true, 5) => u32::from(p.k) + 1,
@@ -742,7 +711,7 @@ fn order_faults() {
 /// changed between the passes, refused and not counted.
 #[test]
 fn release_checks() {
-    if !config::HAVE_REDUNDANT || !(config::WHOLE_UNIT_CHECK || config::REDUNDANT_PER_STEP) {
+    if !config::HAVE_REDUNDANT {
         return;
     }
     let fb = FaultBackend::new(FAULT_INNER);
@@ -762,7 +731,7 @@ fn release_checks() {
         let want = u32::from(config::HARDEN_COPY || config::COUNT_REFUSALS);
         cases.push(("the released copy differs", 8, false, false, want));
     }
-    if config::WHOLE_UNIT_CHECK {
+    if config::HAVE_REDUNDANT {
         cases.push(("a digest over fewer bytes", 16, false, false, 1));
         if !config::COUNT_REFUSALS {
             cases.push(("the message changed between the passes", 0, false, true, 0));
@@ -791,13 +760,7 @@ fn release_checks() {
         let mut plat = Mock::new();
         plat.state.hooks.skip = skip;
         // (Per step the passes interleave: halfway is in either.)
-        fb.arm(if !fault2 {
-            u64::MAX
-        } else if config::REDUNDANT_PER_STEP {
-            calls
-        } else {
-            calls + calls / 2
-        });
+        fb.arm(if !fault2 { u64::MAX } else { calls + calls / 2 });
         let mut msg = MSG.to_vec();
         let mut seen = 0;
         let mut last = None;
@@ -816,7 +779,7 @@ fn release_checks() {
                 }
                 let r = s_.step(&mut *plat, &msg, &mut sig);
                 if !at_end {
-                    seen = seen.max(classify(p, &sig, &good, &plat));
+                    seen = seen.max(classify(p, &sig, &good));
                 }
                 if r != Ok(Step::More) {
                     last = Some(r);
@@ -826,7 +789,7 @@ fn release_checks() {
         }
         let len = s_.finish(&mut *plat, &mut sig);
         if at_end {
-            seen = classify(p, &sig, &good, &plat);
+            seen = classify(p, &sig, &good);
         }
         fb.disarm();
         let refused = matches!(last, Some(Err(_))) && len == 0;
@@ -1028,7 +991,7 @@ fn release_gate() {
 /// cache at begin is the caller's, refused there uncounted.
 #[test]
 fn top_unit_counted() {
-    if !config::HAVE_REDUNDANT || !config::WHOLE_UNIT_CHECK {
+    if !config::HAVE_REDUNDANT {
         return;
     }
     let p = &FAULT_SET;
@@ -1083,7 +1046,7 @@ fn top_unit_counted() {
 /// counted. Without it the signature is valid and released: the gap.
 #[test]
 fn r_twice() {
-    if !config::HAVE_REDUNDANT || config::REDUNDANT_PER_STEP || !config::HAVE_VERIFY {
+    if !config::HAVE_REDUNDANT || !config::HAVE_VERIFY {
         return;
     }
     let p = &FAULT_SET;
@@ -1223,7 +1186,7 @@ fn r_thrice() {
 /// undrawn it names no tree, refused and counted at the first FORS unit.
 #[test]
 fn fors_redraw() {
-    if !config::SHUFFLE_FORS || !config::HAVE_REDUNDANT || config::REDUNDANT_PER_STEP {
+    if !config::SHUFFLE_FORS || !config::HAVE_REDUNDANT {
         return;
     }
     let p = FAULT_SET;
@@ -1259,7 +1222,7 @@ fn fors_redraw() {
 /// detections between its steps) ends, uncounted.
 #[test]
 fn lockout_read_again() {
-    if !config::HARDEN_LOCKOUT || !config::HAVE_REDUNDANT || config::REDUNDANT_PER_STEP {
+    if !config::HARDEN_LOCKOUT || !config::HAVE_REDUNDANT {
         return;
     }
     let fb = FaultBackend::new(FAULT_INNER);
@@ -1338,11 +1301,7 @@ fn lockout_read_again() {
 /// are refused uncounted.
 #[test]
 fn caller_changes() {
-    if !config::HAVE_REDUNDANT
-        || !config::WHOLE_UNIT_CHECK
-        || config::REDUNDANT_PER_STEP
-        || config::COUNT_REFUSALS
-    {
+    if !config::HAVE_REDUNDANT || config::COUNT_REFUSALS {
         return;
     }
     let fb = FaultBackend::new(FAULT_INNER);

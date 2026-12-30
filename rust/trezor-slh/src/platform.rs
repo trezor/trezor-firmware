@@ -4,7 +4,7 @@
 
 // Items some configurations leave unused (the default one uses them all).
 #![cfg_attr(
-    not(all(slh_unit_check, slh_harden_infect, slh_shuffle_fors)),
+    not(all(slh_redundant, slh_harden_infect, slh_shuffle_fors)),
     allow(dead_code, unused_imports, unused_variables, unused_mut)
 )]
 
@@ -158,24 +158,6 @@ pub struct TestHooks {
     pub leaf_log: [u32; 1024],
     /// Entries in `leaf_log`.
     pub leaf_n: usize,
-    /// Per step: the parts where the two computations differed.
-    pub parts: [TestPart; 16],
-    /// Entries in `parts`.
-    pub nparts: usize,
-}
-
-/// A part where the two computations differed (per step), both versions.
-#[cfg(slh_test_hooks)]
-#[derive(Clone, Copy)]
-pub struct TestPart {
-    /// Offset in the signature.
-    pub off: usize,
-    /// Length.
-    pub len: usize,
-    /// The first computation.
-    pub a: [u8; crate::PART_MAX],
-    /// The second.
-    pub b: [u8; crate::PART_MAX],
 }
 
 #[cfg(slh_test_hooks)]
@@ -191,13 +173,6 @@ impl TestHooks {
             stride_at: 0,
             leaf_log: [0; 1024],
             leaf_n: 0,
-            parts: [TestPart {
-                off: 0,
-                len: 0,
-                a: [0; crate::PART_MAX],
-                b: [0; crate::PART_MAX],
-            }; 16],
-            nparts: 0,
         }
     }
 }
