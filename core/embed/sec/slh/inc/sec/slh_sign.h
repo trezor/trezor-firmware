@@ -58,27 +58,19 @@ typedef struct {
 
 typedef enum {
   SLH_MSG_DEFAULT = 0,  // by hash family: FIPS 205 SHA-2 / SHAKE, else T
-  SLH_MSG_LEANSPHINCS128 =
-      1,  // leanSPHINCS-128 (EIP-8504) framing (Keccak-256)
   // ZIP 274 Bonsai: the randomizer, digest, positions, digit hash and
   // derived siblings of the ZIP, on BLAKE2 whatever the backend; msg is M'
   // (slh_bonsai.c frames it); opt_rand is ignored, signing is deterministic.
-  SLH_MSG_ZIP274 = 2,
+  SLH_MSG_ZIP274 = 1,
   // leanSPHINCS-160 (EIP-8141; ethereum/lean-sphincs): FIPS 205's framing of M
   // under its context, R0 from SK.prf counted up until the top leaf is
   // kept, the digest Keccak-256 (Keccak backend with ADRSc).
-  SLH_MSG_LEANSPHINCS160 = 3,
+  SLH_MSG_LEANSPHINCS160 = 2,
 } slh_msg_mode;
 
 // The sets built depend on the profile (slh_config.h).
 #if SLH_HAVE_128S
 extern const slh_params slh_params_128s;  // FIPS 205 SLH-DSA-*-128s
-#endif
-#if SLH_HAVE_128F
-extern const slh_params slh_params_128f;  // FIPS 205 SLH-DSA-*-128f
-#endif
-#if SLH_HAVE_128_24
-extern const slh_params slh_params_128_24;  // SP 800-230 SLH-DSA-*-128-24
 #endif
 #if SLH_HAVE_SHRINCS
 extern const slh_params slh_params_shrincs;  // SHRINCS stateless fallback
@@ -94,39 +86,21 @@ extern const slh_params slh_params_bonsai_custody;
 // profile: the top tree keeps 2^10 of its 2^20 leaves.
 extern const slh_params slh_params_leansphincs160;
 #endif
-#if SLH_HAVE_SHA2HW_SETS
-// The trees of Bonsai and of leanSPHINCS-160 on SHA-256 (benchmark builds).
-extern const slh_params slh_params_bonsai_sha2hw;
-extern const slh_params slh_params_leansphincs160_sha2hw;
-#endif
-#if SLH_HAVE_LEANSPHINCS128
-// leanSPHINCS-128 (EIP-8504; ethereum/EthLib c4474ed): the root key of
-// E-SHRINCS. Keccak backends only (32-byte SK.seed); not in
-// slh_params_all.
-extern const slh_params slh_params_leansphincs128;
-#endif
 extern const slh_params *const slh_params_all[];
 extern const size_t slh_params_count;
 
-// Signature limits. Every set but 128s and 128f is designed for a limited
-// number of signatures per key. The limit holds over every copy of the key
+// Signature limits. Every set but 128s is designed for a limited number of
+// signatures per key. The limit holds over every copy of the key
 // (each device restored from the same seed), and no verifier can enforce it:
 //
 //   slh_params_      limit per key                  source
 //   128s             2^64 signatures                FIPS 205
-//   128f             2^64 signatures                FIPS 205
-//   128s, 128f on    2^64 signatures                the sets are FIPS 205's;
-//   slh_hash_blake2s                                SLH-BLAKE2s-128s and -128f
-//                                                   are Starknet L1's own
-//                                                   construction, not FIPS 205
-//   128_24           2^24 signatures ("strict")     SP 800-230 (draft)
 //   shrincs          2^40 signatures                BIP 363, stateless path
 //   bonsai           2^21 signatures                ZIP 274, regular key
 //   bonsai_custody   2^28 signatures                ZIP 274, high-volume key
-//   leansphincs160          130,687 signing requests       leanSPHINCS-160
-//   (EIP-8141),
-//                                                   standard profile
-//   leansphincs128          2^30 signatures                leanSPHINCS (EthLib)
+//   leansphincs160   130,687 signing requests       leanSPHINCS-160
+//                                                   (EIP-8141), standard
+//                                                   profile
 //
 // (leanSPHINCS's automated profile, not built here: 33,981,680 requests.)
 //
@@ -139,9 +113,6 @@ extern const size_t slh_params_count;
 //   of the key; one that could exceed the high-volume budget MUST count in
 //   storage that survives restarts and restores. The budget is not a cliff:
 //   a regular key at eight times its budget still holds about 141 bits.
-// - SP 800-230: users must ensure that the limit is never exceeded during
-//   the key's lifetime.
-// - EthLib: the signer does not count its signatures, so the caller must.
 //
 // Not covered: this signer counts nothing. No signing request is recorded
 // per key, none is refused at a limit, and a key restored from its seed (or
@@ -197,17 +168,18 @@ size_t slh_top_cache_bytes(const slh_params *p);
 // Whether the core implements parameter set p and its buffers hold it: n
 // 16..SLH_MAX_N; 1..SLH_MAX_D layers of height 1..SLH_MAX_TREE_H with kept
 // heights 1..height and at most 64 tree-index bits; WOTS with w = 8 or 16,
-// at most 64 chains, the FIPS 205 chain count for plain WOTS, and for
+// at most SLH_MAX_WOTS_LEN chains, the FIPS 205 chain count for plain WOTS,
+// and for
 // WOTS+C an encoding that fits n bytes and a reachable target sum; FORS or
-// PORS+FP with k 1..SLH_MAX_K and a 1..SLH_MAX_TREE_H; a message digest of
-// at most 96 bytes. Keygen, signing and verification refuse any other set
-// instead of computing a wrong signature (a digit width other than 3 or 4
+// PORS+FP with k 1..SLH_MAX_K and a 1..SLH_MAX_TREE_H; a message digest
+// within SLH_SIGN_MAX_DIGEST. Keygen, signing and verification refuse any other
+// set instead of computing a wrong signature (a digit width other than 3 or 4
 // bits, for example, would be silently wrong).
 bool slh_params_valid(const slh_params *p);
 
 // Whether backend vt computes set p as specified: within the backend's n
-// and SK.seed length, ZIP 274 (Bonsai) on BLAKE2 alone and leanSPHINCS-128
-// (leanSPHINCS) on Keccak-256 alone, the hashes they specify; those two
+// and SK.seed length, ZIP 274 (Bonsai) on BLAKE2 alone and leanSPHINCS-160
+// on Keccak-256 over ADRSc alone, the hashes they specify; those two
 // backends compute no other set.
 bool slh_backend_fits(const slh_params *p, const slh_hash_vt *vt);
 
@@ -249,8 +221,8 @@ size_t slh_sign(const slh_params *p, const slh_hash_vt *vt, const slh_key *key,
   ((SLH_MAX_K * SLH_MAX_TREE_H + 7) / 8 + \
    (SLH_MAX_D * SLH_MAX_TREE_H + 7) / 8 + (SLH_MAX_TREE_H + 7) / 8)
 
-// How the steps cut FORS. Its trees are 4 to 7% of the work (128f, 128s),
-// a layer 30 to 35 times a tree: one point per tree gives progress inside
+// How the steps cut FORS. Its trees are about 7% of the work (128s), a
+// layer 30 to 35 times a tree: one point per tree gives progress inside
 // FORS at the cost of k more screen updates.
 // Flags. SLH_STEPS_REDUNDANT signs as SLH_SIGN_REDUNDANT in steps (needs
 // SLH_HAVE_REDUNDANT), in one of two ways (SLH_REDUNDANT_PER_STEP):
@@ -280,14 +252,6 @@ typedef enum {
   SLH_STEPS_REDUNDANT = 2,
 } slh_sign_steps;
 
-// A bit per FORS tree: 32, or 64 in a build whose limit allows more trees
-// (SLH-DSA-*-128f has 33).
-#if SLH_MAX_K > 32
-typedef uint64_t slh_fors_set;
-#else
-typedef uint32_t slh_fors_set;
-#endif
-
 // What one pass of a signature carries from step to step.
 typedef struct {
   uint8_t digest[SLH_SIGN_MAX_DIGEST];  // the positions are read from it
@@ -299,7 +263,7 @@ typedef struct {
   uint16_t unit;
   // The FORS trees this pass computed (bit t: tree t), so a faulted order
   // can neither repeat a tree nor leave one out.
-  slh_fors_set fors_done;
+  uint32_t fors_done;
 } slh_sign_pass;
 
 // The largest part a redundant step stages: a FORS tree's secret leaf and

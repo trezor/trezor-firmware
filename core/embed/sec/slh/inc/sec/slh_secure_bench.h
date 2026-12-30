@@ -23,8 +23,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include <sec/slh_config.h>  // the sets this world builds (SLH_HAVE_128F)
-#include <sec/slh_hash.h>    // and the backends (SLH_HASH_BLAKE2S)
+#include <sec/slh_config.h>  // the sets this world builds
+#include <sec/slh_hash.h>    // and the backends
 
 // SLH-DSA benchmark operations, run by the signer: secmon on models with
 // one, the coreapp on the others, the emulator process. Benchmark builds
@@ -105,45 +105,25 @@ typedef enum {
   SLH_SECURE_SHA2_HW_RESEED = 3,  // HASH peripheral, seed block
   SLH_SECURE_BLAKE2 = 4,          // BLAKE2s / BLAKE2b (Bonsai), trezor-crypto
   SLH_SECURE_SHA2_SMALL = 5,  // FIPS 205 SHA-2 on trezor-crypto's compression
-  SLH_SECURE_KECCAK = 6,      // Keccak-256 over ADRS (leanSPHINCS-128)
-  SLH_SECURE_KECCAK_C = 7,    // Keccak-256 over ADRSc (leanSPHINCS-160)
-#if SLH_HASH_BLAKE2S
-  // Starknet L1's BLAKE2s instantiation (SLH_HASH_BLAKE2S): SLH-BLAKE2s-128s
-  // and, in a signer with that set, SLH-BLAKE2s-128f.
-  SLH_SECURE_BLAKE2S = 8,
-#endif
+  SLH_SECURE_KECCAK_C = 6,    // Keccak-256 over ADRSc (leanSPHINCS-160)
 #if SLH_KECCAK_RUNTIME
   // Benchmark builds that compare the Keccak-f[1600] implementations
-  // (SLH_KECCAK_RUNTIME=1): keccak and keccak-c on each, FIRST + 2 * i +
-  // those two, i: trezor-crypto (-tc), mldsa-native (-mldsa), XKCP (-xkcp),
-  // hardware-wallet-benchmark (-eth). Each where the build has the
-  // implementation.
-  SLH_SECURE_KECCAK_IMPL_FIRST = 9,
-  SLH_SECURE_KECCAK_IMPL_LAST = 16,
+  // (SLH_KECCAK_RUNTIME=1): keccak-c on each, FIRST + i, i: trezor-crypto
+  // (-tc), mldsa-native (-mldsa), XKCP (-xkcp), hardware-wallet-benchmark
+  // (-eth). Each where the build has the implementation.
+  SLH_SECURE_KECCAK_IMPL_FIRST = 7,
+  SLH_SECURE_KECCAK_IMPL_LAST = 10,
 #endif
   SLH_SECURE_VARIANT_COUNT,
 } slh_secure_variant;
 
 // FIPS 205 SLH-DSA-128s, the SHRINCS fallback, Bonsai (ZIP 274, on BLAKE2)
-// and leanSPHINCS-128 and leanSPHINCS-160 (on Keccak-256); FIPS 205
-// SLH-DSA-128f (id 5) in a signer built with it (SLH_HAVE_128F: the other
-// worlds pass the id on).
+// and leanSPHINCS-160 (on Keccak-256).
 typedef enum {
   SLH_SECURE_128S = 0,            // SLH-DSA-*-128s
   SLH_SECURE_SHRINCS = 1,         // SHRINCS stateless fallback
   SLH_SECURE_BONSAI = 2,          // Bonsai regular (pruned) key, n = 20
-  SLH_SECURE_LEANSPHINCS128 = 3,  // leanSPHINCS-128 as EIP-8504 specifies it
-  SLH_SECURE_LEANSPHINCS160 =
-      4,  // leanSPHINCS-160 as EIP-8141 pins it, standard
-#if SLH_HAVE_128F
-  SLH_SECURE_128F = 5,  // SLH-DSA-*-128f
-#endif
-#if SLH_HAVE_SHA2HW_SETS
-  // The trees of Bonsai and of leanSPHINCS-160 (EIP-8141) on SHA-256
-  // (benchmark builds; the SHA-2 backends only).
-  SLH_SECURE_BONSAI_SHA2HW = 6,
-  SLH_SECURE_LEANSPHINCS160_SHA2HW = 7,
-#endif
+  SLH_SECURE_LEANSPHINCS160 = 3,  // as EIP-8141 pins it, standard profile
   SLH_SECURE_PARAMS_COUNT,
 } slh_secure_params;
 

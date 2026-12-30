@@ -36,9 +36,6 @@ const slh_bench_variant slh_bench_variants[] = {
 #endif
 #if SLH_HASH_KECCAK
     {"shake", &slh_hash_shake, 16, {35, 16, 0, 0, 0}},
-#if SLH_HAVE_LEANSPHINCS128
-    {"keccak", &slh_hash_keccak, 16, {35, 16, 0, 0, 0}},
-#endif
 #if SLH_HAVE_LEANSPHINCS160
     {"keccak-c", &slh_hash_keccak_c, 16, {35, 16, 0, 0, 0}},
 #endif
@@ -46,10 +43,6 @@ const slh_bench_variant slh_bench_variants[] = {
 #if SLH_HASH_BLAKE2
     // Bonsai's shape: n = 20, WOTS w 8 with 53 chains.
     {"blake2", &slh_hash_blake2, 20, {53, 8, 0, 0, 0}},
-#endif
-#if SLH_HASH_BLAKE2S
-    // Starknet L1's BLAKE2s (SLH-BLAKE2s-128s, -128f).
-    {"blake2s", &slh_hash_blake2s, 16, {35, 16, 0, 0, 0}},
 #endif
 #if SLH_HASH_SHA2_HW
     {"sha2-hw-reseed", &slh_hash_sha2_hw_reseed, 16, {35, 16, 0, 0, 0}},

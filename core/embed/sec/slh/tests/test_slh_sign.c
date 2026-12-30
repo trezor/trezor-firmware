@@ -18,18 +18,9 @@ void ref_slh_sign(unsigned char *pk, unsigned char *sig,
 // Fault injection: the Keccak backend behind a wrapper that flips one bit
 // of the output of hash call number g_fault_at. Keccak's message hashing
 // does not depend on the backend's identity, so without a fault the
-// wrapper signs exactly as Keccak does. In a build with Starknet L1's
-// BLAKE2s (SLH_HASH_BLAKE2S) the wrapper is around that backend, with its
-// address layout and message hashing: the fault tests on SLH-BLAKE2s.
-#if SLH_HASH_BLAKE2S
-#define FAULT_BACKEND slh_hash_blake2s
-#define FAULT_NAME "blake2s-fault"
-#else
-#define FAULT_BACKEND slh_hash_keccak
-#define FAULT_NAME "keccak-fault"
-#endif
-// Admits a set of the test's own (slh_params.c, test builds only).
-void slh_test_admit(const slh_params *p);
+// wrapper signs exactly as Keccak does.
+#define FAULT_BACKEND slh_hash_keccak_c
+#define FAULT_NAME "keccak-c-fault"
 static uint64_t g_calls, g_fault_at = UINT64_MAX, g_fired;
 #if SLH_FAULT_STORE
 // The simulated persistent store (fault_store_test): what the Optiga
@@ -71,13 +62,8 @@ static slh_hash_vt fault_vt = {
     .t_finish = f_t_finish,
 };
 
-// The set the fault tests sign: SLH-DSA-*-128s, or SLH-DSA-*-128f in a build
-// with it (33 FORS trees, so the 64-bit set of trees done; 22 layers).
-#if SLH_HAVE_128F
-#define FAULT_SET slh_params_128f
-#else
+// The set the fault tests sign.
 #define FAULT_SET slh_params_128s
-#endif
 
 // Faults whose output is all-zero or untouched, or the plain signature.
 static bool zero_or(const uint8_t *sig, const uint8_t *good, size_t len) {
@@ -139,9 +125,9 @@ static int fault_test(void) {
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 13 + 5);
   const uint8_t msg[] = "SPHINCS-family benchmark message";
-  // sig: with the 1,024 bytes after the longest signature (SLH-DSA-*-128f's
-  // 17,088) that the control faults below watch.
-  static uint8_t good[17408], sig[17408 + 1024];
+  // sig: with the 1,024 bytes after the longest signature that the control
+  // faults below watch.
+  static uint8_t good[SLH_MAX_SIG_BYTES], sig[SLH_MAX_SIG_BYTES + 1024];
   slh_key key;
   slh_keygen(p, &fault_vt, &key, seed, NULL);
   g_calls = 0;
@@ -355,7 +341,7 @@ static int two_fault_test(void) {
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 13 + 5);
   const uint8_t msg[] = "SPHINCS-family benchmark message";
-  static uint8_t good[17408], sig[17408];
+  static uint8_t good[SLH_MAX_SIG_BYTES], sig[SLH_MAX_SIG_BYTES];
   slh_key key;
   slh_keygen(p, &fault_vt, &key, seed, NULL);
   g_calls = 0;
@@ -493,7 +479,7 @@ static int release_checks_test(void) {
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 13 + 5);
   uint8_t msg[] = "SPHINCS-family benchmark message";
-  static uint8_t good[17408], sig[17408];
+  static uint8_t good[SLH_MAX_SIG_BYTES], sig[SLH_MAX_SIG_BYTES];
   slh_key key;
   slh_keygen(p, &fault_vt, &key, seed, NULL);
   g_calls = 0;
@@ -601,7 +587,7 @@ static int repeat_fault_test(void) {
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 13 + 5);
   uint8_t msg[] = "SPHINCS-family benchmark message";
-  static uint8_t good[17408], sig[17408];
+  static uint8_t good[SLH_MAX_SIG_BYTES], sig[SLH_MAX_SIG_BYTES];
   slh_key key;
   slh_keygen(p, &fault_vt, &key, seed, NULL);
   g_fault_at = UINT64_MAX;
@@ -664,7 +650,7 @@ static int fors_redraw_test(void) {
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 11 + 7);
   const uint8_t msg[] = "SPHINCS-family benchmark message";
-  static uint8_t sig[17408];
+  static uint8_t sig[SLH_MAX_SIG_BYTES];
   slh_key key;
   slh_keygen(p, &fault_vt, &key, seed, NULL);
   g_calls = 0;
@@ -718,14 +704,14 @@ static int order_fault_test(void) {
   slh_keygen(p, &fault_vt, &key, seed, NULL);
   size_t len = slh_sig_bytes(p);
   enum { GUARD = 4096 };
-  static uint8_t sig[17408 + GUARD];
+  static uint8_t sig[SLH_MAX_SIG_BYTES + GUARD];
   // kind 0: the first draw unreduced; 1 a FORS order, 2 a WOTS order, 3 a
   // layer tree's part order, 4 a leaf's chain stride (not a permutation),
   // 5 a FORS tree's order of subtrees.
   // fault 1: an index out of range; 2: one repeated; 3 (FORS): the last
   // tree, k - 1, first and second in the order, so the pass's second unit
-  // must be the refused one: the tree's own bit of the set of trees done
-  // (bit 32 of SLH-DSA-*-128f's), not another tree's.
+  // must be the refused one: the tree's own bit of the set of trees done,
+  // not another tree's.
   static const struct {
     uint32_t kind, fault;
     bool second, plain;
@@ -849,7 +835,7 @@ static int layer_order_test(void) {
   const uint8_t msg[] = "layer order";
   slh_key key;
   slh_keygen(p, &slh_hash_sha2, &key, seed, NULL);
-  static uint8_t sig[17408];
+  static uint8_t sig[SLH_MAX_SIG_BYTES];
   unsigned leaves = 1u << p->live[0], len = p->wots.len;
   uint16_t first[2][512];
   bool ok = leaves <= 512;
@@ -902,17 +888,11 @@ static int layer_order_test(void) {
 #if SLH_HASH_SHA2_HW
       {&slh_hash_sha2_hw_reseed, 16, {35, 16, 0, 0, 0}},
 #endif
-#if SLH_HAVE_LEANSPHINCS128
-      {&slh_hash_keccak, 16, {35, 16, 0, 0, 0}},
-#endif
 #if SLH_HASH_BLAKE2
       {&slh_hash_blake2, 20, {53, 8, 0, 0, 0}},
 #endif
 #if SLH_HAVE_LEANSPHINCS160
       {&slh_hash_keccak_c, 20, {40, 16, 1, 0, 0}},
-#endif
-#if SLH_HASH_BLAKE2S
-      {&slh_hash_blake2s, 16, {35, 16, 0, 0, 0}},
 #endif
   };
   ok = true;
@@ -978,7 +958,7 @@ static int count_refusals_test(void) {
   const slh_params *p = &FAULT_SET;
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 5 + 3);
-  static uint8_t cache[1u << 16], sig[17408];
+  static uint8_t cache[1u << 16], sig[SLH_MAX_SIG_BYTES];
   slh_key key;
   bool ok = slh_top_cache_bytes(p) <= sizeof(cache) &&
             slh_keygen(p, &slh_hash_sha2, &key, seed, cache);
@@ -1117,7 +1097,7 @@ static int memory_window_test(void) {
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 7 + 3);
   const uint8_t msg[] = "SPHINCS-family benchmark message";
-  static uint8_t sig[17408], other[17408];
+  static uint8_t sig[SLH_MAX_SIG_BYTES], other[SLH_MAX_SIG_BYTES];
   slh_key key;
   slh_keygen(p, &fault_vt, &key, seed, NULL);
   g_calls = 0;
@@ -1238,7 +1218,7 @@ static int mask_key_test(void) {
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 9 + 2);
   const uint8_t msg[] = "mask key";
-  static uint8_t sig[17408];
+  static uint8_t sig[SLH_MAX_SIG_BYTES];
   slh_key key;
   slh_keygen(p, &fault_vt, &key, seed, NULL);
   g_calls = 0;
@@ -1301,7 +1281,7 @@ static int mask_test(void) {
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 11 + 1);
   const uint8_t msg[] = "SPHINCS-family benchmark message";
-  static uint8_t good[17408], sig[17408];
+  static uint8_t good[SLH_MAX_SIG_BYTES], sig[SLH_MAX_SIG_BYTES];
   slh_key key;
   slh_keygen(p, &fault_vt, &key, seed, NULL);
   g_calls = 0;
@@ -1424,7 +1404,7 @@ static int release_gate_test(void) {
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 5 + 9);
   const uint8_t msg[] = "SPHINCS-family benchmark message";
-  static uint8_t sig[17408];
+  static uint8_t sig[SLH_MAX_SIG_BYTES];
   slh_key key;
   slh_keygen(p, &fault_vt, &key, seed, NULL);
   size_t len = slh_sig_bytes(p);
@@ -1475,7 +1455,7 @@ static int r_twice_test(void) {
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 5 + 9);
   const uint8_t msg[] = "SPHINCS-family benchmark message";
-  static uint8_t sig[17408];
+  static uint8_t sig[SLH_MAX_SIG_BYTES];
   slh_key key;
   slh_keygen(p, &fault_vt, &key, seed, NULL);
   g_calls = 0;
@@ -1557,7 +1537,7 @@ static int r_thrice_test(void) {
   uint8_t msg2[sizeof(msg)];
   memcpy(msg2, msg, sizeof(msg));
   msg2[0] ^= 1;
-  static uint8_t sig[17408];
+  static uint8_t sig[SLH_MAX_SIG_BYTES];
   g_calls = 0;
   g_fault_at = UINT64_MAX;
   struct {
@@ -1651,7 +1631,7 @@ static int lockout_test(void) {
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 3 + 7);
   const uint8_t msg[] = "SPHINCS-family benchmark message";
-  static uint8_t sig[17408], other[17408];
+  static uint8_t sig[SLH_MAX_SIG_BYTES], other[SLH_MAX_SIG_BYTES];
   slh_key key;
   slh_keygen(p, &fault_vt, &key, seed, NULL);
   slh_fault_reset();
@@ -1721,7 +1701,7 @@ static int caller_changes_test(void) {
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 9 + 2);
   uint8_t msg[] = "SPHINCS-family benchmark message";
-  static uint8_t sig[17408], sig2[17408];
+  static uint8_t sig[SLH_MAX_SIG_BYTES], sig2[SLH_MAX_SIG_BYTES];
   static uint8_t cache[1u << 16], cache2[1u << 16];
   slh_key key;
   slh_keygen(p, &fault_vt, &key, seed, cache);
@@ -1806,7 +1786,7 @@ static int layer_routes_test(void) {
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 3 + 1);
   const uint8_t msg[] = "SPHINCS-family benchmark message";
-  static uint8_t sig[17408], cache[1u << 16];
+  static uint8_t sig[SLH_MAX_SIG_BYTES], cache[1u << 16];
   slh_key key;
   slh_keygen(p, &fault_vt, &key, seed, cache);
   g_calls = 0;
@@ -1940,7 +1920,7 @@ static int fors_routes_test(void) {
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 3 + 1);
   const uint8_t msg[] = "SPHINCS-family benchmark message";
-  static uint8_t sig[17408];
+  static uint8_t sig[SLH_MAX_SIG_BYTES];
   slh_key key;
   slh_keygen(p, &fault_vt, &key, seed, NULL);
   g_calls = 0;
@@ -2019,7 +1999,7 @@ static int root_hash_test(void) {
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 7 + 3);
   const uint8_t msg[] = "SPHINCS-family benchmark message";
-  static uint8_t sig[17408];
+  static uint8_t sig[SLH_MAX_SIG_BYTES];
   g_calls = 0;
   g_fault_at = UINT64_MAX;
   static const struct {
@@ -2098,7 +2078,7 @@ static int root_hash_test(void) {
 static int wotsc_input_test(void) {
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 7 + 3);
-  static uint8_t sig[17408];
+  static uint8_t sig[SLH_MAX_SIG_BYTES];
   g_calls = 0;
   g_fault_at = UINT64_MAX;
   const slh_params *p = &slh_params_bonsai;
@@ -2207,7 +2187,7 @@ static int wotsc_first_test(void) {
   for (size_t si = 0; si < sizeof(sets) / sizeof(sets[0]); si++) {
     const slh_params *p = sets[si].p;
     const slh_hash_vt *vt = sets[si].vt;
-    const unsigned lw = p->wots.w == 4 ? 2 : p->wots.w == 8 ? 3 : 4;
+    const unsigned lw = p->wots.w == 8 ? 3 : 4;
     const unsigned len = p->wots.len, zero = p->wotsc_zero;
     uint8_t seed[SLH_MAX_N], msg[SLH_MAX_N];
     for (unsigned i = 0; i < p->n; i++) seed[i] = (uint8_t)(0xA5 ^ i);
@@ -2298,7 +2278,7 @@ static int wotsc_first_test(void) {
 #if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && \
     ((SLH_WHOLE_UNIT_CHECK && SLH_FINAL_VERIFY) || !SLH_WHOLE_UNIT_CHECK)
     // A signature whose first acceptable counters were passed over.
-    static uint8_t sig[17408];
+    static uint8_t sig[SLH_MAX_SIG_BYTES];
     uint8_t kseed[3 * SLH_MAX_N];
     for (int i = 0; i < 3 * SLH_MAX_N; i++) kseed[i] = (uint8_t)(i * 7 + 3);
     const uint8_t m[] = "SPHINCS-family benchmark message";
@@ -2460,7 +2440,7 @@ static int fault_store_test(void) {
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 13 + 5);
   const uint8_t msg[] = "SPHINCS-family benchmark message";
-  static uint8_t sig[17408];
+  static uint8_t sig[SLH_MAX_SIG_BYTES];
   slh_key key;
   slh_keygen(p, &fault_vt, &key, seed, NULL);
   g_calls = 0;
@@ -2522,7 +2502,7 @@ int main(int argc, char **argv) {
   uint8_t seed[3 * SLH_MAX_N], opt[SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 13 + 5);
   const uint8_t msg[] = "SPHINCS-family benchmark message";
-  static uint8_t sig[17408], ref_sig[17408];
+  static uint8_t sig[SLH_MAX_SIG_BYTES], ref_sig[SLH_MAX_SIG_BYTES];
 
   // Parameter validity: every real set passes; sets the core does not
   // implement are refused by keygen, signing and verification.
@@ -2560,51 +2540,6 @@ int main(int argc, char **argv) {
     failed += !ok;
   }
 
-  // w = 4 (2-bit digits), which no core set here uses: WOTS+C with 64
-  // chains, every backend signing the same bytes, verified, tampering
-  // refused.
-  {
-    slh_params w4 = {
-        .name = "w4c",
-        .n = 16,
-        .d = 2,
-        .height = {5, 5},
-        .live = {5, 5},
-        .wots = {64, 4, 0},
-        .wotsc_sum = 96,
-        .k = 10,
-        .a = 6,
-    };
-    const slh_hash_vt *w4vt[] = {&slh_hash_sha2, &slh_hash_sha2_hw_reseed,
-                                 &slh_hash_sha2_opt, &slh_hash_shake};
-    slh_test_admit(&w4);  // the test's own set (hardening.md H24)
-    bool ok = slh_params_valid(&w4);
-    size_t len0 = 0;
-    for (size_t b = 0; b < 4 && ok; b++) {
-      slh_key key;
-      ok &= slh_keygen(&w4, w4vt[b], &key, seed, NULL);
-      size_t len = slh_sign(&w4, w4vt[b], &key, msg, sizeof(msg), key.pk_seed,
-                            NULL, sig);
-      ok &= len == slh_sig_bytes(&w4) &&
-            slh_verify(&w4, w4vt[b], key.pk_seed, key.pk_root, msg, sizeof(msg),
-                       sig, len);
-      sig[len / 2] ^= 1;
-      ok &= !slh_verify(&w4, w4vt[b], key.pk_seed, key.pk_root, msg,
-                        sizeof(msg), sig, len);
-      sig[len / 2] ^= 1;
-      // Backends of one family sign the same bytes.
-      if (b == 0) {
-        memcpy(ref_sig, sig, len);
-        len0 = len;
-      } else if (b < 3) {
-        ok &= len == len0 && memcmp(sig, ref_sig, len) == 0;
-      }
-    }
-    printf("w = 4 (64 chains, WOTS+C) on four backends: %s\n",
-           ok ? "ok" : "FAIL");
-    failed += !ok;
-  }
-
   // FIPS 205 vs sphincsplus, deterministic (opt_rand = PK.seed).
   const slh_hash_vt *fips[] = {&slh_hash_sha2, &slh_hash_sha2_opt,
                                &slh_hash_sha2_small, &slh_hash_sha2_hw_reseed};
@@ -2624,12 +2559,9 @@ int main(int argc, char **argv) {
   }
 
   const slh_hash_vt *vts[] = {
-      &slh_hash_sha2,    &slh_hash_sha2_opt,       &slh_hash_sha2_small,
-      &slh_hash_shake,   &slh_hash_shake128,       &slh_hash_keccak,
-      &slh_hash_blake2,  &slh_hash_sha2_hw_reseed,
-#if SLH_HASH_BLAKE2S
-      &slh_hash_blake2s,
-#endif
+      &slh_hash_sha2,           &slh_hash_sha2_opt, &slh_hash_sha2_small,
+      &slh_hash_shake,          &slh_hash_keccak_c, &slh_hash_blake2,
+      &slh_hash_sha2_hw_reseed,
   };
   const char *only = argc > 1 ? argv[1] : NULL;
   for (size_t i = 0; i < slh_params_count; i++) {
@@ -2656,7 +2588,7 @@ int main(int argc, char **argv) {
       // FORS in one (1 + d): with the top cache on every backend, without
       // it on one; progress ends at the total.
       {
-        static uint8_t step_sig[17408];
+        static uint8_t step_sig[SLH_MAX_SIG_BYTES];
         bool cached_too = vts[b] == &slh_hash_sha2_opt;
         for (int pass = 0; pass < (cached_too ? 4 : 2); pass++) {
           slh_sign_session st;
@@ -2720,18 +2652,17 @@ int main(int argc, char **argv) {
   }
   // Every mode releases the plain signature.
   const slh_hash_vt *modes_vt[] = {
-      &slh_hash_sha2_opt, &slh_hash_sha2_hw_reseed,
-      &slh_hash_shake,    &slh_hash_blake2,
-#if SLH_HASH_BLAKE2S
-      &slh_hash_blake2s,
-#endif
+      &slh_hash_sha2_opt,
+      &slh_hash_sha2_hw_reseed,
+      &slh_hash_shake,
+      &slh_hash_blake2,
   };
   for (size_t i = 0; i < slh_params_count; i++) {
     const slh_params *p = slh_params_all[i];
     if (only && strcmp(only, p->name) != 0) continue;
     for (size_t b = 0; b < sizeof(modes_vt) / sizeof(modes_vt[0]); b++) {
       if (!slh_backend_fits(p, modes_vt[b])) continue;
-      static uint8_t plain[17408];
+      static uint8_t plain[SLH_MAX_SIG_BYTES];
       slh_key key;
       memcpy(opt, seed + 7, p->n);
       slh_keygen(p, modes_vt[b], &key, seed, NULL);
@@ -2763,9 +2694,11 @@ int main(int argc, char **argv) {
       full.live[j] = p->height[j];
     }
     if (!is_pruned) continue;
+    // (Not leanSPHINCS-160 on its Keccak backend: its unpruned key is 2^20
+    // one-time keys.)
     const slh_hash_vt *pv[] = {&slh_hash_sha2_opt, &slh_hash_sha2_hw_reseed,
-                               &slh_hash_keccak, &slh_hash_blake2};
-    for (size_t b = 0; b < 4; b++) {
+                               &slh_hash_blake2};
+    for (size_t b = 0; b < 3; b++) {
       if (!slh_backend_fits(p, pv[b])) continue;
       slh_key key;
       slh_keygen(p, pv[b], &key, seed, NULL);

@@ -271,17 +271,8 @@ static void tree_build(const slh_hash_ctx *hc, uint8_t *root, unsigned height,
         break;
       }
       ncpy_opt(pair, stack + level * n, n);
-#if SLH_HASH_BLAKE2S
-      // The packed layout has other offsets and byte order: its setters.
-      if (adrs->len == SLH_ADRS_PACKED) {
-        slh_adrs_set_word(adrs, 2, level + 1);
-        slh_adrs_set_word(adrs, 3, (offset >> (level + 1)) + (idx >> 1));
-      } else
-#endif
-      {
-        adrs_be32(w2, level + 1);
-        adrs_be32(w3, (offset >> (level + 1)) + (idx >> 1));
-      }
+      adrs_be32(w2, level + 1);
+      adrs_be32(w3, (offset >> (level + 1)) + (idx >> 1));
       vt->thash(hc, pair + n, adrs, pair, 2 * n);
     }
   }
@@ -1477,8 +1468,8 @@ static uint64_t bits_slow(const uint8_t *digest, size_t at, unsigned nbits) {
 // a foreign root, and the signature still verifies) repeats in all three.
 static uint32_t positions_diff(const slh_params *p, const uint8_t *digest,
                                const positions *pos) {
-  // The bottom layer's leaf and the tree index above it (at most 63 bits:
-  // the whole index of 128f, 66 bits, does not fit a word).
+  // The bottom layer's leaf and the tree index above it (at most 64 bits:
+  // slh_params_valid).
   uint64_t it;
   uint32_t il;
 #if SLH_HAVE_BONSAI

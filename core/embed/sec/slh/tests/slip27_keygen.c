@@ -26,14 +26,10 @@
 // prints, per line, the scheme's public key in hex, or "unsupported":
 //
 //   SLH-DSA-{SHA2,SHAKE}-128s  SK.seed SK.prf PK.seed  FIPS 205 Algorithm 18
-//   SLH-DSA-{SHA2,SHAKE}-128f  the same (a build with SLH_HAVE_128F)
-//   SLH-BLAKE2s-{128s,128f}    the same on Starknet L1's BLAKE2s (a build
-//                              with SLH_HASH_BLAKE2S)
 //   SHRINCS-{UXMSS,BXMSS}-<d>  sk_seed sk_prf pk_seed  BIP 363 (stateful tree
 //                                                      structure in the label)
 //   ZPQ-B2SB-160-{REGULAR,HIGH-VOLUME}  K S            ZIP 274 (slips#2145)
 //   leanSPHINCS:160-v1          seed                   EIP-8141
-//   leanSPHINCS-128        seed                   leanSPHINCS-128
 //
 // The last three groups are not in the SLIP 27 registry: their labels are
 // provisional.
@@ -44,7 +40,6 @@
 
 #include <sec/slh_bonsai.h>
 #include <sec/slh_hash.h>
-#include <sec/slh_leansphincs128.h>
 #include <sec/slh_leansphincs160.h>
 #include <sec/slh_shrincs.h>
 #include <sec/slh_sign.h>
@@ -72,27 +67,11 @@ static size_t from_hex(const char *s, uint8_t *out, size_t max) {
 static bool keygen(const char *label, uint8_t in[][MAX_INPUT],
                    const size_t *len, size_t count) {
   slh_key key;
-  bool fast = strcmp(label, "SLH-DSA-SHA2-128f") == 0 ||
-              strcmp(label, "SLH-DSA-SHAKE-128f") == 0 ||
-              strcmp(label, "SLH-BLAKE2s-128f") == 0;
-  bool blake2s = strncmp(label, "SLH-BLAKE2s-", 12) == 0;
-#if !SLH_HASH_BLAKE2S
-  if (blake2s) return false;
-#endif
   if (strcmp(label, "SLH-DSA-SHA2-128s") == 0 ||
-      strcmp(label, "SLH-DSA-SHAKE-128s") == 0 ||
-      strcmp(label, "SLH-BLAKE2s-128s") == 0 || fast) {
-#if SLH_HAVE_128F
-    const slh_params *p = fast ? &slh_params_128f : &slh_params_128s;
-#else
+      strcmp(label, "SLH-DSA-SHAKE-128s") == 0) {
     const slh_params *p = &slh_params_128s;
-    if (fast) return false;
-#endif
     const slh_hash_vt *vt =
         strstr(label, "SHAKE") ? &slh_hash_shake : &slh_hash_sha2;
-#if SLH_HASH_BLAKE2S
-    if (blake2s) vt = &slh_hash_blake2s;
-#endif
     uint8_t seed[3 * 16];
     if (count != 3 || len[0] != 16 || len[1] != 16 || len[2] != 16) {
       return false;
@@ -153,17 +132,6 @@ static bool keygen(const char *label, uint8_t in[][MAX_INPUT],
     }
     uint8_t pk[LEANSPHINCS160_PK_BYTES];
     leansphincs160_pubkey(&key, pk);
-    put_hex(pk, sizeof(pk));
-    return true;
-  }
-#endif
-#if SLH_HAVE_LEANSPHINCS128 && SLH_HASH_KECCAK
-  if (strcmp(label, "leanSPHINCS-128") == 0) {
-    if (count != 1 || !leansphincs128_keygen(in[0], len[0], &key, NULL)) {
-      return false;
-    }
-    uint8_t pk[LEANSPHINCS128_PK_BYTES];
-    leansphincs128_pubkey(&key, pk);
     put_hex(pk, sizeof(pk));
     return true;
   }

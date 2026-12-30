@@ -100,17 +100,14 @@ static void run(const slh_hash_vt *vt, uint8_t n) {
 }
 
 int main(void) {
-  const slh_hash_vt *vts[] = {
-      &slh_hash_sha2,     &slh_hash_sha2_opt, &slh_hash_sha2_small,
-      &slh_hash_shake,    &slh_hash_shake128, &slh_hash_keccak,
-      &slh_hash_keccak_c, &slh_hash_blake2,   &slh_hash_sha2_hw_reseed};
+  const slh_hash_vt *vts[] = {&slh_hash_sha2,          &slh_hash_sha2_opt,
+                              &slh_hash_sha2_small,    &slh_hash_shake,
+                              &slh_hash_keccak_c,      &slh_hash_blake2,
+                              &slh_hash_sha2_hw_reseed};
   for (unsigned i = 0; i < sizeof(vts) / sizeof(vts[0]); i++) {
     run(vts[i], 16);
     run(vts[i], 20);
   }
-#if SLH_HASH_BLAKE2S
-  run(&slh_hash_blake2s, 16);  // Starknet L1's BLAKE2s: n = 16 only
-#endif
   // The device benchmarks' fixtures must give the same answers.
   for (size_t i = 0; i < slh_bench_variant_count; i++) {
     const slh_bench_variant *v = &slh_bench_variants[i];

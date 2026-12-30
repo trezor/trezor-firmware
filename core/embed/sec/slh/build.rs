@@ -107,7 +107,7 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         .with_flag("-ftrivial-auto-var-init=zero")
         .with_flag("-ffreestanding");
 
-    const SOURCES: [&str; 12] = [
+    const SOURCES: [&str; 11] = [
         "slh_hash.c",
         "bench/slh_bench_sha2.c",
         "bench/slh_bench_sha2_small.c",
@@ -116,7 +116,6 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         "slh_signer.c",
         "slh_shrincs.c",
         "slh_bonsai.c",
-        "slh_leansphincs128.c",
         "slh_leansphincs160.c",
         "bench/slh_bench.c",
         "bench/slh_secure_bench.c",

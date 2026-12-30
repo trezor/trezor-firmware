@@ -70,7 +70,6 @@ PARTS = (
     ("hash interface", r"slh_hash"),
     ("SHRINCS (BIP 363)", r"slh_shrincs"),
     ("Bonsai (ZIP 274)", r"slh_bonsai"),
-    ("leanSPHINCS-128", r"slh_leansphincs128"),
     ("leanSPHINCS-160 standard", r"slh_leansphincs160"),
     ("HASH peripheral driver", r"slh_hash_sha2_hw"),
     ("software SHA-2 (sha2-opt, sha2-small)", r"slh_bench_sha2(?:_small)?"),
@@ -101,40 +100,18 @@ CRYPTO = (
     ),
 )
 
-# (label, standard, the switches with the limits the set needs).
+# (label, standard, the switches that add the set to secmon's profile; the
+# limits follow the sets built).
 FEATURES = (
     (
         "leanSPHINCS-160",
         "leanSPHINCS-160, standard profile (Ethereum EIP-8141)",
-        "SLH_HAVE_LEANSPHINCS160=1 SLH_HASH_KECCAK=1 SLH_MAX_N=20 SLH_MAX_K=17 "
-        "SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=40",
+        "SLH_HAVE_LEANSPHINCS160=1 SLH_HASH_KECCAK=1",
     ),
     (
         "ZIP 274",
         "Bonsai (Zcash ZIP 274)",
-        "SLH_HAVE_BONSAI=1 SLH_MAX_N=20 SLH_MAX_K=18 SLH_MAX_TREE_H=16 "
-        "SLH_MAX_WOTS_LEN=53",
-    ),
-    (
-        "leanSPHINCS-128",
-        "leanSPHINCS-128 (Ethereum EIP-8504 draft)",
-        "SLH_HAVE_LEANSPHINCS128=1 SLH_HASH_KECCAK=1 SLH_MAX_K=24 SLH_MAX_WOTS_LEN=64",
-    ),
-    (
-        "SP 800-230",
-        "SLH-DSA-SHA2-128-24 (NIST SP 800-230 draft)",
-        "SLH_HAVE_128_24=1 SLH_MAX_TREE_H=24 SLH_MAX_WOTS_LEN=68",
-    ),
-    (
-        "SLH-DSA-128f",
-        "SLH-DSA-SHA2-128f (FIPS 205; 22 layers, 33 FORS trees)",
-        "SLH_HAVE_128F=1 SLH_MAX_D=22 SLH_MAX_K=33",
-    ),
-    (
-        "SLH-BLAKE2s",
-        "SLH-BLAKE2s-128s (Starknet L1's BLAKE2s instantiation, not FIPS 205; "
-        "with SLH-DSA-128f also SLH-BLAKE2s-128f)",
-        "SLH_HASH_BLAKE2S=1",
+        "SLH_HAVE_BONSAI=1",
     ),
 )
 # (label, what it is, the switches that leave it out).

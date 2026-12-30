@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
 # Operations of slh_secure_bench (core/embed/sec/slh/inc/sec/slh_secure_bench.h).
 KAT, KEYGEN, SIGN, SIGN_FULL, VERIFY, CHECK = 1, 2, 3, 4, 5, 6
-OFFICIAL = 8  # official vectors: ACVP, BIP 363 (SHRINCS), ZIP 274, leanSPHINCS-128
+OFFICIAL = 8  # official vectors: ACVP, BIP 363 (SHRINCS), ZIP 274, EIP-8141
 # Signing in steps: begin (returns the total progress), step (the progress
 # done), finish; the session stays in the secure world in between.
 SIGN_BEGIN, SIGN_STEP, SIGN_FINISH = 12, 13, 14
@@ -66,8 +66,8 @@ _PROGRESS = STEPPED | PROGRESS | BORDER | SKIP_BUSY | FORS_ONCE
 LAST_RESULT = "slh/last-result"
 
 # Hash backends and parameter sets, by their ids there. The SHA-2 backends
-# all compute SLH-DSA-SHA2, "shake" computes SLH-DSA-SHAKE; "leansphincs128" and
-# "leansphincs160" are leanSPHINCS as those EIPs specify it.
+# all compute SLH-DSA-SHA2, "shake" computes SLH-DSA-SHAKE; "leansphincs160"
+# is leanSPHINCS-160 as EIP-8141 pins it.
 VARIANTS = (
     "sha2",
     "sha2-opt",
@@ -75,22 +75,14 @@ VARIANTS = (
     "sha2-hw-reseed",
     "blake2",
     "sha2-small",
-    "keccak",
     "keccak-c",
-    # Starknet L1's BLAKE2s instantiation, where built (SLH_HASH_BLAKE2S=1):
-    # SLH-BLAKE2s-128s and SLH-BLAKE2s-128f.
-    "blake2s",
     # Benchmark builds that compare the Keccak-f[1600] implementations
-    # (SLH_KECCAK_RUNTIME=1): each Keccak variant on trezor-crypto's (-tc),
+    # (SLH_KECCAK_RUNTIME=1): keccak-c on trezor-crypto's (-tc),
     # mldsa-native's (-mldsa), XKCP's (-xkcp) and hardware-wallet-benchmark's
     # (-eth) permutation, where the build has it.
-    "keccak-tc",
     "keccak-c-tc",
-    "keccak-mldsa",
     "keccak-c-mldsa",
-    "keccak-xkcp",
     "keccak-c-xkcp",
-    "keccak-eth",
     "keccak-c-eth",
 )
 # A Keccak implementation's suffix: the variant computes as its base.
@@ -106,12 +98,9 @@ def _base(variant: str) -> str:
 
 
 # Backends of one set only: BLAKE2 is Bonsai's (ZIP 274), Keccak-256 over
-# ADRS leanSPHINCS's of leanSPHINCS-128, over ADRSc that of leanSPHINCS-160;
-# Starknet L1's BLAKE2s is the two FIPS 205 sets'.
+# ADRSc leanSPHINCS-160's.
 _ONLY = {
-    "blake2s": ("128s", "128f"),
     "blake2": ("bonsai",),
-    "keccak": ("leansphincs128",),
     "keccak-c": ("leansphincs160",),
 }
 
@@ -123,33 +112,22 @@ def _hash(variant: str) -> str:
 
 
 def _only(variant: str) -> tuple:
-    """The sets a backend computes (BLAKE2: Bonsai's, Keccak: leanSPHINCS's)."""
+    """The sets a backend computes (BLAKE2: Bonsai's, Keccak: leanSPHINCS-160's)."""
     return _ONLY.get(_hash(variant), PARAMS)
 
 
-# By slh_secure_params; a signer offers the sets it is built with (128f:
-# SLH_HAVE_128F).
+# By slh_secure_params; a signer offers the sets it is built with.
 PARAMS = (
     "128s",
     "shrincs",
     "bonsai",
-    "leansphincs128",
     "leansphincs160",
-    "128f",
-    # The trees of Bonsai and of leanSPHINCS-160 (EIP-8141) on SHA-256, in
-    # builds with SLH_HAVE_SHA2HW_SETS: the SHA-2 backends only.
-    "bonsai-sha2hw",
-    "leansphincs160-sha2hw",
 )
 _TITLES = (
     "SLH-DSA-128s",
     "SHRINCS fallback",
     "Bonsai",
-    "leanSPHINCS-128",
     "leanSPHINCS-160 standard",
-    "SLH-DSA-128f",
-    "Bonsai on SHA-256",
-    "leanSPHINCS-160 on SHA-256",
 )
 # Networks using each scheme, by parameter set and the hash family they
 # use it with, and that hash's name ("draft of SLH-DSA variants": which
@@ -158,25 +136,11 @@ _NETWORKS = {
     "128s": (
         ("sha2", "Solana, BNB Chain, Polygon, Sui", "SHA-2"),
         ("shake", "Polkadot", "SHAKE"),
-        ("blake2s", "Starknet L1", "BLAKE2s"),
     ),
     "shrincs": (("sha2", "Bitcoin, Lightning, XRPL, Chia", "SHA-256"),),
     "bonsai": (("blake2", "Zcash", "BLAKE2"),),
-    "leansphincs128": (("keccak", "Ethereum", "Keccak-256"),),
     "leansphincs160": (("keccak-c", "Ethereum", "Keccak-256"),),
-    "128f": (
-        ("sha2", "Starknet L1", "SHA-2"),
-        ("blake2s", "Starknet L1", "BLAKE2s"),
-    ),
 }
-
-
-def _title(variant: str, params: int) -> str:
-    """The scheme's name: the set's, or SLH-BLAKE2s-128s / -128f on
-    Starknet L1's BLAKE2s (not an SLH-DSA instantiation of FIPS 205)."""
-    if _hash(variant) == "blake2s":
-        return "SLH-BLAKE2s-" + PARAMS[params]
-    return _TITLES[params]
 
 
 def _networks(variant: str, params: str) -> str:
@@ -197,16 +161,13 @@ def _networks(variant: str, params: str) -> str:
 # The FIPS 205 sets get every operation; the SPHINCS-family drafts (cost
 # models on the same signer) signing with the top tree cached, as their
 # signers keep it, and the SHRINCS fallback also signing without it.
-_FIPS_PARAMS = ("128s", "128f")
+_FIPS_PARAMS = ("128s",)
 # Verify too for the sets signed with the top tree cached: the operation an
 # instruction-counting emulator runs whole, to compare with the device.
 _DRAFT_OPS = {
     "shrincs": (SIGN, SIGN_FULL),
     "bonsai": (SIGN, VERIFY),
-    "leansphincs128": (SIGN, VERIFY),
     "leansphincs160": (SIGN, VERIFY),
-    "bonsai-sha2hw": (SIGN, VERIFY),
-    "leansphincs160-sha2hw": (SIGN, VERIFY),
 }
 
 # Benchmark name suffix of each timed operation.
@@ -297,11 +258,7 @@ _STEPS = {
     "128s": (14, 7),
     "shrincs": (10, 5),
     "bonsai": (18, 3),
-    "leansphincs128": (24, 3),
     "leansphincs160": (17, 3),
-    "128f": (33, 22),
-    "bonsai-sha2hw": (18, 3),
-    "leansphincs160-sha2hw": (17, 3),
 }
 # The world's SHA-2 backend: the HASH one, or where there is none (the
 # coreapp, the emulator) the software one of the build (SLH_SMALL).
@@ -390,7 +347,7 @@ class SlhDsaBenchmark:
         if self.op & PROGRESS:
             # The progress screen has room for two lines under the title.
             return (
-                _title(VARIANTS[self.variant], self.params),
+                _TITLES[self.params],
                 what + "\n" + VARIANTS[self.variant] + ", " + self.where,
             )
         lines = [
@@ -407,7 +364,7 @@ class SlhDsaBenchmark:
             lines.append("USB stopped")
         elif self.op & USB_MASKED:
             lines.append("USB IRQ masked")
-        return (_title(VARIANTS[self.variant], self.params), "\n".join(lines))
+        return (_TITLES[self.params], "\n".join(lines))
 
     def _run_stepped(self, op: int) -> None:
         flags = op & USB_MASKED
@@ -550,14 +507,12 @@ class SlhDsaBenchmark:
 def _official(variant: str, params: str) -> str | None:
     """Source of the official vectors for a set and backend, if any."""
     variant = _hash(variant)
-    if params in _FIPS_PARAMS and variant not in ("blake2", "blake2s"):
+    if params in _FIPS_PARAMS and variant != "blake2":
         return "ACVP"
     if params == "shrincs" and variant.startswith("sha2"):
         return "BIP 363"
     if params == "bonsai" and variant == "blake2":
         return "ZIP 274"
-    if params == "leansphincs128" and variant == "keccak":
-        return "EIP-8504"
     if params == "leansphincs160" and variant == "keccak-c":
         return "EIP-8141"
     return None
@@ -583,7 +538,7 @@ class SlhDsaKnownAnswers:
 
     def screen(self) -> tuple[str, str]:
         return (
-            _title(VARIANTS[self.variant], self.params),
+            _TITLES[self.params],
             VARIANTS[self.variant]
             + ", "
             + self.where

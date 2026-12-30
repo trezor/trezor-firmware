@@ -21,7 +21,6 @@
 
 #include <sec/slh_bench.h>
 #include <sec/slh_bonsai.h>
-#include <sec/slh_leansphincs128.h>
 #include <sec/slh_leansphincs160.h>
 #include <sec/slh_secure_bench.h>
 #include <sec/slh_shrincs.h>
@@ -48,25 +47,17 @@ static const char *const variant_names[SLH_SECURE_VARIANT_COUNT] = {
     "sha2-hw-reseed",
     "blake2",
     "sha2-small",
-    "keccak",
     "keccak-c",
-#if SLH_HASH_BLAKE2S
-    [SLH_SECURE_BLAKE2S] = "blake2s",
-#endif
 #if SLH_KECCAK_RUNTIME
-    [SLH_SECURE_KECCAK_IMPL_FIRST] = "keccak-tc",
-    "keccak-c-tc",
-    "keccak-mldsa",
+    [SLH_SECURE_KECCAK_IMPL_FIRST] = "keccak-c-tc",
     "keccak-c-mldsa",
-    "keccak-xkcp",
     "keccak-c-xkcp",
-    "keccak-eth",
     "keccak-c-eth",
 #endif
 };
 
 // The hash family of each variant: 0 SHA-2, 1 SHAKE, 2 BLAKE2, 3 Keccak
-// over ADRS, 4 Keccak over ADRSc; 5 Starknet L1's BLAKE2s (a build with it).
+// over ADRSc.
 static const uint8_t variant_family[SLH_SECURE_VARIANT_COUNT] = {
     0,
     0,
@@ -75,32 +66,13 @@ static const uint8_t variant_family[SLH_SECURE_VARIANT_COUNT] = {
     2,
     0,
     3,
-    4,
-#if SLH_HASH_BLAKE2S
-    [SLH_SECURE_BLAKE2S] = 5,
-#endif
 #if SLH_KECCAK_RUNTIME
     [SLH_SECURE_KECCAK_IMPL_FIRST] = 3,
-    4,
     3,
-    4,
     3,
-    4,
     3,
-    4,
 #endif
 };
-
-#if SLH_HASH_BLAKE2S
-// SLH-BLAKE2s is the two FIPS 205 sets (the backend would compute any set
-// of n = 16 with FIPS 205's message hashing; none of those is a scheme).
-static bool blake2s_set(uint32_t params) {
-#if SLH_HAVE_128F
-  if (params == SLH_SECURE_128F) return true;
-#endif
-  return params == SLH_SECURE_128S;
-}
-#endif
 
 // By slh_secure_params; NULL where this world's profile leaves a set out.
 static const slh_params *const params_list[SLH_SECURE_PARAMS_COUNT] = {
@@ -119,22 +91,10 @@ static const slh_params *const params_list[SLH_SECURE_PARAMS_COUNT] = {
 #else
     NULL,
 #endif
-#if SLH_HAVE_LEANSPHINCS128
-    &slh_params_leansphincs128,
-#else
-    NULL,
-#endif
 #if SLH_HAVE_LEANSPHINCS160
     &slh_params_leansphincs160,
 #else
     NULL,
-#endif
-#if SLH_HAVE_128F
-    &slh_params_128f,
-#endif
-#if SLH_HAVE_SHA2HW_SETS
-    [SLH_SECURE_BONSAI_SHA2HW] = &slh_params_bonsai_sha2hw,
-    &slh_params_leansphincs160_sha2hw,
 #endif
 };
 
@@ -149,10 +109,9 @@ typedef struct {
 
 #include "slh_secure_bench_vectors.h"
 
-// Official vectors (tests/official_vectors.py). ACVP (SLH-DSA-128s, and
-// -128f where built): keygen from SK.seed || SK.prf || PK.seed to
-// PK.seed || PK.root, then signing msg with SK and opt_rand to a signature
-// of the given SHA-256.
+// Official vectors (tests/official_vectors.py). ACVP (SLH-DSA-128s):
+// keygen from SK.seed || SK.prf || PK.seed to PK.seed || PK.root, then signing
+// msg with SK and opt_rand to a signature of the given SHA-256.
 typedef struct {
   uint8_t seed[48];
   uint8_t pk[32];
@@ -174,15 +133,6 @@ typedef struct {
   uint16_t sig_len;
   uint8_t sig_sha256[32];
 } shrincs_vector;
-
-// leanSPHINCS-128 (EIP-8504): the key of a 32-byte seed and its signature of a
-// 32-byte message (EthLib's known answers).
-typedef struct {
-  uint8_t seed[32];
-  uint8_t pk[32];
-  uint8_t msg[32];
-  uint8_t sig_sha256[32];
-} leansphincs128_vector;
 
 // leanSPHINCS-160 (EIP-8141): the standard-profile key of a 32-byte seed and
 // its signature of a 40-byte message (lean-sphincs's Tests/Spec.lean).
@@ -354,14 +304,6 @@ static bool leansphincs160_check(const void *arg, uint8_t *sig, size_t len) {
 }
 #endif
 
-#if SLH_HAVE_LEANSPHINCS128 && SLH_HASH_KECCAK
-static bool leansphincs128_check(const void *arg, uint8_t *sig, size_t len) {
-  const leansphincs128_vector *v = arg;
-  return leansphincs128_verify(v->pk, sizeof(v->pk), v->msg, sizeof(v->msg),
-                               sig, len);
-}
-#endif
-
 #if SLH_HAVE_SHRINCS
 static bool shrincs_check(const void *arg, uint8_t *sig, size_t len) {
   const shrincs_check_arg *a = arg;
@@ -380,18 +322,9 @@ static uint32_t official(const slh_params *p, const slh_hash_vt *vt,
                          size_t work_len) {
   uint8_t digest[32];
   bool ok = false;
-#if SLH_HAVE_128F
-  if (params == SLH_SECURE_128S || params == SLH_SECURE_128F) {
-#else
   if (params == SLH_SECURE_128S) {
-#endif
     if (variant_family[variant] > 1) return 0;
     const acvp_vector *v = &acvp_vectors[variant_family[variant]][0];
-#if SLH_HAVE_128F
-    if (params == SLH_SECURE_128F) {
-      v = &acvp_vectors_128f[variant_family[variant]];
-    }
-#endif
     if (work_len < v->sig_len) return 0;
     slh_key key;
     slh_keygen(p, vt, &key, v->seed, NULL);
@@ -437,29 +370,10 @@ static uint32_t official(const slh_params *p, const slh_hash_vt *vt,
          verifies_and_rejects(shrincs_check, &arg, work, len);
   }
 #endif
-#if SLH_HAVE_LEANSPHINCS128 && SLH_HASH_KECCAK
-  else if (params == SLH_SECURE_LEANSPHINCS128) {
-    const leansphincs128_vector *v = &leansphincs128_official;
-    if (variant_family[variant] != 3 || work_len < LEANSPHINCS128_SIG_BYTES)
-      return 0;
-    slh_key key;
-    uint8_t pk[LEANSPHINCS128_PK_BYTES];
-    ok = leansphincs128_keygen(v->seed, sizeof(v->seed), &key, NULL);
-    leansphincs128_pubkey(&key, pk);
-    ok = ok && memcmp(pk, v->pk, sizeof(pk)) == 0;
-    size_t len = leansphincs128_sign(&key, v->msg, sizeof(v->msg), NULL,
-                                     SLH_SIGN_FAST, work);
-    memzero(&key, sizeof(key));
-    sha256_Raw(work, len, digest);
-    ok = ok && len == LEANSPHINCS128_SIG_BYTES &&
-         memcmp(digest, v->sig_sha256, sizeof(digest)) == 0 &&
-         verifies_and_rejects(leansphincs128_check, v, work, len);
-  }
-#endif
 #if SLH_HAVE_LEANSPHINCS160 && SLH_HASH_KECCAK
   else if (params == SLH_SECURE_LEANSPHINCS160) {
     const leansphincs160_vector *v = &leansphincs160_official;
-    if (variant_family[variant] != 4 || work_len < LEANSPHINCS160_SIG_BYTES)
+    if (variant_family[variant] != 3 || work_len < LEANSPHINCS160_SIG_BYTES)
       return 0;
     // The standard profile's keygen builds 2^10 one-time keys.
     uint8_t *cache = work + LEANSPHINCS160_SIG_BYTES;
@@ -522,16 +436,15 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
 // goes. Measured in Unicorn (tests/stack_scrub_unicorn.py, which also checks
 // that nothing is left), a single-pass signature in T3W1 secmon reaches
 // 7.3 KB below this entry with the default sets, 10.4 KB (Bonsai) in the
-// CI's four-scheme build and 8.7 KB (128s) in a build with 128f; a
-// redundant one 7.2 KB; a fixed 6 KB scrub left the deepest frames. On the host
-// (tests, the emulator) the stack is not ours to clear: SLH_STACK_SCRUB bytes,
-// over that worst case. In an embedded world the fixed scrub runs only if the
-// stack pointer is outside the section, and keeps the old 6 KB there: a
-// coreapp's stack is 16 KB on the F4 models, and a 12 KB scrub below the
-// signer's entry ran off it (the benchmark crashed on T2B1). A session nobody
-// stepped for this long ends (milliseconds; 0: no timeout), where the world has
-// the system timer: secmon and a kernel signer, not the coreapp signer nor the
-// emulator; host tests with a fake.
+// CI's four-scheme build; a redundant one 7.2 KB; a fixed 6 KB scrub left the
+// deepest frames. On the host (tests, the emulator) the stack is not ours to
+// clear: SLH_STACK_SCRUB bytes, over that worst case. In an embedded world the
+// fixed scrub runs only if the stack pointer is outside the section, and keeps
+// the old 6 KB there: a coreapp's stack is 16 KB on the F4 models, and a 12 KB
+// scrub below the signer's entry ran off it (the benchmark crashed on T2B1). A
+// session nobody stepped for this long ends (milliseconds; 0: no timeout),
+// where the world has the system timer: secmon and a kernel signer, not the
+// coreapp signer nor the emulator; host tests with a fake.
 #ifndef SLH_IDLE_MS
 #define SLH_IDLE_MS 5000
 #endif
@@ -615,12 +528,11 @@ static uint32_t keccak_impl_local(uint32_t op, uint32_t variant,
       variant > SLH_SECURE_KECCAK_IMPL_LAST) {
     return bench_local(op, variant, params, work, work_len);
   }
-  static const uint8_t base[2] = {SLH_SECURE_KECCAK, SLH_SECURE_KECCAK_C};
   uint32_t k = variant - SLH_SECURE_KECCAK_IMPL_FIRST;
-  if (!slh_keccak_select((slh_keccak_impl)(SLH_KECCAK_IMPL_TC + k / 2))) {
+  if (!slh_keccak_select((slh_keccak_impl)(SLH_KECCAK_IMPL_TC + k))) {
     return 0;
   }
-  uint32_t r = bench_local(op, base[k % 2], params, work, work_len);
+  uint32_t r = bench_local(op, SLH_SECURE_KECCAK_C, params, work, work_len);
   slh_keccak_select(SLH_KECCAK_IMPL_DEFAULT);
   return r;
 }
@@ -710,9 +622,6 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
       !slh_backend_fits(params_list[params], vt)) {
     return 0;
   }
-#if SLH_HASH_BLAKE2S
-  if (vt == &slh_hash_blake2s && !blake2s_set(params)) return 0;
-#endif
   const slh_params *p = params_list[params];
   size_t need = work_bytes(p);
   if (op == SLH_SECURE_OP_WORK_BYTES) {

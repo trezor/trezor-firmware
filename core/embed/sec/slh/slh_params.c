@@ -27,42 +27,22 @@
   0xdd, 0xbe, 0xae, 0x54, 0xb6, 0x09, 0x63, 0x11, 0xa9, 0x79, 0xc8, 0xbf,     \
       0x6d, 0xf1, 0x35, 0x2f, 0x5d, 0xc9, 0xcf, 0x8f, 0xc5, 0x9e, 0x43, 0x80, \
       0xc5, 0x1f, 0x48, 0x12, 0x75, 0x1a, 0xcc, 0x80
-#define DIGEST_128F                                                           \
-  0xa5, 0x15, 0x73, 0x95, 0x38, 0x3a, 0xb0, 0xa0, 0xbd, 0xf6, 0x88, 0xe7,     \
-      0xa4, 0xa0, 0x16, 0xb3, 0x2b, 0xec, 0xfb, 0x64, 0x59, 0xeb, 0x4b, 0xdd, \
-      0xc5, 0x43, 0x82, 0x22, 0xb0, 0x6f, 0xd3, 0xaf
-#define DIGEST_128_24                                                         \
-  0xb7, 0x05, 0xa9, 0x85, 0xa5, 0xb4, 0x73, 0xa9, 0x06, 0x4c, 0x44, 0x6c,     \
-      0x77, 0x78, 0x79, 0x48, 0x9f, 0xe6, 0x03, 0xbf, 0x3e, 0x31, 0x42, 0x53, \
-      0x10, 0x96, 0x08, 0xb3, 0x3a, 0x26, 0xa5, 0x14
 #define DIGEST_SHRINCS                                                        \
   0xf3, 0xc1, 0x37, 0x60, 0x17, 0xa4, 0x97, 0x77, 0x08, 0x0e, 0x3e, 0x01,     \
       0x09, 0x06, 0x17, 0xec, 0x89, 0xd6, 0xe6, 0x87, 0x1f, 0x9e, 0x60, 0x8f, \
       0x64, 0xd7, 0xf7, 0x17, 0xa3, 0x35, 0x08, 0x77
 #define DIGEST_BONSAI                                                         \
-  0x8c, 0x04, 0x47, 0x01, 0xc0, 0xe5, 0xeb, 0xc0, 0xd2, 0x05, 0x9e, 0xe6,     \
-      0x33, 0x40, 0x6e, 0x6c, 0x7f, 0xea, 0xc7, 0xcd, 0xbe, 0x45, 0xea, 0x02, \
-      0xea, 0xe8, 0xbb, 0x62, 0x80, 0xa8, 0x7c, 0x47
+  0x22, 0x8f, 0x74, 0xd2, 0x92, 0x97, 0xa9, 0xac, 0x70, 0x77, 0x00, 0x2c,     \
+      0x84, 0xbd, 0xb0, 0xd9, 0x98, 0xfe, 0x7f, 0xae, 0x38, 0x43, 0xf4, 0xb3, \
+      0x9f, 0x19, 0x04, 0x78, 0x70, 0x6a, 0x95, 0x41
 #define DIGEST_BONSAI_CUSTODY                                                 \
-  0xd9, 0xeb, 0x18, 0x16, 0xb3, 0xf9, 0x94, 0xb3, 0xc0, 0xaa, 0xa6, 0xea,     \
-      0x02, 0x79, 0x46, 0x6a, 0xf1, 0xaf, 0x5d, 0x0d, 0xbc, 0x25, 0xbc, 0x86, \
-      0x82, 0x4a, 0x20, 0xfb, 0xbe, 0x6d, 0x19, 0xc0
+  0xd5, 0x00, 0x8a, 0x4c, 0x54, 0x4f, 0xf1, 0x14, 0x9c, 0x3e, 0xf3, 0xc2,     \
+      0x2d, 0x04, 0xfe, 0x71, 0xad, 0x62, 0xa0, 0xef, 0x97, 0xed, 0x16, 0x0b, \
+      0xdf, 0x2d, 0xb7, 0x7e, 0xaf, 0x75, 0xbb, 0xe1
 #define DIGEST_LEANSPHINCS160                                                 \
-  0x90, 0xcc, 0x17, 0x91, 0x30, 0xe5, 0xde, 0x39, 0x5d, 0x9b, 0x2b, 0xd4,     \
-      0xca, 0x11, 0xfd, 0xe2, 0xfb, 0x04, 0x60, 0xad, 0xdc, 0xac, 0x17, 0x8a, \
-      0xff, 0xa2, 0xed, 0x35, 0x2a, 0x3c, 0xa3, 0xea
-#define DIGEST_BONSAI_SHA2HW                                                  \
-  0x02, 0x0a, 0x22, 0xc2, 0x60, 0x8e, 0x2c, 0x21, 0x08, 0x52, 0x74, 0x9e,     \
-      0x6c, 0xda, 0x5b, 0x39, 0xfe, 0xd3, 0x15, 0xcc, 0xcd, 0xb4, 0xc8, 0x4e, \
-      0x74, 0x1f, 0xc1, 0xa3, 0xff, 0xa7, 0x04, 0xbb
-#define DIGEST_LEANSPHINCS160_SHA2HW                                          \
-  0x89, 0x13, 0x0c, 0x93, 0xa8, 0xb0, 0xca, 0x59, 0xa1, 0xd7, 0x52, 0x18,     \
-      0x52, 0x64, 0x90, 0x9c, 0xc4, 0xc5, 0xbe, 0x33, 0x89, 0x6c, 0x61, 0x2f, \
-      0xe9, 0x7e, 0xd7, 0x0d, 0x9d, 0xa1, 0xec, 0x3d
-#define DIGEST_LEANSPHINCS128                                                 \
-  0xf7, 0xe4, 0xd7, 0x93, 0x74, 0x44, 0x1f, 0xfe, 0x23, 0x62, 0x59, 0xa7,     \
-      0x2a, 0x34, 0xd2, 0x2c, 0xdb, 0x75, 0x95, 0xca, 0x44, 0xc9, 0x33, 0xbb, \
-      0x1d, 0x10, 0x95, 0x13, 0x4f, 0xd6, 0x3a, 0x54
+  0x3b, 0x5d, 0xab, 0x29, 0x19, 0xbc, 0x79, 0x66, 0x83, 0xa9, 0x51, 0x17,     \
+      0x59, 0x1f, 0x39, 0x85, 0xc8, 0x23, 0x68, 0xe0, 0xd2, 0x54, 0x1d, 0xe2, \
+      0x0d, 0x12, 0x05, 0x01, 0xa0, 0x80, 0x1f, 0x15
 
 // ---------------------------------------------------------------------------
 // Parameter sets (layers bottom to top)
@@ -82,37 +62,6 @@ const slh_params slh_params_128s = {
     .wots = {35, 16, 0},
     .k = 14,
     .a = 12,
-};
-#endif
-
-#if SLH_HAVE_128F
-// FIPS 205 SLH-DSA-*-128f: 22 layers of height 3, FORS 33 x 2^6; up to
-// 2^64 signatures per key.
-const slh_params slh_params_128f = {
-    .name = "128f",
-    .n = 16,
-    .d = 22,
-    .height = {3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3,
-               3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3},
-    .live = {3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3},
-    .wots = {35, 16, 0},
-    .k = 33,
-    .a = 6,
-};
-#endif
-
-#if SLH_HAVE_128_24
-// NIST SP 800-230 (initial public draft) SLH-DSA-*-128-24: one tree of
-// height 22, FORS 6 x 2^24, w 4; at most 2^24 signatures per key.
-const slh_params slh_params_128_24 = {
-    .name = "128-24",
-    .n = 16,
-    .d = 1,
-    .height = {22},
-    .live = {22},
-    .wots = {68, 4, 0},
-    .k = 6,
-    .a = 24,
 };
 #endif
 
@@ -187,68 +136,9 @@ const slh_params slh_params_leansphincs160 = {
 };
 #endif
 
-#if SLH_HAVE_SHA2HW_SETS
-// The trees of Bonsai and of leanSPHINCS-160 on SHA-256 (benchmark builds,
-// slh_config.h): the same layers, kept heights, WOTS+C and FORS, in FIPS
-// 205's SHA-2 instantiation (SLH_MSG_DEFAULT; SK.seed and SK.prf of n bytes;
-// a pruned level's sibling from the backend's PRF). For the HASH
-// peripheral's backend, which computes no BLAKE2 or Keccak.
-const slh_params slh_params_bonsai_sha2hw = {
-    .name = "bonsai-sha2hw",
-    .n = 20,
-    .d = 3,
-    .height = {8, 8, 16},
-    .live = {7, 7, 9},
-    .wots = {53, 8, 0},
-    .wotsc_sum = 232,
-    .wotsc_zero = 1,
-    .k = 18,
-    .a = 10,
-    .msg_mode = SLH_MSG_DEFAULT,
-};
-const slh_params slh_params_leansphincs160_sha2hw = {
-    .name = "leansphincs160-sha2hw",
-    .n = 20,
-    .d = 3,
-    .height = {5, 5, 20},
-    .live = {5, 5, 10},
-    .wots = {40, 16, 1},
-    .wotsc_sum = 375,
-    .k = 17,
-    .a = 10,
-    .msg_mode = SLH_MSG_DEFAULT,
-};
-#endif
-
-#if SLH_HAVE_LEANSPHINCS128
-// leanSPHINCS-128 (EIP-8504; ethereum/EthLib c4474ed, Constants.lean): layers
-// of 8, 8 and 10 from the bottom, WOTS+C with 64 2-bit digits summing to
-// 128, FORS 24 x 10, SK.seed and SK.prf of 32 bytes, its own framing of R
-// and the digest. 7,740-byte signatures, at most 2^30 per key.
-const slh_params slh_params_leansphincs128 = {
-    .name = "leansphincs128",
-    .n = 16,
-    .d = 3,
-    .height = {8, 8, 10},
-    .live = {8, 8, 10},
-    .wots = {64, 4, 0},
-    .wotsc_sum = 128,
-    .k = 24,
-    .a = 10,
-    .sk_len = 32,
-    .msg_mode = SLH_MSG_LEANSPHINCS128,
-};
-#endif
-
 const slh_params *const slh_params_all[] = {
 #if SLH_HAVE_128S
     &slh_params_128s,
-#endif
-#if SLH_HAVE_128F
-    &slh_params_128f,
-#endif
-#if SLH_HAVE_128_24
-    &slh_params_128_24,
 #endif
 #if SLH_HAVE_SHRINCS
     &slh_params_shrincs,
@@ -258,9 +148,6 @@ const slh_params *const slh_params_all[] = {
 #endif
 #if SLH_HAVE_LEANSPHINCS160
     &slh_params_leansphincs160,
-#endif
-#if SLH_HAVE_SHA2HW_SETS
-    &slh_params_bonsai_sha2hw,  &slh_params_leansphincs160_sha2hw,
 #endif
 };
 const size_t slh_params_count =
@@ -277,12 +164,6 @@ static const struct {
 #if SLH_HAVE_128S
     {&slh_params_128s, {DIGEST_128S}},
 #endif
-#if SLH_HAVE_128F
-    {&slh_params_128f, {DIGEST_128F}},
-#endif
-#if SLH_HAVE_128_24
-    {&slh_params_128_24, {DIGEST_128_24}},
-#endif
 #if SLH_HAVE_SHRINCS
     {&slh_params_shrincs, {DIGEST_SHRINCS}},
 #endif
@@ -292,13 +173,6 @@ static const struct {
 #endif
 #if SLH_HAVE_LEANSPHINCS160
     {&slh_params_leansphincs160, {DIGEST_LEANSPHINCS160}},
-#endif
-#if SLH_HAVE_SHA2HW_SETS
-    {&slh_params_bonsai_sha2hw, {DIGEST_BONSAI_SHA2HW}},
-    {&slh_params_leansphincs160_sha2hw, {DIGEST_LEANSPHINCS160_SHA2HW}},
-#endif
-#if SLH_HAVE_LEANSPHINCS128
-    {&slh_params_leansphincs128, {DIGEST_LEANSPHINCS128}},
 #endif
 };
 #define ADMISSIBLE_COUNT (sizeof(ADMISSIBLE) / sizeof(ADMISSIBLE[0]))
@@ -331,21 +205,9 @@ void slh_params_digest(const slh_params *p, uint8_t digest[32]) {
 }
 
 #ifdef SLH_TEST_HOOKS
-// Host tests only: small sets of their own (test_slh_sign.c) admitted by
-// pointer and digest as they are now. No firmware build has the hooks.
-#define TEST_SETS 64
-static const slh_params *g_test_sets[TEST_SETS];
-static uint8_t g_test_digests[TEST_SETS][32];
-static size_t g_test_count;
-// The table's sets, for params_test.
+// Host tests only (params_test): the table's sets.
 const slh_params *slh_test_admissible_set(size_t i) {
   return i < ADMISSIBLE_COUNT ? ADMISSIBLE[i].p : NULL;
-}
-void slh_test_admit(const slh_params *p) {
-  if (g_test_count == TEST_SETS) return;
-  g_test_sets[g_test_count] = p;
-  slh_params_digest(p, g_test_digests[g_test_count]);
-  g_test_count++;
 }
 #endif
 
@@ -366,12 +228,6 @@ uint32_t slh_params_inadmissible(const slh_params *p, uint8_t digest[32]) {
     miss &= (uint32_t)(entry_differs(p, digest, ADMISSIBLE[i].p,
                                      ADMISSIBLE[i].digest) != 0);
   }
-#ifdef SLH_TEST_HOOKS
-  for (size_t i = 0; i < g_test_count; i++) {
-    miss &= (uint32_t)(entry_differs(p, digest, g_test_sets[i],
-                                     g_test_digests[i]) != 0);
-  }
-#endif
   return miss;
 }
 
@@ -407,29 +263,14 @@ size_t slh_top_cache_bytes(const slh_params *p) {
 bool slh_backend_fits(const slh_params *p, const slh_hash_vt *vt) {
   if (sk_len(p) != p->n && !vt->long_sk) return false;
   if (vt->max_n != 0 && p->n > vt->max_n) return false;
-#if SLH_HAVE_SHA2HW_SETS
-  // The SHA-256 versions of Bonsai and leanSPHINCS-160: SHA-2 backends only.
-  if ((p == &slh_params_bonsai_sha2hw ||
-       p == &slh_params_leansphincs160_sha2hw) &&
-      vt->msg_family != SLH_MSG_FAMILY_SHA2) {
-    return false;
-  }
-#endif
 #if SLH_HASH_BLAKE2
   if (zip274(p) != (vt == &slh_hash_blake2)) return false;
 #else
   if (zip274(p)) return false;
 #endif
-  // The leanSPHINCS sets on the Keccak backend of their address layout.
-  bool leansphincs128 =
-      SLH_HAVE_LEANSPHINCS128 && p->msg_mode == SLH_MSG_LEANSPHINCS128;
+  // leanSPHINCS-160 on its Keccak backend, which computes no other set.
   bool leansphincs160 =
       SLH_HAVE_LEANSPHINCS160 && p->msg_mode == SLH_MSG_LEANSPHINCS160;
-#if SLH_HASH_KECCAK && SLH_HAVE_LEANSPHINCS128
-  if (leansphincs128 != (vt == &slh_hash_keccak)) return false;
-#else
-  if (leansphincs128) return false;
-#endif
 #if SLH_HASH_KECCAK && SLH_HAVE_LEANSPHINCS160
   if (leansphincs160 != (vt == &slh_hash_keccak_c)) return false;
 #else
@@ -469,11 +310,9 @@ bool slh_params_valid(const slh_params *p) {
   }
   if (total_height(p) - p->height[0] > 64) return false;
   unsigned w = p->wots.w, len = p->wots.len;
-  if (w != 4 && w != 8 && w != 16) return false;
+  if (w != 8 && w != 16) return false;
   unsigned lw = log2_w(p);
   if (len < 1 || len > WOTS_MAX_LEN) return false;
-  // The buffers sized by the profile hold a WOTS key of len chains of n.
-  if ((size_t)len * p->n > (size_t)SLH_MAX_WOTS_LEN * SLH_MAX_N) return false;
   if (p->wotsc_sum == 0) {
     // FIPS 205: len1 digits of the message, len2 of the checksum.
     if (p->wotsc_zero != 0 || (8 * p->n) % lw != 0) return false;

@@ -986,8 +986,7 @@ static bool fors_unit(slh_sign_session *s, slh_sign_pass *ps, unsigned i,
 }
 
 #if SLH_SHUFFLE_FORS
-_Static_assert(SLH_MAX_K <= 8 * sizeof(slh_fors_set),
-               "fors_done has a bit per tree");
+_Static_assert(SLH_MAX_K <= 32, "fors_done has a bit per tree");
 #endif
 
 // The FORS tree a pass computes as its unit u (u < k): the pass's
@@ -1055,7 +1054,7 @@ __attribute__((noinline)) static bool unit(slh_sign_session *s,
       fault_detected();
       return false;
     }
-    ps->fors_done |= (slh_fors_set)1 << t;
+    ps->fors_done |= (uint32_t)1 << t;
 #endif
 #if defined(SLH_TEST_HOOKS) && SLH_SHUFFLE_SUBTREES
     slh_test_fors_first = u == 0;  // host tests: the pass's first FORS unit

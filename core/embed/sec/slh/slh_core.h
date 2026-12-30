@@ -57,12 +57,11 @@
 // The first-counter scan of the signer's final verification (slh_config.h).
 #define WOTSC_FIRST (SLH_WOTSC_FIRST && SLH_HAVE_VERIFY && SLH_HAVE_WOTSC)
 #define BULK(p) (SLH_HAVE_BULK && (p)->wots.bulk)
-// Chains of one WOTS key: 64 (WOTS+C sets), more where the profile allows
-// (SLH-DSA-*-128-24: 68).
-#define WOTS_MAX_LEN (SLH_MAX_WOTS_LEN > 64 ? SLH_MAX_WOTS_LEN : 64)
+// Chains of one WOTS key.
+#define WOTS_MAX_LEN SLH_MAX_WOTS_LEN
 
 static inline unsigned log2_w(const slh_params *p) {
-  return p->wots.w == 4 ? 2 : p->wots.w == 8 ? 3 : 4;
+  return p->wots.w == 8 ? 3 : 4;
 }
 
 // Reads count bits from bit offset start, most significant bit first.

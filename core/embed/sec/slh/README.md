@@ -1,11 +1,9 @@
 # SLH signing framework
 
-One signer for FIPS 205 SLH-DSA (128s, and 128f behind a switch) and the
-SPHINCS-family drafts (SHRINCS fallback, Bonsai / ZIP 274, leanSPHINCS-160
-and leanSPHINCS-128, the SP 800-230 draft's SLH-DSA-SHA2-128-24) on
-pluggable hash backends; also Starknet L1's BLAKE2s instantiation of the
-two FIPS 205 sets (SLH-BLAKE2s-128s and -128f, behind a switch). A parameter set is a table entry, not new code. Built into
-`--benchmark` firmware only; see
+One signer for four schemes on pluggable hash backends: FIPS 205
+SLH-DSA-128s (SHA-2 and SHAKE), the SHRINCS stateless fallback (BIP 363),
+Bonsai (ZIP 274) and leanSPHINCS-160 (EIP-8141). A parameter set is a table
+entry, not new code. Built into `--benchmark` firmware only; see
 [docs/tests/slh-benchmarks.md](../../../../docs/tests/slh-benchmarks.md).
 
 ## Layers
@@ -14,11 +12,11 @@ two FIPS 205 sets (SLH-BLAKE2s-128s and -128f, behind a switch). A parameter set
 |---|---|---|
 | entry | `bench/slh_secure_bench.c` | one operation per call: keygen, sign (whole or in steps), verify, known answers |
 | steps | `slh_steps.c` | signing and keygen in steps: the one signing engine, the redundant computation and its hardening |
-| core | `slh_sign.c`, `slh_msg.c`, `slh_params.c`, `slh_core.h` | trees, WOTS, FORS, positions, one-call keygen / sign / verify; message hashing (FIPS 205, ZIP 274, leanSPHINCS-128); parameter sets |
-| schemes | `slh_shrincs.c`, `slh_bonsai.c`, `slh_leansphincs160.c`, `slh_leansphincs128.c` | SHRINCS, Bonsai (ZIP 274) and leanSPHINCS-160 and leanSPHINCS-128 on the core |
+| core | `slh_sign.c`, `slh_msg.c`, `slh_params.c`, `slh_core.h` | trees, WOTS, FORS, positions, one-call keygen / sign / verify; message hashing (FIPS 205, ZIP 274, leanSPHINCS-160); parameter sets |
+| schemes | `slh_shrincs.c`, `slh_bonsai.c`, `slh_leansphincs160.c` | SHRINCS, Bonsai (ZIP 274) and leanSPHINCS-160 on the core |
 | WOTS | `slh_wots.c` | chains, keys, WOTS+C |
 | hash interface | `inc/sec/slh_hash.h`, `slh_hash.c` | `slh_hash_vt`: the backend slots |
-| backends | `stm32u5/slh_hash_sha2_hw.c`, `bench/slh_bench_sha2*.c`, `slh_hash_keccak.c`, `slh_hash_blake2.c` (with `slh_hash_blake2s.c`) | the hashes |
+| backends | `stm32u5/slh_hash_sha2_hw.c`, `bench/slh_bench_sha2*.c`, `slh_hash_keccak.c`, `slh_hash_blake2.c` | the hashes |
 
 The steps and core modules build as one translation unit, `slh_signer.c`,
 so their shared internals stay static and inline across modules.
@@ -52,24 +50,19 @@ H_msg and PRF_msg run once per signature, in the scheme layer.
 | `sha2` | SHA-256, plain | host tests' reference |
 | `shake` | SHAKE256 (on ML-DSA's sponge where ML-DSA is linked) | where built |
 | `blake2` | BLAKE2s / BLAKE2b | Bonsai (ZIP 274) |
-| `keccak` | Keccak-256 over ADRS | leanSPHINCS-128 (EIP-8504) |
 | `keccak-c` | Keccak-256 over ADRSc | leanSPHINCS-160 (EIP-8141) |
-| `blake2s` | BLAKE2s-256 under tags, a 20-byte packed address (`SLH_HASH_BLAKE2S`) | SLH-BLAKE2s-128s, -128f (Starknet L1's own, not FIPS 205) |
-| `shake128` | comparisons only | host |
 
 Every SHA-2 backend gives the same keys and signatures.
 
 ## Configuration (`inc/sec/slh_config.h`)
 
-- **Profile** (per world, `build.rs`): `128s_shrincs` (secmon, coreapp) or
-  every set; the limits size stack frames and per-key state.
-- **Schemes**: SLH-DSA-128s and SHRINCS always; `SLH_HAVE_LEANSPHINCS160`,
-  `SLH_HAVE_BONSAI`, `SLH_HAVE_LEANSPHINCS128`, `SLH_HAVE_128_24`,
-  `SLH_HAVE_128F` add the others. A set beyond the profile's limits is
-  built with them (SLH-DSA-128f: `SLH_HAVE_128F=1 SLH_MAX_D=22
-  SLH_MAX_K=33`); with too small a limit the build stops.
-  `SLH_HASH_BLAKE2S=1` adds Starknet L1's BLAKE2s backend: SLH-BLAKE2s-128s,
-  and SLH-BLAKE2s-128f in a build with that set.
+- **Profile** (per world, `build.rs`): `128s_shrincs` (secmon, a kernel or
+  coreapp signer: SLH-DSA-128s and SHRINCS) or `full` (all four schemes: the
+  emulator, the host tests).
+- **Schemes**: `SLH_HAVE_128S`, `SLH_HAVE_SHRINCS`, `SLH_HAVE_BONSAI`,
+  `SLH_HAVE_LEANSPHINCS160` turn a scheme on or off in either profile. The
+  limits that size stack frames and per-key state (`SLH_MAX_*`) follow the
+  schemes built.
 - **Implementation**: `SLH_SMALL=0` fast (shortest signing time: the HASH
   driver and the BLAKE2 backend at -O2, BLAKE2s as one compression per
   hash), `1` small (least flash: the HASH driver at -Os with one shared PRF
@@ -96,14 +89,6 @@ HASH peripheral on a model, `tests/slh_hw_mock.h`):
 - the secure entry point in every profile and switch (`profiles`,
   `switches`); the stepped API fuzzer (`test_steps_fuzz`);
 - official vectors: `fetch_vectors.sh <dir>`, then
-  `make acvp ACVP_DIR=<dir>` (NIST ACVP, 128s and 128f) and
-  `make bonsai BONSAI_KAT=<dir>/bonsai_kat.json` (ZIP 274);
-- SLH-DSA-128f: `make test128f` (the vendored sphincsplus, every backend
-  and mode, the fault tests in each redundancy mode, the secure entry
-  point);
-- SLH-BLAKE2s-128s and -128f: `make testblake2s` (the functions against
-  hashlib; keys and signatures against `slh_blake2s_ref.py`'s vectors,
-  `make blake2s_ref` writes them; fast and small, every mode, the fault
-  tests on the backend in each redundancy mode, the secure entry point).
-  Upstream has no vectors of the instantiation: its eight account public
-  keys are checked by `make slip28`.
+  `make acvp ACVP_DIR=<dir>` (NIST ACVP, 128s),
+  `make bonsai BONSAI_KAT=<dir>/bonsai_kat.json` (ZIP 274) and
+  `make leansphincs160 LEANSPHINCS160_DIR=<dir>/leansphincs160` (EIP-8141).

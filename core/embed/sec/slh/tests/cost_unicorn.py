@@ -30,8 +30,8 @@ states, multi-cycle loads); docs/core/misc/slh-countermeasures/cost.md
 relates the counts to the device's times.
 
 Variants and sets as core/src/apps/benchmark/slh.py numbers them: the HASH
-peripheral 3, BLAKE2 4, Keccak-256 over ADRS 6, over ADRSc 7. Sets: 128s 0,
-SHRINCS 1, Bonsai 2, leanSPHINCS-128 3, leanSPHINCS-160 4.
+peripheral 3, BLAKE2 4, Keccak-256 over ADRSc 6. Sets: 128s 0, SHRINCS 1,
+Bonsai 2, leanSPHINCS-160 3.
 """
 
 import json

@@ -38,7 +38,7 @@ on:
         required: true
         default: "128s,shrincs,bonsai,leansphincs160"
       backend:
-        description: "SHA-2 backend; empty: sha2-hw-reseed on T3W1/T3T2/T3B1/T3T1, else sha2-opt (fast) and sha2-small (small). Bonsai runs on blake2 (ZIP 274), leansphincs128 on keccak, leansphincs160 on keccak-c"
+        description: "SHA-2 backend; empty: sha2-hw-reseed on T3W1/T3T2/T3B1/T3T1, else sha2-opt (fast) and sha2-small (small). Bonsai runs on blake2 (ZIP 274), leansphincs160 on keccak-c"
         type: string
         required: false
         default: ""
@@ -48,10 +48,10 @@ on:
         required: true
         default: "1"
       slh_defines_secure:
-        description: "SLH build switches for secmon (SLH_DEFINES_SECURE), e.g. the full framework with every scheme"
+        description: "SLH build switches for secmon (SLH_DEFINES_SECURE): by default all four schemes"
         type: string
         required: false
-        default: "SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1"
+        default: "SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1"
       slh_defines:
         description: "SLH build switches for every world (SLH_DEFINES), e.g. SLH_REDUNDANCY=SLH_REDUNDANCY_INTERLEAVED"
         type: string
@@ -100,37 +100,16 @@ jobs:
       # official ACVP and Bonsai known answers.
       - run: $NIX_RUN make -C core/embed/sec/slh/tests test test_steps_fuzz profiles PYTHON="uv run python"
       - run: $NIX_RUN core/embed/sec/slh/tests/test_steps_fuzz
-      # SLH-DSA-128f (SLH_HAVE_128F with its limits, off in every build):
-      # against the vendored sphincsplus, every backend and mode, the fault
-      # tests in each redundancy mode (33 FORS trees: the 64-bit set of
-      # trees done), the secure entry point. About three minutes.
-      - name: SLH-DSA-128f
-        run: $NIX_RUN make -C core/embed/sec/slh/tests test128f PYTHON="uv run python"
-      # Starknet L1's BLAKE2s instantiation (SLH_HASH_BLAKE2S, off in every
-      # build; SLH-BLAKE2s-128s and -128f): the reference vectors again from
-      # hashlib (slh_blake2s_ref.py; the committed file must be its output),
-      # then the hash level, keys and signatures against them, fast and
-      # small, the fault and step tests on the backend in each redundancy
-      # mode, the secure entry point. About three minutes.
-      - name: SLH-BLAKE2s-128s and SLH-BLAKE2s-128f
-        run: |
-          $NIX_RUN make -C core/embed/sec/slh/tests blake2s_ref PYTHON="uv run python"
-          git diff --exit-code core/embed/sec/slh/tests/blake2s_ref.txt
-          $NIX_RUN make -C core/embed/sec/slh/tests testblake2s PYTHON="uv run python"
       # Reference vectors, pinned and checked by SHA-256: NIST ACVP SLH-DSA
-      # (the 128s sets, and the 128f ones in a build with that set: keyGen,
-      # sigGen, sigVer), the ZIP 274 (Bonsai) KATs, EthLib's leanSPHINCS-128
-      # vectors and lean-sphincs's leanSPHINCS-160 vectors, and the FIPS 205
-      # known answers starknet-l1 tests its SLH-DSA code with.
+      # (the 128s sets: keyGen, sigGen, sigVer), the ZIP 274 (Bonsai) KATs and
+      # lean-sphincs's leanSPHINCS-160 vectors.
       - name: Fetch the reference vectors
         run: core/embed/sec/slh/tests/fetch_vectors.sh "$RUNNER_TEMP/slh-vectors"
-      - name: ACVP (FIPS 205), ZIP 274, leanSPHINCS-128 and leanSPHINCS-160 known answers
+      - name: ACVP (FIPS 205), ZIP 274 and leanSPHINCS-160 known answers
         run: |
-          $NIX_RUN make -C core/embed/sec/slh/tests acvp bonsai leansphincs128 leansphincs160 starknet_l1 \
+          $NIX_RUN make -C core/embed/sec/slh/tests acvp bonsai leansphincs160 \
             ACVP_DIR="$RUNNER_TEMP/slh-vectors" \
-            STARKNET_L1_DIR="$RUNNER_TEMP/slh-vectors/starknet_l1" \
             BONSAI_KAT="$RUNNER_TEMP/slh-vectors/bonsai_kat.json" \
-            LEANSPHINCS128_DIR="$RUNNER_TEMP/slh-vectors/leansphincs128" \
             LEANSPHINCS160_DIR="$RUNNER_TEMP/slh-vectors/leansphincs160" \
             PYTHON="uv run python"
 
@@ -176,7 +155,7 @@ jobs:
             variant: SHRINCS
             set: shrincs
             call_skips: 0
-            defines: &all_schemes SLH_COUNT_REFUSALS=1 SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1
+            defines: &all_schemes SLH_COUNT_REFUSALS=1 SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1
             build: secmon -m T3W1 --benchmark --bootloader-devel -p test
           - model: T3W1
             world: secmon
@@ -355,7 +334,7 @@ jobs:
           - {model: T3T1, world: kernel, args: "--bootloader-devel"}
           - {model: T3W1, world: secmon, args: "--bootloader-devel"}
     env:
-      SLH_DEFINES_SECURE: SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1 SLH_SMALL=1
+      SLH_DEFINES_SECURE: SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1 SLH_SMALL=1
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:
@@ -409,7 +388,7 @@ jobs:
       - name: The removals
         run: |
           $NIX_RUN make -C core/embed/sec/slh/tests mutants PYTHON="uv run python" \
-            SIGNER=c MUTATE_ARGS="--jobs 4 --max-minutes 240 --sets 128f,128s,whole --gate --out $PWD/mutants"
+            SIGNER=c MUTATE_ARGS="--jobs 4 --max-minutes 240 --sets 128s,whole --gate --out $PWD/mutants"
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
         if: always()
         with:
@@ -418,11 +397,8 @@ jobs:
           retention-days: 30
 
   # SLIP 27 / SLIP 28 test vectors with keys by this framework, on the
-  # summary page (and, a group of its own, the Starknet L1 account keys of
-  # SLH-DSA-SHA2-128s and -128f and of SLH-BLAKE2s-128s and -128f, checked
-  # against starknet-l1's vectors):
-  # SLH-DSA-*-128s (the SLIP 27 registry), ZIP 274 as
-  # satoshilabs/slips#2145 adds it, and BIP 363, leanSPHINCS-160 and leanSPHINCS-128 with
+  # summary page: SLH-DSA-*-128s (the SLIP 27 registry), ZIP 274 as
+  # satoshilabs/slips#2145 adds it, and BIP 363 and leanSPHINCS-160 with
   # provisional labels; checked against SLIP 27's published vectors and
   # #2145's (pinned by commit and SHA-256). Every push, like fault_sim.
   slip_vectors:
@@ -449,16 +425,11 @@ jobs:
           echo "34bc44c04c256c28c6de7314795b9f60d38a745f4c25dfc56c179f00b944de4d  $D/slips/vectors.json" | sha256sum -c
           echo "9ec223ea849bdf9cd49612930ac969be97538fcaead72f5dee7cdef9959a290d  $D/slips-2145/vectors.json" | sha256sum -c
           echo "c598ae971bcd745ed954ed4023d8975c63ba34f9a91d345e469c118a5817d64e  $D/slips-2147/vectors.json" | sha256sum -c
-      # starknet-l1's wallet key derivation vectors (with the other
-      # reference vectors, pinned and checked by SHA-256).
-      - name: Fetch the reference vectors
-        run: core/embed/sec/slh/tests/fetch_vectors.sh "$RUNNER_TEMP/slh-vectors"
       - name: Vectors
         run: |
           D="$RUNNER_TEMP/slip27"
           $NIX_RUN make -C core/embed/sec/slh/tests slip28 PYTHON="uv run python" \
-            SLIP27_VECTORS="$D/slips/vectors.json $D/slips-2145/vectors.json $D/slips-2147/vectors.json" \
-            STARKNET_L1_VECTORS="$RUNNER_TEMP/slh-vectors/starknet_l1/wallet_key_derivation_vectors.json"
+            SLIP27_VECTORS="$D/slips/vectors.json $D/slips-2145/vectors.json $D/slips-2147/vectors.json"
       # TRON TIP-899 (tronprotocol/tips#899): SLH-DSA-SHA2-128s, the set it
       # gives to transactions (wallets), pure FIPS 205 with an empty
       # context; keys, TRON addresses and signatures, checked against the
@@ -508,9 +479,8 @@ jobs:
   # in each SHA-2 variant a model signs with (sha2-hw fast and small,
   # sha2-sw-opt, sha2-sw-small; the models' table says which): a build with
   # the default sets (FIPS 205 128s, BIP 363 SHRINCS), one per switch (ZIP
-  # 274, leanSPHINCS-160, leanSPHINCS-128, SP 800-230 128-24, FIPS 205
-  # 128f), one with all of them, one
-  # without each built-in feature. Measured in T3W1 secmon. Every push to an
+  # 274, leanSPHINCS-160), one with both, one without each built-in
+  # feature. Measured in T3W1 secmon. Every push to an
   # SLH branch (no hardware, about 12 minutes).
   feature_footprint:
     name: Footprint per feature and SHA-2 variant
@@ -555,7 +525,7 @@ jobs:
         if: always()
 
   device_bench:
-    name: Benchmarks (${{ matrix.model }}, ${{ matrix.schemes == 'all' && 'FIPS 205 128s, BIP 363 SHRINCS, ZIP 274, leanSPHINCS-160, leanSPHINCS-128, SP 800-230 128-24, SHA-256 sets' || 'FIPS 205 128s, BIP 363 SHRINCS, ZIP 274, leanSPHINCS-160' }})
+    name: Benchmarks (${{ matrix.model }}, FIPS 205 128s, BIP 363 SHRINCS, ZIP 274, leanSPHINCS-160)
     # The feature job's leave-one-out builds split the signer's flash by
     # feature in the summary; the benchmarks run without them if it fails.
     needs: [host_tests, feature_footprint]
@@ -573,11 +543,6 @@ jobs:
       fail-fast: false
       matrix:
         model: ${{ fromJSON(inputs.models_json || '["T2B1","T2T1","T3B1","T3T1","T3W1"]') }}
-        schemes: [default]
-        # An extra run on T3W1: every scheme behind a flag.
-        include:
-          - model: T3W1
-            schemes: all
     env:
       TREZOR_MODEL: ${{ matrix.model }}
       BOOTLOADER_DEVEL: ${{ matrix.model == 'T2T1' && '0' || '1' }}
@@ -586,19 +551,12 @@ jobs:
       # each benchmark call has its own (SLH_BENCH_TIMEOUT, 2 h), the job 12 h.
       PYTEST_TIMEOUT: 0
       SLH_BENCH_TIMEOUT: 7200
-      SLH_DEFINES_SECURE: ${{ inputs.slh_defines_secure || 'SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=18 SLH_MAX_TREE_H=20 SLH_MAX_WOTS_LEN=53 SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1' }}
+      SLH_DEFINES_SECURE: ${{ inputs.slh_defines_secure || 'SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1' }}
       SLH_DEFINES: ${{ inputs.slh_defines }}
       BENCH_OPS: ${{ inputs.benchmarks || 'keygen,sign,sign-cached,sign-redundant-progress,sign-cached-redundant-progress,verify,known-answers' }}
       BENCH_SETS: ${{ inputs.sets || '128s,shrincs,bonsai,leansphincs160' }}
       # Every model: SLH-DSA-SHA2-128s, SHRINCS (BIP 363), Bonsai (ZIP 274) and
-      # leanSPHINCS-160 (EIP-8141). The extra T3W1 run (schemes: all) adds the
-      # sets behind the other flags (leanSPHINCS-128, SLH-DSA-*-128-24) and times
-      # the ones a device can run: SLH-DSA-*-128-24 is in for its
-      # flash, but its keygen takes about half an hour and its cache does
-      # not fit, so it is not timed.
-      SLH_SCHEMES: ${{ matrix.schemes }}
-      SLH_DEFINES_ALL: 'SLH_MAX_N=20 SLH_MAX_D=7 SLH_MAX_K=24 SLH_MAX_TREE_H=24 SLH_MAX_WOTS_LEN=68 SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HAVE_LEANSPHINCS128=1 SLH_HAVE_128_24=1 SLH_HAVE_SHA2HW_SETS=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1'
-      BENCH_SETS_ALL: '128s,shrincs,bonsai,leansphincs128,leansphincs160,bonsai-sha2hw,leansphincs160-sha2hw'
+      # leanSPHINCS-160 (EIP-8141).
       BENCH_BACKEND: ${{ inputs.backend }}
       SLH_BENCH_REPEAT: ${{ inputs.repeat || '1' }}
     timeout-minutes: 1440  # two or three firmwares (fast, small, small-sw)
@@ -618,8 +576,7 @@ jobs:
       # benchmark firmware (frozen, debuglink for pairing) with SLH_SMALL=0
       # (fast) and 1 (small), its footprint, then the benchmarks; where the
       # HASH peripheral signs (T3W1, T3T2, T3B1, T3T1), small also as sha2-sw
-      # (no HASH driver, the software backend signing). The extra run with
-      # every scheme as all-fast and all-small.
+      # (no HASH driver, the software backend signing).
       - name: Fast and small
         run: |
           ARGS="firmware -m $TREZOR_MODEL --benchmark -p test"
@@ -630,19 +587,14 @@ jobs:
           # Where the HASH peripheral signs, small also without it (sha2-sw:
           # the software backend, no HASH driver): the smallest build.
           case "$TREZOR_MODEL" in T3W1|T3T2|T3B1|T3T1) IMPLS="fast small small-sw" ;; esac
-          if [ "$SLH_SCHEMES" = all ]; then IMPLS="all-fast all-small"; fi
           # The stock firmware first (no SLH, the same options): the
           # trezor-crypto code the image has without the signer.
           $UV_RUN xtask build ${ARGS/ --benchmark/}
           $UV_RUN core/tools/slh_footprint.py -m "$TREZOR_MODEL" \
             --stock-json slh-footprint-stock.json || true
           for IMPL in $IMPLS; do
-            case "${IMPL#all-}" in small*) SMALL=1 ;; *) SMALL=0 ;; esac
-            DEFINES="$BASE_DEFINES" SETS="$BENCH_SETS"
-            if [ "${IMPL#all-}" != "$IMPL" ]; then
-              DEFINES="$SLH_DEFINES_ALL" SETS="$BENCH_SETS_ALL"
-            fi
-            export SLH_DEFINES_SECURE="$DEFINES SLH_SMALL=$SMALL"
+            case "$IMPL" in small*) SMALL=1 ;; *) SMALL=0 ;; esac
+            export SLH_DEFINES_SECURE="$BASE_DEFINES SLH_SMALL=$SMALL"
             if [ "${IMPL%-sw}" != "$IMPL" ]; then
               export SLH_DEFINES_SECURE="$SLH_DEFINES_SECURE SLH_HASH_SHA2_HW=0"
             fi
@@ -657,21 +609,14 @@ jobs:
               esac
             fi
             NAMES=""
-            for s in ${SETS//,/ }; do
-              # Bonsai is ZIP 274 on BLAKE2, the leanSPHINCS EIPs on Keccak.
+            for s in ${BENCH_SETS//,/ }; do
+              # Bonsai is ZIP 274 on BLAKE2, leanSPHINCS-160 on Keccak.
               case "$s" in
                 bonsai) B=blake2 ;;
-                leansphincs128) B=keccak ;;
                 leansphincs160) B=keccak-c ;;
                 *) B="$BACKEND" ;;
               esac
-              # The SHA-256 sets (SLH_HAVE_SHA2HW_SETS, benchmark only): signing
-              # with the top tree cached (as the drafts sign: plain "sign" is not
-              # run for them), the production path (redundant, cached, progress
-              # drawn) and verification, no known answers.
-              OPS="$BENCH_OPS"
-              case "$s" in *-sha2hw) OPS=sign-cached,sign-cached-redundant-progress,verify ;; esac
-              for o in ${OPS//,/ }; do NAMES="$NAMES,$s/$B/$o"; done
+              for o in ${BENCH_OPS//,/ }; do NAMES="$NAMES,$s/$B/$o"; done
             done
             echo "== $IMPL: $SLH_DEFINES_SECURE; $NAMES"
             $UV_RUN xtask build $ARGS
@@ -714,66 +659,40 @@ jobs:
               echo "| \`shrincs\` | SHRINCS stateless fallback (Bitcoin BIP 363 vectors) | SHA-256, as 128s |"
               echo "| \`bonsai\` | Bonsai, Zcash ZIP 274 (valargroup KATs) | \`blake2\`: BLAKE2s, BLAKE2b |"
               echo "| \`leansphincs160\` | leanSPHINCS-160, standard profile, as Ethereum EIP-8141 pins it (ethereum/lean-sphincs 27c690a vectors) | \`keccak-c\`: Keccak-256 over ADRSc |"
-              if [ "$SLH_SCHEMES" = all ]; then
-                echo "| \`leansphincs128\` | leanSPHINCS-128, as Ethereum EIP-8504 drafts it (EthLib c4474ed vectors) | \`keccak\`: Keccak-256 over ADRS |"
-                echo "| (128-24) | NIST SP 800-230 draft SLH-DSA-SHA2-128-24: flash only, not timed | SHA-256 |"
-              fi
               echo
             }
-            if [ "$SLH_SCHEMES" != all ]; then
-              echo "## SLH benchmarks on $TREZOR_MODEL: FIPS 205, BIP 363, ZIP 274, leanSPHINCS-160 (fast and small)"
-              legend
-              # Small without the HASH peripheral, where it ran.
-              SW="" SMALL_HW="small"
-              if [ -f slh-footprint-small-sw.json ]; then
-                SW="--small-sw slh-footprint-small-sw.json" SMALL_HW="small (sha2-hw)"
-              fi
-              echo; echo "### Flash per part"; echo
-              $UV_RUN core/tools/slh_footprint.py \
-                --summary slh-footprint-fast.json slh-footprint-small.json $SW \
-                $FEATURES $STOCK --defines "$SLH_DEFINES_SECURE" || echo "(no footprint)"
-              # What small's flash saving costs in time, right below it.
-              echo; echo "### Speed: $SMALL_HW against fast"; echo
-              $UV_RUN core/tools/slh_bench_summary.py slh-bench-small.json \
-                --baseline slh-bench-fast.json --any-backend || echo "(no timings)"
-              if [ -n "$SW" ]; then
-                echo; echo "### Speed: small (sha2-sw) against fast"; echo
-                $UV_RUN core/tools/slh_bench_summary.py slh-bench-small-sw.json \
-                  --baseline slh-bench-fast.json --any-backend || echo "(no timings)"
-              fi
-              echo; echo "### Fast"; echo
-              $UV_RUN core/tools/slh_bench_summary.py slh-bench-fast.json || echo "(no timings)"
-              for IMPL in fast small small-sw; do
-                [ -f "slh-footprint-$IMPL.txt" ] || continue
-                echo; echo "### Footprint, $IMPL"; echo; echo '```'
-                cat "slh-footprint-$IMPL.txt" 2>/dev/null || echo "(none)"
-                echo '```'
-              done
-            else
-              echo "## SLH benchmarks on $TREZOR_MODEL: every scheme, adding leanSPHINCS-128 and SP 800-230 (fast and small)"
-              legend
-              echo; echo "### Flash per part"; echo
-              $UV_RUN core/tools/slh_footprint.py --summary \
-                slh-footprint-all-fast.json slh-footprint-all-small.json \
-                $FEATURES $STOCK --defines "$SLH_DEFINES_ALL" || echo "(no footprint)"
-              echo; echo "### Speed: small against fast"; echo
-              $UV_RUN core/tools/slh_bench_summary.py slh-bench-all-small.json \
-                --baseline slh-bench-all-fast.json --any-backend || echo "(no timings)"
-              echo; echo "### leanSPHINCS-160 / Keccak against leanSPHINCS-160 / SHA-2 HW Peripheral"; echo
-              echo "The same trees and signature size; only the hash differs. Fast build,"
-              echo "the fastest backend per set."; echo
-              $UV_RUN core/tools/slh_bench_summary.py slh-bench-all-fast.json \
-                --compare leansphincs160,leansphincs160-sha2hw \
-                --labels "leanSPHINCS-160 / Keccak;leanSPHINCS-160 / SHA-2 HW Peripheral" \
-                || echo "(no timings)"
-              echo; echo "### Fast"; echo
-              $UV_RUN core/tools/slh_bench_summary.py slh-bench-all-fast.json \
-                || echo "(no timings)"
+            echo "## SLH benchmarks on $TREZOR_MODEL: FIPS 205, BIP 363, ZIP 274, leanSPHINCS-160 (fast and small)"
+            legend
+            # Small without the HASH peripheral, where it ran.
+            SW="" SMALL_HW="small"
+            if [ -f slh-footprint-small-sw.json ]; then
+              SW="--small-sw slh-footprint-small-sw.json" SMALL_HW="small (sha2-hw)"
             fi
+            echo; echo "### Flash per part"; echo
+            $UV_RUN core/tools/slh_footprint.py \
+              --summary slh-footprint-fast.json slh-footprint-small.json $SW \
+              $FEATURES $STOCK --defines "$SLH_DEFINES_SECURE" || echo "(no footprint)"
+            # What small's flash saving costs in time, right below it.
+            echo; echo "### Speed: $SMALL_HW against fast"; echo
+            $UV_RUN core/tools/slh_bench_summary.py slh-bench-small.json \
+              --baseline slh-bench-fast.json --any-backend || echo "(no timings)"
+            if [ -n "$SW" ]; then
+              echo; echo "### Speed: small (sha2-sw) against fast"; echo
+              $UV_RUN core/tools/slh_bench_summary.py slh-bench-small-sw.json \
+                --baseline slh-bench-fast.json --any-backend || echo "(no timings)"
+            fi
+            echo; echo "### Fast"; echo
+            $UV_RUN core/tools/slh_bench_summary.py slh-bench-fast.json || echo "(no timings)"
+            for IMPL in fast small small-sw; do
+              [ -f "slh-footprint-$IMPL.txt" ] || continue
+              echo; echo "### Footprint, $IMPL"; echo; echo '```'
+              cat "slh-footprint-$IMPL.txt" 2>/dev/null || echo "(none)"
+              echo '```'
+            done
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
         with:
-          name: slh-bench-${{ matrix.model }}${{ matrix.schemes == 'all' && '-all' || '' }}
+          name: slh-bench-${{ matrix.model }}
           path: |
             slh-bench-*.json
             slh-footprint-*.json

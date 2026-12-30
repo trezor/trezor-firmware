@@ -18,7 +18,7 @@
 
 A --benchmark firmware lists all its benchmarks in one message of limited
 size, so it lists the SLH-DSA ones by number, "slh/0/4/103", and adds entries
-that name the numbers, "slh:p=128s,128f,..." (core/src/apps/benchmark/slh.py).
+that name the numbers, "slh:p=128s,shrincs,..." (core/src/apps/benchmark/slh.py).
 readable() gives the names people, the tools and the result files use,
 "slh/128s/sha2-hw-ctx/sign-cached-usb-masked", with what to send for each.
 """

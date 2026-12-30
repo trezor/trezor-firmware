@@ -14,8 +14,7 @@ REF_SRCS := ref_leaf.c $(REF)/address.c $(REF)/hash_sha2.c $(REF)/sha2.c \
 	$(REF)/thash_sha2_simple.c $(REF)/utils.c $(REF)/utilsx1.c \
 	$(REF)/wots.c $(REF)/wotsx1.c
 CFLAGS := -std=gnu11 -O2 -Wall -Wextra -Werror -DSLH_TEST_HOOKS -I../inc -I.. -I. \
-	-I$(CRYPTO) -DSLH_HASH_SHA2_HW=1 -DSLH_HW_MOCK -DSLH_HASH_SHA2_SMALL=1 \
-	-DSLH_HAVE_BONSAI=1 -DSLH_HAVE_LEANSPHINCS128=1
+	-I$(CRYPTO) -DSLH_HASH_SHA2_HW=1 -DSLH_HW_MOCK -DSLH_HASH_SHA2_SMALL=1
 # The removal check's builds (mutate.py): warnings not errors there.
 MUTATE_CFLAGS ?=
 CFLAGS += $(MUTATE_CFLAGS)
@@ -80,15 +79,14 @@ test_shrincs: $(SHRINCS_SRCS) ../inc/sec/slh_shrincs.h ../inc/sec/slh_sign.h
 
 # SHRINCS as the only set: SLH_MAX_SIG_BYTES is then one SHRINCS signature.
 test_shrincs_only: $(SHRINCS_SRCS) ../inc/sec/slh_shrincs.h ../inc/sec/slh_sign.h
-	$(CC) $(CFLAGS) -DSLH_HAVE_128S=0 -USLH_HAVE_BONSAI -USLH_HAVE_LEANSPHINCS128 \
+	$(CC) $(CFLAGS) -DSLH_HAVE_128S=0 -DSLH_HAVE_BONSAI=0 \
 		-DSLH_HAVE_LEANSPHINCS160=0 -o $@ $(SHRINCS_SRCS)
 
-# The benchmark app's secure entry point; `vectors` regenerates its known
-# answers (bench/slh_secure_bench_vectors.h; from the build with every set,
-# SLH-DSA-*-128f too). The tests build Bonsai and leanSPHINCS-128 (CFLAGS),
-# which builds leave out by default; the switches include those defaults.
+# The benchmark app's secure entry point; `vectors` prints its known
+# answers (bench/slh_secure_bench_vectors.h). The tests build the full
+# profile (all four schemes); secmon's profile is SECURE_PROFILE.
 SECURE_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
-	../slh_shrincs.c ../slh_bonsai.c ../slh_leansphincs128.c ../slh_leansphincs160.c \
+	../slh_shrincs.c ../slh_bonsai.c ../slh_leansphincs160.c \
 	../bench/slh_secure_bench.c fake_systimer.c test_secure_bench.c
 
 test_secure_bench: $(SECURE_SRCS) ../inc/sec/slh_secure_bench.h \
@@ -100,8 +98,8 @@ test_secure_bench: $(SECURE_SRCS) ../inc/sec/slh_secure_bench.h \
 test_steps_fuzz: $(filter-out test_secure_bench.c,$(SECURE_SRCS)) test_steps_fuzz.c
 	$(CC) $(CFLAGS) -o $@ $(filter-out test_secure_bench.c,$(SECURE_SRCS)) test_steps_fuzz.c
 
-vectors: test_secure_bench_blake2s
-	./test_secure_bench_blake2s gen
+vectors: test_secure_bench
+	./test_secure_bench gen
 
 # The secure entry point under secmon's profile (slh_config.h).
 test_secure_bench_128s_shrincs: $(SECURE_SRCS)
@@ -150,25 +148,22 @@ profiles: test_secure_bench_128s_shrincs test_secure_bench_whole \
 
 # Official FIPS 205 vectors: ACVP_DIR holds keyGen.json, sigGen.json and
 # sigVer.json from usnistgov/ACVP-Server gen-val/json-files/SLH-DSA-*-FIPS205
-# (internalProjection.json). The 128s sets, then the 128f ones in a build
-# with that set (test_slh_acvp_128f, below).
+# (internalProjection.json): the 128s sets.
 ACVP_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) test_slh_acvp.c
 
-acvp: test_slh_acvp test_slh_acvp_128f
+acvp: test_slh_acvp
 	$(PYTHON) acvp_vectors.py $(ACVP_DIR) > acvp_vectors.txt
 	./test_slh_acvp acvp_vectors.txt
-	./test_slh_acvp_128f acvp_vectors.txt 128f
 
 # The device's official vectors (known-answers): ACVP, the SHRINCS BIP,
-# ZIP 274, leanSPHINCS-128 and leanSPHINCS-160 (ACVP_DIR, BONSAI_KAT, LEANSPHINCS128_DIR,
-# LEANSPHINCS160_DIR: fetch_vectors.sh).
+# ZIP 274 and leanSPHINCS-160 (ACVP_DIR, BONSAI_KAT, LEANSPHINCS160_DIR:
+# fetch_vectors.sh).
 official: test_shrincs
 	test -f acvp_vectors.txt || $(PYTHON) acvp_vectors.py $(ACVP_DIR) > acvp_vectors.txt
 	test -f bonsai_kat.txt || $(PYTHON) bonsai_vectors.py $(BONSAI_KAT) > bonsai_kat.txt
-	test -f leansphincs128_vectors.txt || $(PYTHON) leansphincs128_vectors.py $(LEANSPHINCS128_DIR) > leansphincs128_vectors.txt
 	test -f leansphincs160_vectors.txt || $(PYTHON) leansphincs160_vectors.py $(LEANSPHINCS160_DIR) > leansphincs160_vectors.txt
 	$(PYTHON) official_vectors.py acvp_vectors.txt "$$(./test_shrincs official)" \
-		bonsai_kat.txt leansphincs128_vectors.txt leansphincs160_vectors.txt > ../bench/slh_secure_bench_official.h
+		bonsai_kat.txt leansphincs160_vectors.txt > ../bench/slh_secure_bench_official.h
 	clang-format -i ../bench/slh_secure_bench_official.h
 
 # ZIP 274 (Bonsai) reference vectors: BONSAI_KAT is valargroup/bonsai's
@@ -182,201 +177,6 @@ test_bonsai: $(BONSAI_SRCS) ../inc/sec/slh_bonsai.h ../inc/sec/slh_sign.h
 bonsai: test_bonsai
 	$(PYTHON) bonsai_vectors.py $(BONSAI_KAT) > bonsai_kat.txt
 	./test_bonsai bonsai_kat.txt
-
-# leanSPHINCS-128 (EIP-8504) vectors: LEANSPHINCS128_DIR is ethereum/EthLib's
-# tests/cryptography/sphincs at the commit the EIP names (fetch_vectors.sh).
-LEANSPHINCS128_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
-	../slh_leansphincs128.c test_leansphincs128.c
-
-test_leansphincs128: $(LEANSPHINCS128_SRCS) ../inc/sec/slh_leansphincs128.h ../inc/sec/slh_sign.h
-	$(CC) $(CFLAGS) -o $@ $(LEANSPHINCS128_SRCS)
-
-leansphincs128: test_leansphincs128
-	$(PYTHON) leansphincs128_vectors.py $(LEANSPHINCS128_DIR) > leansphincs128_vectors.txt
-	./test_leansphincs128 leansphincs128_vectors.txt
-
-# SLH-DSA-SHA2-128-24 (NIST SP 800-230 ipd) against the vendored
-# sphincsplus with the draft's parameters (ref_params/): long, about half
-# an hour; not in `test`.
-ref_sign_128_24.o: $(SIGN_REF_SRCS) ref_params/params/params-sphincs-sha2-128-24.h
-	$(CC) -std=gnu11 -O2 -I$(REF) -Iref_params -DPARAMS=sphincs-sha2-128-24 \
-		-r -nostdlib -o $@ $(SIGN_REF_SRCS)
-
-P128_24_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
-	test_128_24.c
-
-test_128_24: $(P128_24_SRCS) ref_sign_128_24.o ../inc/sec/slh_sign.h
-	$(CC) $(CFLAGS) -DSLH_HAVE_128_24=1 -DSLH_MAX_WOTS_LEN=68 -o $@ \
-		$(P128_24_SRCS) ref_sign_128_24.o
-
-# SLH-DSA-SHA2-128f (FIPS 205; SLH_HAVE_128F with the limits it needs, 22
-# layers and 33 FORS trees: P128F): `make test128f`.
-# - test_128f: against the vendored sphincsplus (sphincs-sha2-128f), keys,
-#   signatures and verification each way, on every SHA-2 backend;
-# - test_slh_sign_128f: every backend and signing mode (`128f`), and the
-#   fault tests on the set (`fault`: 33 trees, the 64-bit set of FORS trees
-#   done) in each redundancy mode: per unit (the default; with every
-#   refusal counted too), per step, whole, pass-1 hash;
-# - test_secure_bench_128f: the secure entry point with the set, in the
-#   full profile and in secmon's.
-# `make acvp` checks its NIST ACVP vectors (test_slh_acvp_128f).
-P128F := -DSLH_HAVE_128F=1 -DSLH_MAX_D=22 -DSLH_MAX_K=33
-
-ref_sign_128f.o: $(SIGN_REF_SRCS)
-	$(CC) -std=gnu11 -O2 -I$(REF) -DPARAMS=sphincs-sha2-128f -r -nostdlib \
-		-o $@ $(SIGN_REF_SRCS)
-
-P128F_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
-	test_128f.c
-
-test_128f: $(P128F_SRCS) ref_sign_128f.o ../inc/sec/slh_sign.h
-	$(CC) $(CFLAGS) $(P128F) -o $@ $(P128F_SRCS) ref_sign_128f.o
-
-test_slh_sign_128f: $(SIGN_SRCS) ref_sign.o ../inc/sec/slh_sign.h
-	$(CC) $(CFLAGS) $(P128F) -o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
-
-test_slh_sign_128f_count: $(SIGN_SRCS) ref_sign.o ../inc/sec/slh_sign.h
-	$(CC) $(CFLAGS) $(P128F) -DSLH_COUNT_REFUSALS=1 -o $@ \
-		$(filter %.c,$(SIGN_SRCS)) ref_sign.o
-
-test_slh_sign_128f_per_step: $(SIGN_SRCS) ref_sign.o ../inc/sec/slh_sign.h
-	$(CC) $(CFLAGS) $(P128F) -DSLH_REDUNDANCY=SLH_REDUNDANCY_INTERLEAVED -o $@ \
-		$(filter %.c,$(SIGN_SRCS)) ref_sign.o
-
-test_slh_sign_128f_whole: $(SIGN_SRCS) ref_sign.o ../inc/sec/slh_sign.h
-	$(CC) $(CFLAGS) $(P128F) -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE \
-		-o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
-
-test_slh_sign_128f_hash1: $(SIGN_SRCS) ref_sign.o ../inc/sec/slh_sign.h
-	$(CC) $(CFLAGS) $(P128F) -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE_HASHED \
-		-o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
-
-test_secure_bench_128f: $(SECURE_SRCS) ../inc/sec/slh_secure_bench.h \
-		../bench/slh_secure_bench_vectors.h \
-		../bench/slh_secure_bench_official.h
-	$(CC) $(CFLAGS) $(P128F) -o $@ $(SECURE_SRCS)
-
-# secmon's profile with the set, as a firmware build turns it on.
-test_secure_bench_128f_secmon: $(SECURE_SRCS)
-	$(CC) $(CFLAGS) $(SECURE_PROFILE) $(P128F) -o $@ \
-		$(filter-out ../slh_hash_keccak.c ../slh_hash_blake2.c,$(SECURE_SRCS))
-
-test_slh_acvp_128f: $(ACVP_SRCS) ../inc/sec/slh_sign.h
-	$(CC) $(CFLAGS) $(P128F) -o $@ $(ACVP_SRCS)
-
-# Starknet L1's BLAKE2s instantiation (SLH_HASH_BLAKE2S; slh_hash_blake2s.c):
-# SLH-BLAKE2s-128s, and with the 128f set SLH-BLAKE2s-128f. Hash level
-# against hashlib (check_slh_hash.py), keys and signatures against
-# slh_blake2s_ref.py's vectors (make blake2s_ref writes them), fast and
-# small; the fault and step tests on the backend (FAULT_BACKEND) in each
-# redundancy mode; the dispatcher's known answers.
-B2S := -DSLH_HASH_BLAKE2S=1
-B2S_REF := blake2s_ref.txt
-B2S_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
-	test_blake2s.c
-
-blake2s_ref:
-	$(PYTHON) slh_blake2s_ref.py > $(B2S_REF)
-
-test_slh_hash_blake2s: $(SRCS) ref.o ../slh_hash_blake2s.c
-	$(CC) $(CFLAGS) $(B2S) -o $@ $(filter %.c,$(SRCS)) ref.o
-
-test_slh_hash_blake2s_small: $(SRCS) ref.o ../slh_hash_blake2s.c
-	$(CC) $(CFLAGS) $(B2S) -DSLH_SMALL=1 -o $@ $(filter %.c,$(SRCS)) ref.o
-
-# The backend alone: 128s, no 128f, no Bonsai (and so no BLAKE2b used).
-test_blake2s_128s: $(B2S_SRCS) ../slh_hash_blake2s.c
-	$(CC) $(CFLAGS) $(B2S) -USLH_HAVE_BONSAI -o $@ $(B2S_SRCS)
-
-test_blake2s: $(B2S_SRCS) ../slh_hash_blake2s.c
-	$(CC) $(CFLAGS) $(B2S) $(P128F) -o $@ $(B2S_SRCS)
-
-test_blake2s_small: $(B2S_SRCS) ../slh_hash_blake2s.c
-	$(CC) $(CFLAGS) $(B2S) $(P128F) -DSLH_SMALL=1 -o $@ $(B2S_SRCS)
-
-test_slh_sign_blake2s: $(SIGN_SRCS) ref_sign.o ../slh_hash_blake2s.c
-	$(CC) $(CFLAGS) $(B2S) -o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
-
-test_slh_sign_blake2s_128f: $(SIGN_SRCS) ref_sign.o ../slh_hash_blake2s.c
-	$(CC) $(CFLAGS) $(B2S) $(P128F) -o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
-
-test_slh_sign_blake2s_count: $(SIGN_SRCS) ref_sign.o ../slh_hash_blake2s.c
-	$(CC) $(CFLAGS) $(B2S) $(P128F) -DSLH_COUNT_REFUSALS=1 -o $@ \
-		$(filter %.c,$(SIGN_SRCS)) ref_sign.o
-
-test_slh_sign_blake2s_per_step: $(SIGN_SRCS) ref_sign.o ../slh_hash_blake2s.c
-	$(CC) $(CFLAGS) $(B2S) $(P128F) -DSLH_REDUNDANCY=SLH_REDUNDANCY_INTERLEAVED -o $@ \
-		$(filter %.c,$(SIGN_SRCS)) ref_sign.o
-
-test_slh_sign_blake2s_whole: $(SIGN_SRCS) ref_sign.o ../slh_hash_blake2s.c
-	$(CC) $(CFLAGS) $(B2S) $(P128F) -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE -o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
-
-test_slh_sign_blake2s_hash1: $(SIGN_SRCS) ref_sign.o ../slh_hash_blake2s.c
-	$(CC) $(CFLAGS) $(B2S) $(P128F) -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE_HASHED -o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
-
-test_slh_sign_blake2s_small: $(SIGN_SRCS) ref_sign.o ../slh_hash_blake2s.c
-	$(CC) $(CFLAGS) $(B2S) -DSLH_SMALL=1 -o $@ $(filter %.c,$(SIGN_SRCS)) \
-		ref_sign.o
-
-test_secure_bench_blake2s: $(SECURE_SRCS) ../slh_hash_blake2s.c \
-		../inc/sec/slh_secure_bench.h ../bench/slh_secure_bench_vectors.h
-	$(CC) $(CFLAGS) $(B2S) $(P128F) $(SHA2HW) -o $@ $(SECURE_SRCS)
-
-# The SHA-256 versions of Bonsai and leanSPHINCS-160 (SLH_HAVE_SHA2HW_SETS,
-# benchmark builds): every SHA-2 backend, the HASH driver's n = 20 routines
-# on the engine mock, against the known answers.
-SHA2HW := -DSLH_HAVE_SHA2HW_SETS=1
-test_secure_bench_sha2hw: $(SECURE_SRCS) ../inc/sec/slh_secure_bench.h \
-		../bench/slh_secure_bench_vectors.h
-	$(CC) $(CFLAGS) $(SHA2HW) -o $@ $(SECURE_SRCS)
-	./test_secure_bench_sha2hw
-
-# secmon's profile with the backend, as a firmware build turns it on, and
-# the same small and without the 128f set.
-test_secure_bench_blake2s_secmon: $(SECURE_SRCS) ../slh_hash_blake2s.c
-	$(CC) $(CFLAGS) $(SECURE_PROFILE) $(B2S) $(P128F) -o $@ \
-		$(filter-out ../slh_hash_keccak.c,$(SECURE_SRCS))
-
-test_secure_bench_blake2s_small: $(SECURE_SRCS) ../slh_hash_blake2s.c
-	$(CC) $(CFLAGS) $(SECURE_PROFILE) $(B2S) -DSLH_SMALL=1 -o $@ \
-		$(filter-out ../slh_hash_keccak.c,$(SECURE_SRCS))
-
-testblake2s: test_slh_hash_blake2s test_slh_hash_blake2s_small \
-		test_blake2s_128s test_blake2s test_blake2s_small \
-		test_slh_sign_blake2s test_slh_sign_blake2s_128f \
-		test_slh_sign_blake2s_count test_slh_sign_blake2s_per_step \
-		test_slh_sign_blake2s_whole test_slh_sign_blake2s_hash1 \
-		test_slh_sign_blake2s_small test_secure_bench_blake2s test_secure_bench_sha2hw \
-		test_secure_bench_blake2s_secmon test_secure_bench_blake2s_small
-	./test_slh_hash_blake2s | $(PYTHON) check_slh_hash.py
-	./test_slh_hash_blake2s_small | $(PYTHON) check_slh_hash.py
-	./test_blake2s_128s $(B2S_REF)
-	./test_blake2s $(B2S_REF)
-	./test_blake2s_small $(B2S_REF)
-	./test_slh_sign_blake2s 128s
-	./test_slh_sign_blake2s_128f 128f
-	./test_slh_sign_blake2s_small 128s
-	./test_slh_sign_blake2s_count fault
-	./test_slh_sign_blake2s_per_step fault
-	./test_slh_sign_blake2s_whole fault
-	./test_slh_sign_blake2s_hash1 fault
-	./test_secure_bench_blake2s
-	./test_secure_bench_blake2s_secmon
-	./test_secure_bench_blake2s_small
-
-test128f: test_128f test_slh_sign_128f test_slh_sign_128f_count \
-		test_slh_sign_128f_per_step test_slh_sign_128f_whole \
-		test_slh_sign_128f_hash1 test_secure_bench_128f \
-		test_secure_bench_128f_secmon
-	./test_128f
-	./test_slh_sign_128f 128f
-	./test_slh_sign_128f fault
-	./test_slh_sign_128f_count fault
-	./test_slh_sign_128f_per_step fault
-	./test_slh_sign_128f_whole fault
-	./test_slh_sign_128f_hash1 fault
-	./test_secure_bench_128f
-	./test_secure_bench_128f_secmon
 
 # leanSPHINCS-160 (EIP-8141) vectors: LEANSPHINCS160_DIR holds ethereum/lean-sphincs's
 # formal/Tests/Spec.lean and evm/test/LeanSphincs.t.sol at the commit the
@@ -437,17 +237,19 @@ mutants:
 	$(PYTHON) mutate.py --signer $(SIGNER) $(MUTATE_ARGS)
 
 clean:
-	rm -f test_slh_hash_blake2s test_slh_hash_blake2s_small test_blake2s_128s test_blake2s test_blake2s_small test_slh_sign_blake2s test_slh_sign_blake2s_128f test_slh_sign_blake2s_count test_slh_sign_blake2s_per_step test_slh_sign_blake2s_whole test_slh_sign_blake2s_hash1 test_slh_sign_blake2s_small test_secure_bench_blake2s test_secure_bench_blake2s_secmon test_secure_bench_blake2s_small
-	rm -f test_fault_store test_slh_production slip27_keygen slip28_vectors.json slip28_vectors.md tip899_sign tip899_vectors.json tip899_vectors.md tip899_vectors.txt test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_slh_acvp_128f test_128f ref_sign_128f.o test_slh_sign_128f test_slh_sign_128f_count test_slh_sign_128f_per_step test_slh_sign_128f_whole test_slh_sign_128f_hash1 test_secure_bench_128f test_secure_bench_128f_secmon test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_leansphincs128 test_leansphincs160 test_128_24 ref_sign_128_24.o bonsai_kat.txt leansphincs128_vectors.txt leansphincs160_vectors.txt acvp_vectors.txt starknet_l1_vectors.txt ref.o ref_sign.o
+	rm -f test_fault_store test_slh_production slip27_keygen slip28_vectors.json slip28_vectors.md tip899_sign tip899_vectors.json tip899_vectors.md tip899_vectors.txt test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_leansphincs160 bonsai_kat.txt leansphincs160_vectors.txt acvp_vectors.txt ref.o ref_sign.o
 	rm -rf shuffle_fault_out
 
 # The build switches (slh_config.h, slh_hash_sha2_hw.c) on the secure
 # entry point: every combination must give the same known answers.
-# secmon's profile, without the schemes CFLAGS turns on for the tests.
-SECURE_PROFILE := -DSLH_PROFILE_128S_SHRINCS -USLH_HAVE_BONSAI -USLH_HAVE_LEANSPHINCS128
+# secmon's profile (SLH-DSA-128s and SHRINCS), also with the two other
+# schemes turned on in it, as the device benchmarks build it.
+SECURE_PROFILE := -DSLH_PROFILE_128S_SHRINCS
 SWITCHES := \
-	"-USLH_HAVE_BONSAI -USLH_HAVE_LEANSPHINCS128" \
+	"-DSLH_HAVE_BONSAI=0" \
+	"-DSLH_HAVE_LEANSPHINCS160=0" \
 	"$(SECURE_PROFILE)" \
+	"$(SECURE_PROFILE) -DSLH_HAVE_LEANSPHINCS160=1 -DSLH_HAVE_BONSAI=1 -DSLH_HASH_KECCAK=1" \
 	"$(SECURE_PROFILE) -DSLH_REDUNDANCY=SLH_REDUNDANCY_INTERLEAVED" \
 	"$(SECURE_PROFILE) -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE" \
 	"-DSLH_RANDOM_DELAYS=1" \
@@ -460,7 +262,7 @@ SWITCHES := \
 	"-DSLH_HAVE_VERIFY=0 -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE" \
 	"$(SECURE_PROFILE) -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE_HASHED" \
 	"$(SECURE_PROFILE) -DSLH_REDUNDANCY=SLH_REDUNDANCY_PER_ROOT" \
-	"$(SECURE_PROFILE) -DSLH_MAX_N=20 -DSLH_MAX_K=18 -DSLH_MAX_TREE_H=18 -DSLH_MAX_WOTS_LEN=53 -DSLH_HAVE_BONSAI=1" \
+	"$(SECURE_PROFILE) -DSLH_HAVE_BONSAI=1" \
 	"-DSLH_SMALL=1" \
 	"-DSLH_PROGRESS_BY_WORK=0" \
 	"-DSLH_HARDEN_INFECT=0" \
@@ -510,15 +312,10 @@ production: test_slh_production
 # SLIP 27 / SLIP 28 test vectors (slip28_vectors.py), public keys by this
 # framework's key generation, into slip28_vectors.json and .md;
 # SLIP27_VECTORS="<vectors.json> ..." also checks published SLIP 27 vectors.
-# A group of its own, the Starknet L1 account keys (starknet-l1's wallet
-# key derivation, SLH-DSA-SHA2-128s and -128f: the key generation is built
-# with SLH_HAVE_128F); STARKNET_L1_VECTORS=<wallet_key_derivation_vectors.json>
-# (fetch_vectors.sh) also checks that project's vectors, from the mnemonic
-# to the public key.
 slip27_keygen: $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
-		../slh_shrincs.c ../slh_bonsai.c ../slh_leansphincs160.c ../slh_leansphincs128.c \
+		../slh_shrincs.c ../slh_bonsai.c ../slh_leansphincs160.c \
 		slip27_keygen.c
-	$(CC) $(CFLAGS) $(P128F) $(B2S) -o $@ $(filter %.c,$^)
+	$(CC) $(CFLAGS) -o $@ $(filter %.c,$^)
 
 # TRON TIP-899 test vectors (tip899_vectors.py): SLH-DSA-SHA2-128s, the set
 # TIP-899 gives to transactions (wallets); pure FIPS 205 with an empty
@@ -531,20 +328,9 @@ tip899: tip899_sign
 
 slip28: slip27_keygen
 	$(PYTHON) slip28_vectors.py --markdown slip28_vectors.md \
-		$(foreach v,$(SLIP27_VECTORS),--check-slip27 $(v)) \
-		$(foreach v,$(STARKNET_L1_VECTORS),--check-starknet-l1 $(v)) > slip28_vectors.json
+		$(foreach v,$(SLIP27_VECTORS),--check-slip27 $(v)) > slip28_vectors.json
 
-# starknet-l1's own FIPS 205 known answers (its crates/ledger_core/vectors:
-# a subset of NIST ACVP for SLH-DSA-SHAKE-128s and -128f, which its SLH-DSA
-# code is tested with), through the ACVP test: key generation, signing
-# (internal and pure, deterministic) and verification. STARKNET_L1_DIR is
-# fetch_vectors.sh's <dir>/starknet_l1.
-starknet_l1: test_slh_acvp_128f
-	$(PYTHON) starknet_l1_vectors.py $(STARKNET_L1_DIR) > starknet_l1_vectors.txt
-	./test_slh_acvp_128f starknet_l1_vectors.txt
-
-.PHONY: starknet_l1 testblake2s blake2s_ref
-.PHONY: test_fault_store_run mutants stack_scrub_unicorn cost_unicorn demo_glitch_release demo_attacks test test128f slip28 tip899 acvp bonsai leansphincs128 leansphincs160 official vectors profiles switches clean production
+.PHONY: test_fault_store_run mutants stack_scrub_unicorn cost_unicorn demo_glitch_release demo_attacks test slip28 tip899 acvp bonsai leansphincs160 official vectors profiles switches clean production
 
 # The shuffles against the same fault at the same pass-relative offset in
 # both redundant computations (test_slh_shuffle_fault.c): a binary per

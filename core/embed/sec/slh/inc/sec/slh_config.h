@@ -20,95 +20,64 @@
 #pragma once
 
 // Build configuration of the signer. build.rs picks the profile per world;
-// any name below can be set from the build (SLH_DEFINES,
+// any switch below can be set from the build (SLH_DEFINES,
 // SLH_DEFINES_SECURE).
 
-// Profiles: the limits that size stack frames and per-key state.
-//   (default)                 every set but 128-24 and 128f: n <= 32,
-//                             d <= 7, k <= 24, heights <= 24, WOTS chains
-//                             <= 53 (the emulator, the host tests)
-//   SLH_PROFILE_128S_SHRINCS  SLH-DSA-128s and the SHRINCS fallback: n = 16,
-//                             d <= 7, k <= 14, heights <= 13, chains <= 35
-//                             (secmon, a coreapp signer)
+// Profiles: the schemes a world builds unless its build says otherwise.
+//   (default)                 all four: SLH-DSA-128s, SHRINCS, Bonsai and
+//                             leanSPHINCS-160 (the emulator, the host tests)
+//   SLH_PROFILE_128S_SHRINCS  SLH-DSA-128s and the SHRINCS fallback (secmon,
+//                             a kernel or coreapp signer)
 #if defined(SLH_PROFILE_128S_SHRINCS)
-#define SLH_PROF_N 16
-#define SLH_PROF_D 7
-#define SLH_PROF_K 14
-#define SLH_PROF_TREE_H 13
-#define SLH_PROF_WOTS_LEN 35
-#define SLH_PROF_LEANSPHINCS160 0  // leanSPHINCS-160 as EIP-8141 pins it
+#define SLH_PROF_FULL 0
 #if SLH_HASH_SHA2_HW && !defined(SLH_HASH_KECCAK)
 #define SLH_HASH_KECCAK 0  // the HASH peripheral: no SHAKE
 #endif
 #else
-#define SLH_PROF_N 32
-#define SLH_PROF_D 7
-#define SLH_PROF_K 24
-#define SLH_PROF_TREE_H 24
-#define SLH_PROF_WOTS_LEN 53
-#define SLH_PROF_LEANSPHINCS160 1
+#define SLH_PROF_FULL 1
 #endif
 
-#ifndef SLH_MAX_N
-#define SLH_MAX_N SLH_PROF_N
-#endif
-#ifndef SLH_MAX_D
-#define SLH_MAX_D SLH_PROF_D
-#endif
-#ifndef SLH_MAX_K
-#define SLH_MAX_K SLH_PROF_K
-#endif
-#ifndef SLH_MAX_TREE_H
-#define SLH_MAX_TREE_H SLH_PROF_TREE_H
-#endif
-#ifndef SLH_MAX_WOTS_LEN
-#define SLH_MAX_WOTS_LEN SLH_PROF_WOTS_LEN
-#endif
-
-// Parameter sets. Each set built must fit the limits (128s has 7 layers,
-// the SHRINCS fallback 5, Bonsai and leanSPHINCS 3, 128f 22). A set's
-// switch raises no limit: a build that turns on a set beyond its profile's
-// limits sets them too (SLH_MAX_*), and does not compile otherwise.
+// Parameter sets (slh_params.c), each a switch:
+//   SLH_HAVE_128S            FIPS 205 SLH-DSA-*-128s (SHA-2, SHAKE)
+//   SLH_HAVE_SHRINCS         the SHRINCS stateless fallback (BIP 363), SHA-2
+//   SLH_HAVE_BONSAI          Bonsai (ZIP 274), with its BLAKE2 backend
+//   SLH_HAVE_LEANSPHINCS160  leanSPHINCS-160 as EIP-8141 pins it, standard
+//                            profile, Keccak-256 over ADRSc
 #ifndef SLH_HAVE_128S
 #define SLH_HAVE_128S 1
 #endif
 #ifndef SLH_HAVE_SHRINCS
 #define SLH_HAVE_SHRINCS 1
 #endif
-// Bonsai (ZIP 274) and leanSPHINCS-128 as EIP-8504 specifies it (EthLib):
-// off in every profile, SLH_HAVE_BONSAI=1 and SLH_HAVE_LEANSPHINCS128=1 build
-// them (Bonsai with its BLAKE2 backend).
 #ifndef SLH_HAVE_BONSAI
-#define SLH_HAVE_BONSAI 0
-#endif
-// SLH-DSA-SHA2-128-24 (NIST SP 800-230 initial public draft): at most 2^24
-// signatures per key, one tree of height 22, FORS 6 x 2^24, w 4. Off in
-// every profile; SLH_HAVE_128_24=1 with SLH_MAX_WOTS_LEN=68 builds it (and
-// SLH_MAX_TREE_H=24 in secmon's profile). Signing rebuilds the 2^22-leaf
-// tree unless the caller keeps keygen's 64 MB cache.
-#ifndef SLH_HAVE_128_24
-#define SLH_HAVE_128_24 0
-#endif
-#if SLH_HAVE_128_24 && (SLH_MAX_WOTS_LEN < 68 || SLH_MAX_TREE_H < 24)
-#error "SLH_HAVE_128_24 needs SLH_MAX_WOTS_LEN >= 68 and SLH_MAX_TREE_H >= 24"
-#endif
-// SLH-DSA-*-128f (FIPS 205): 22 layers of height 3, FORS 33 x 2^6, w 16,
-// on the hash backends of 128s; 17,088-byte signatures, up to 2^64 per key.
-// Off in every profile; SLH_HAVE_128F=1 with SLH_MAX_D=22 and SLH_MAX_K=33
-// builds it. With more than 32 FORS trees a pass's set of trees done is 64
-// bits wide (slh_fors_set, slh_sign.h).
-#ifndef SLH_HAVE_128F
-#define SLH_HAVE_128F 0
-#endif
-#if SLH_HAVE_128F && (SLH_MAX_D < 22 || SLH_MAX_K < 33)
-#error "SLH_HAVE_128F needs SLH_MAX_D >= 22 and SLH_MAX_K >= 33"
+#define SLH_HAVE_BONSAI SLH_PROF_FULL
 #endif
 #ifndef SLH_HAVE_LEANSPHINCS160
-#define SLH_HAVE_LEANSPHINCS160 SLH_PROF_LEANSPHINCS160
+#define SLH_HAVE_LEANSPHINCS160 SLH_PROF_FULL
 #endif
-#ifndef SLH_HAVE_LEANSPHINCS128
-#define SLH_HAVE_LEANSPHINCS128 0
+
+// The limits that size stack frames and per-key state: the largest of the
+// sets built. They follow the sets and are not set on their own.
+//                     n   layers  FORS       tree heights  WOTS chains
+//   128s              16  7       14 x 2^12  9             35
+//   SHRINCS           16  5       10 x 2^13  9             35
+//   Bonsai            20  3       18 x 2^10  8, 8, 16      53
+//   leanSPHINCS-160   20  3       17 x 2^10  5, 5, 20      40
+#if defined(SLH_MAX_N) || defined(SLH_MAX_D) || defined(SLH_MAX_K) || \
+    defined(SLH_MAX_TREE_H) || defined(SLH_MAX_WOTS_LEN)
+#error "the SLH_MAX_* limits follow the sets built (SLH_HAVE_*)"
 #endif
+#define SLH_MAX_N (SLH_HAVE_BONSAI || SLH_HAVE_LEANSPHINCS160 ? 20 : 16)
+#define SLH_MAX_D (SLH_HAVE_128S ? 7 : SLH_HAVE_SHRINCS ? 5 : 3)
+#define SLH_MAX_K (SLH_HAVE_BONSAI ? 18 : SLH_HAVE_LEANSPHINCS160 ? 17 : 14)
+// A layer's height or a FORS tree's (a).
+#define SLH_MAX_TREE_H \
+  (SLH_HAVE_LEANSPHINCS160 ? 20 : SLH_HAVE_BONSAI ? 16 : 13)
+#define SLH_MAX_WOTS_LEN \
+  (SLH_HAVE_BONSAI ? 53 : SLH_HAVE_LEANSPHINCS160 ? 40 : 35)
+// SK.seed and SK.prf: n bytes, 32 in leanSPHINCS-160.
+#define SLH_MAX_SK (SLH_HAVE_LEANSPHINCS160 ? 32 : SLH_MAX_N)
+
 // leanSPHINCS-160's one-block F, H and WOTS+C hashes on the Thumb-2 Keccak
 // (slh_keccak_bi_thumb2.S, device builds): the same outputs, about a third
 // fewer cycles per permutation on the Safe 7 (sign 10.9 s -> 7.4 s with the
@@ -116,28 +85,10 @@
 #ifndef SLH_KECCAK_NATIVE_THASH
 #define SLH_KECCAK_NATIVE_THASH SLH_HAVE_LEANSPHINCS160
 #endif
-// Benchmark builds that compare the hashes (the CI's SHA-256 page): the
-// trees of Bonsai and of leanSPHINCS-160 (EIP-8141, standard profile) on
-// SHA-256 in FIPS 205's SHA-2 instantiation (n = 20, SK.seed and SK.prf of
-// n bytes, FIPS 205's SHA-2 message hashing), on the HASH peripheral or in
-// software. Not the schemes: ZIP 274 and EIP-8141 verify neither.
-#ifndef SLH_HAVE_SHA2HW_SETS
-#define SLH_HAVE_SHA2HW_SETS 0
-#endif
-#if SLH_HAVE_SHA2HW_SETS && \
-    !(SLH_HAVE_BONSAI && SLH_HAVE_LEANSPHINCS160 && SLH_MAX_N >= 20)
-#error "SLH_HAVE_SHA2HW_SETS needs Bonsai's and leanSPHINCS-160's trees"
-#endif
-// SK.seed and SK.prf: n bytes, 32 in both leanSPHINCS sets.
-#define SLH_MAX_SK                                                        \
-  ((SLH_HAVE_LEANSPHINCS128 || SLH_HAVE_LEANSPHINCS160) && SLH_MAX_N < 32 \
-       ? 32                                                               \
-       : SLH_MAX_N)
 
 // Building blocks of the sets above (0: left out, those sets refused).
-#ifndef SLH_HAVE_WOTSC  // WOTS+C: the drafts and leanSPHINCS-128
-#define SLH_HAVE_WOTSC \
-  (SLH_HAVE_BONSAI || SLH_HAVE_LEANSPHINCS128 || SLH_HAVE_LEANSPHINCS160)
+#ifndef SLH_HAVE_WOTSC  // WOTS+C: the drafts
+#define SLH_HAVE_WOTSC (SLH_HAVE_BONSAI || SLH_HAVE_LEANSPHINCS160)
 #endif
 #ifndef SLH_HAVE_PRUNING  // trees with fewer kept leaves: the drafts
 #define SLH_HAVE_PRUNING (SLH_HAVE_BONSAI || SLH_HAVE_LEANSPHINCS160)
@@ -237,8 +188,8 @@
 // (call_skips.py --partial: 3 skips and the fault). Such a unit does not
 // verify. A fault whose signature still verifies (a grafted tree: one fault
 // in both passes) is the comparisons' to catch, not this. One verification
-// a signature (T3W1, the HASH peripheral: about 7 ms for 128s, 16 ms for
-// 128f); the verifier is already there (SLH_HAVE_VERIFY).
+// a signature (T3W1, the HASH peripheral: about 7 ms for 128s); the
+// verifier is already there (SLH_HAVE_VERIFY).
 #ifndef SLH_FINAL_VERIFY
 #define SLH_FINAL_VERIFY (SLH_HAVE_VERIFY && SLH_WHOLE_UNIT_CHECK)
 #endif
@@ -277,12 +228,12 @@
 // SLH_R_THRICE); SK.prf and opt_rand kept in the session. On by default only
 // where a set it matters for is built: steering a signature onto a chosen
 // FORS instance is practical only for a small hypertree (Bonsai and
-// leanSPHINCS-160, 2^20-2^23 kept leaves; leanSPHINCS-128, 2^26 leaves:
-// about 2^26 hashes a query); 128s, 128f and SHRINCS take 2^45 to 2^66.
+// leanSPHINCS-160, 2^20-2^23 kept leaves); 128s and SHRINCS take 2^45 to
+// 2^63.
 #ifndef SLH_R_TWICE
 #define SLH_R_TWICE                                 \
   (SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && \
-   (SLH_HAVE_BONSAI || SLH_HAVE_LEANSPHINCS160 || SLH_HAVE_LEANSPHINCS128))
+   (SLH_HAVE_BONSAI || SLH_HAVE_LEANSPHINCS160))
 #endif
 #if SLH_R_TWICE && !(SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP)
 #error "SLH_R_TWICE needs a whole-signature redundant mode (its final check)"
@@ -325,10 +276,8 @@
 #endif
 
 // How many bytes of each unit's SHA-256 the per-root recomputation keeps
-// from pass 1 and compares in pass 2: 8. The table has k + d entries (55
-// with 128f's limits: 1,760 B of the session at 32 bytes, 440 B at 8), and
-// with every byte kept 128f beside the 20-byte sets did not fit the T3T1
-// kernel's RAM.
+// from pass 1 and compares in pass 2: 8. The table has k + d entries (25
+// with every set built: 800 B of the session at 32 bytes, 200 B at 8).
 //   What the length decides: a unit that a fault changed in the second pass
 //   only is released if its digest happens to agree with the first pass's
 //   in these bytes, 2^-64 a try at 8. A try is a fault injected into a
@@ -344,8 +293,8 @@
 //   than 2^-64 a try.
 //   4 bytes is possible, and the range below takes it: a try is still a
 //   fault on the device, and 2^-32 a try is one release in about 136 years
-//   of nothing but faulted 128f signatures (a second each; 128s takes
-//   seven). Not recommended: that is near 1% a year against one device
+//   of nothing but faulted signatures at one a second (128s takes seven).
+//   Not recommended: that is near 1% a year against one device
 //   from single faults, where 8 bytes leave 2^-39; the lockout does not
 //   close the gap, as it counts a boot's refusals and a reset starts it
 //   again (the persistent count, SLH_FAULT_STORE, would: 10 tries a wipe);
@@ -522,8 +471,8 @@
 // goes into the authentication path and the root alike, the passes agree,
 // the final verification follows them and the bottom WOTS key signs a
 // second FORS key: with an honest signature through the same bottom leaf
-// the grafting route (practical for Bonsai, leanSPHINCS-160 and 128-24,
-// whose hypertrees are small). Now the two passes must also build the same
+// the grafting route (practical for Bonsai and leanSPHINCS-160, whose
+// hypertrees are small). Now the two passes must also build the same
 // subtree at that moment: 1 in 32 k (128s: 1 in 448, Bonsai: 1 in 576), as
 // rare as the same leaf of a layer tree, the misses counted; a wrong node
 // in the five levels above takes four faults. Not for the sets that draw a
@@ -583,13 +532,10 @@
 #endif
 
 // The largest signature of the sets built (slh_sig_bytes). SHRINCS counts
-// its indicator byte (1 + 5,776 B); 128f's is 17,088 B.
+// its indicator byte (1 + 5,776 B).
 #define SLH_SIG_MAX_(a, b) ((a) > (b) ? (a) : (b))
-#define SLH_MAX_SIG_BYTES_                                                 \
+#define SLH_MAX_SIG_BYTES                                                  \
   SLH_SIG_MAX_(                                                            \
       SLH_SIG_MAX_(SLH_HAVE_128S ? 7856 : 0, SLH_HAVE_SHRINCS ? 5777 : 0), \
-      SLH_SIG_MAX_(SLH_SIG_MAX_(SLH_HAVE_BONSAI ? 7812 : 0,                \
-                                SLH_HAVE_LEANSPHINCS160 ? 6772 : 0),       \
-                   SLH_HAVE_LEANSPHINCS128 ? 7740 : 0))
-#define SLH_MAX_SIG_BYTES \
-  SLH_SIG_MAX_(SLH_HAVE_128F ? 17088 : 0, SLH_MAX_SIG_BYTES_)
+      SLH_SIG_MAX_(SLH_HAVE_BONSAI ? 7812 : 0,                             \
+                   SLH_HAVE_LEANSPHINCS160 ? 6772 : 0))

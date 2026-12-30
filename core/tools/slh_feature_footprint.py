@@ -55,11 +55,7 @@ from slh_footprint import (
 
 CORE = Path(__file__).resolve().parent.parent
 
-ALL = (
-    "SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HAVE_LEANSPHINCS128=1 SLH_HAVE_128_24=1 "
-    "SLH_HAVE_128F=1 SLH_HASH_BLAKE2S=1 SLH_HASH_KECCAK=1 SLH_MAX_N=20 SLH_MAX_D=22 "
-    "SLH_MAX_K=33 SLH_MAX_TREE_H=24 SLH_MAX_WOTS_LEN=68"
-)
+ALL = "SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1"
 
 # (key in the JSON, column title, defines). "fast" and "small" keep their
 # keys: slh_footprint.py --features reads them.

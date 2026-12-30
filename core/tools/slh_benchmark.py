@@ -72,22 +72,15 @@ TITLES = {
     "128s": "SLH-DSA-128s",
     "shrincs": "SHRINCS fallback",
     "bonsai": "Bonsai",
-    "leansphincs128": "leanSPHINCS-128",
     "leansphincs160": "leanSPHINCS-160 standard",
-    "128f": "SLH-DSA-128f",
 }
 # The parameters behind each set (core/embed/sec/slh/slh_params.c).
 PARAM_INFO = {
     "128s": "n 16, h 63, d 7, h' 9, FORS k 14 a 12, WOTS w 16, sig 7,856 B",
     "shrincs": "n 16, h 45, d 5, h' 9, FORS k 10 a 13, WOTS w 16, sig 5,776 B",
-    "128f": "n 16, h 66, d 22, h' 3, FORS k 33 a 6, WOTS w 16, sig 17,088 B",
     "bonsai": (
         "n 20, layers 8/8/16 (kept 7/7/9), FORS k 18 a 10, "
         "WOTS+C w 8 (53 chains, sum 232), sig 7,812 B"
-    ),
-    "leansphincs128": (
-        "n 16, layers 8/8/10, FORS k 24 a 10, "
-        "WOTS+C w 4 (64 chains, sum 128), Keccak-256, sig 7,740 B"
     ),
     "leansphincs160": (
         "n 20, layers 5/5/20 (kept 5/5/10), FORS k 17 a 10, "
@@ -222,8 +215,6 @@ def main(
 
     click.echo(f"\n{model}, firmware {version}, median of {repeat} runs")
     for params in params_list:
-        # (On the *blake2s backends the two FIPS 205 sets are Starknet L1's
-        # SLH-BLAKE2s-128s and SLH-BLAKE2s-128f, in the same table.)
         click.echo(f"\n{TITLES.get(params, params)} ({PARAM_INFO.get(params, '')})\n")
         click.echo(f"| {TITLES.get(params, params)} | " + " | ".join(OPS) + " |")
         click.echo("|---" * (len(OPS) + 1) + "|")

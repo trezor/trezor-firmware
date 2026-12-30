@@ -17,12 +17,9 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-// SHAKE256 (FIPS 205), SHAKE128 and Keccak-256 share one in-place sponge:
-// rate 136 (168 for SHAKE128) and the padding byte differ. SHAKE128 is not
-// a FIPS 205 instance: its F, H, T and PRF are SHAKE128, H_msg and PRF_msg
-// stay SHAKE256 (SLH_MSG_FAMILY_SHAKE), for comparing the permutation count.
-// PK.seed (n bytes) is shorter than the rate, so there is no midstate to
-// precompute: F and H are one permutation.
+// SHAKE256 (FIPS 205) and Keccak-256 share one in-place sponge of rate 136:
+// the padding byte differs. PK.seed (n bytes) is shorter than the rate, so
+// there is no midstate to precompute: F and H are one permutation.
 
 #include <string.h>
 
@@ -245,6 +242,8 @@ static void squeeze_bytes(slh_keccak_state *k, size_t pos, uint8_t *out,
 #endif
 }
 
+#define RATE 136  // SHAKE256 and Keccak-256
+
 static void sponge_begin(slh_keccak_state *k, uint8_t pad, uint8_t rate,
                          const slh_hash_ctx *hc, const slh_adrs *adrs) {
   memset(k->s, 0, sizeof(k->s));
@@ -269,7 +268,7 @@ static void sponge_finish(slh_keccak_state *k, uint8_t *out, size_t n) {
 
 static void seed(slh_hash_ctx *hc) { (void)hc; }
 
-#if SLH_HAVE_LEANSPHINCS128 || SLH_HAVE_LEANSPHINCS160
+#if SLH_HAVE_LEANSPHINCS160
 // Keccak-256 (pad 0x01) or SHAKE256 (pad 0x1f) of the parts, out_len bytes.
 static void sponge_parts(uint8_t pad, const uint8_t *const *parts,
                          const size_t *lens, size_t count, uint8_t *out,
@@ -277,7 +276,7 @@ static void sponge_parts(uint8_t pad, const uint8_t *const *parts,
   slh_keccak_state k;
   memset(&k, 0, sizeof(k));
   k.pad = pad;
-  k.rate = 136;
+  k.rate = RATE;
   for (size_t i = 0; i < count; i++) sponge_absorb(&k, parts[i], lens[i]);
   sponge_pad(&k);
   for (size_t done = 0; done < out_len;) {
@@ -300,13 +299,12 @@ void slh_shake256(const uint8_t *const *parts, const size_t *lens, size_t count,
 }
 #endif
 
-// SHAKE(PK.seed || ADRS || SK.seed), squeezed n bytes at a time: SHAKE256,
-// or SHAKE128 for the shake128 backend.
-static void prf_start(slh_stream *st, uint8_t rate, const slh_hash_ctx *hc,
+// SHAKE256(PK.seed || ADRS || SK.seed), squeezed n bytes at a time.
+static void prf_start(slh_stream *st, const slh_hash_ctx *hc,
                       const slh_adrs *adrs) {
   st->hc = hc;
   slh_keccak_state *k = &st->u.keccak;
-  sponge_begin(k, 0x1f, rate, hc, adrs);
+  sponge_begin(k, 0x1f, RATE, hc, adrs);
   sponge_absorb(k, hc->sk_seed, hc->sk_len);
   sponge_pad(k);
   k->pos = 0;
@@ -328,7 +326,7 @@ static void prf_next(slh_stream *st, uint8_t *out) {
   }
 }
 
-#define VARIANT(NAME, STR, PAD, RATE, PRF_RATE, FAMILY, LAYOUT)        \
+#define VARIANT(NAME, STR, PAD, FAMILY, LAYOUT)                        \
   static void NAME##_thash(const slh_hash_ctx *hc, uint8_t *out,       \
                            const slh_adrs *adrs, const uint8_t *in,    \
                            size_t inlen) {                             \
@@ -349,7 +347,7 @@ static void prf_next(slh_stream *st, uint8_t *out) {
   }                                                                    \
   static void NAME##_prf_begin(slh_stream *st, const slh_hash_ctx *hc, \
                                const slh_adrs *adrs) {                 \
-    prf_start(st, PRF_RATE, hc, adrs);                                 \
+    prf_start(st, hc, adrs);                                           \
   }                                                                    \
   const slh_hash_vt slh_hash_##NAME = {                                \
       .name = STR,                                                     \
@@ -442,17 +440,11 @@ const slh_hash_vt slh_hash_shake = {
     .long_sk = true,
 };
 #else
-VARIANT(shake, "shake", 0x1f, 136, 136, SLH_MSG_FAMILY_SHAKE, SLH_ADRS_FULL)
-#endif
-VARIANT(shake128, "shake128", 0x1f, 168, 168, SLH_MSG_FAMILY_SHAKE,
-        SLH_ADRS_FULL)
-#if SLH_HAVE_LEANSPHINCS128
-VARIANT(keccak, "keccak", 0x01, 136, 136, SLH_MSG_FAMILY_T, SLH_ADRS_FULL)
+VARIANT(shake, "shake", 0x1f, SLH_MSG_FAMILY_SHAKE, SLH_ADRS_FULL)
 #endif
 #if SLH_HAVE_LEANSPHINCS160
 // leanSPHINCS-160 (EIP-8141): Keccak-256 over PK.seed || ADRSc || input.
-VARIANT(keccak_c, "keccak-c", 0x01, 136, 136, SLH_MSG_FAMILY_T,
-        SLH_ADRS_COMPRESSED)
+VARIANT(keccak_c, "keccak-c", 0x01, SLH_MSG_FAMILY_T, SLH_ADRS_COMPRESSED)
 #endif
 
 #endif
