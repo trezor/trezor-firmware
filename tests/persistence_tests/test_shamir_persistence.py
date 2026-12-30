@@ -307,11 +307,9 @@ def test_recovery_multiple_resets(core_emulator: Emulator):
 
 
 @core_only
+@pytest.mark.capabilities(messages.Capability.K1N1)
 def test_k1n1_partial_check_after_restart(core_emulator: Emulator):
     """The K1N1s read before a restart count in the result of a stopped check."""
-    if messages.Capability.K1N1 not in core_emulator.client.features.capabilities:
-        pytest.skip("K1N1 only")
-
     device.wipe(core_emulator.client.get_seedless_session())
     debuglink.load_device(
         core_emulator.client.get_seedless_session(),
