@@ -348,21 +348,23 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
   const slh_msgv mv = msgv(pre, pre_len, msg, msg_len);
   // The parameter set (hardening.md H24): stored first, then checked as
   // stored, and only the stored pointer used from here on, so that what is
-  // checked is what both passes read (a fault between a check of the
-  // argument and its store would go unseen, and the passes agree on a set
-  // nobody checked). Admissible (one of the build's sets, with its digest)
-  // and the key's (the digest keygen recorded): a set the key was not made
-  // for is refused.
+  // checked is what every computation reads (a fault between a check of the
+  // argument and its store went unseen: the store's own pointer then made
+  // p_inv). Admissible (one of the build's sets, with its digest) and the
+  // key's (the digest keygen recorded): a set the key was not made for is
+  // refused. The last step hashes it again.
   s->p = p;
   p = *(const slh_params *const volatile *)&s->p;
   if (!slh_params_valid(p)) return false;
   {
     uint8_t dg[32];
-    if (!slh_params_admissible(p, dg) ||
-        memcmp(dg, key->set_digest, sizeof(dg)) != 0) {
+    uint32_t bad = slh_params_inadmissible(p, dg);
+    for (size_t i = 0; i < sizeof(dg); i++) bad |= dg[i] ^ key->set_digest[i];
+    if (bad != 0) {
       memzero(s, sizeof(*s));
       return false;
     }
+    memcpy(s->set_digest, key->set_digest, sizeof(s->set_digest));
   }
   // A build that ships a signer can refuse anything but redundant signing.
   if (SLH_REQUIRE_REDUNDANT && !(steps & SLH_STEPS_REDUNDANT)) return false;
@@ -398,6 +400,9 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
     memcpy(s->r, r, n);
   }
 #endif
+  // From the stored pointer, read back (a pointer faulted on its way to the
+  // store is then caught by the digest above, not agreed with here).
+  s->p_inv = ~(uintptr_t)*(const slh_params *const volatile *)&s->p;
   for (unsigned i = 0; i < s->steps; i++) s->total += step_units(s, i);
   s->active = true;
   return true;
@@ -581,6 +586,27 @@ static bool run_unit(slh_sign_session *s) {
   return true;
 }
 
+// The session's parameter pointer as begin set it (hardening.md H24): a
+// flipped pointer stops signing instead of changing what both passes
+// compute.
+static bool session_intact(const slh_sign_session *s) {
+  return ((uintptr_t)s->p ^ s->p_inv) == UINTPTR_MAX;
+}
+
+#if SLH_HAVE_REDUNDANT
+// 0 when the set the session signed with, hashed again now through the
+// session's pointer, is the key's (the digest begin copied from the key),
+// else nonzero (hardening.md H24): checked where the set was used, not only
+// where it was chosen.
+static uint32_t set_word(const slh_sign_session *s) {
+  uint8_t dg[32];
+  slh_params_digest(s->p, dg);
+  uint32_t d = 0;
+  for (size_t i = 0; i < sizeof(dg); i++) d |= dg[i] ^ s->set_digest[i];
+  return d;
+}
+#endif
+
 // Ends a session that refuses: the signature so far and the session zeroed.
 static int refuse(slh_sign_session *s) {
   memzero(s->sig, slh_sig_bytes(s->p));
@@ -605,6 +631,12 @@ int slh_sign_step(slh_sign_session *s) {
 
 static int step_body(slh_sign_session *s) {
   if (!s->active) return -1;
+  if (!session_intact(s)) {
+    // The signature is not wiped: its size would come from the pointer
+    // that changed.
+    memzero(s, sizeof(*s));
+    return -1;
+  }
   const slh_params *p = s->p;
   unsigned step = s->step;
   bool ok = true;
@@ -639,8 +671,10 @@ static int step_body(slh_sign_session *s) {
   }
   if (s->redundant && s->step == s->steps) {
     // Second pass done (no step of its own a caller could leave out):
-    // every unit once and the whole signature.
-    bool whole = units_done(s, &s->a) && s->off == slh_sig_bytes(p);
+    // every unit once and the whole signature, under the set the key was
+    // made for, hashed again (set_word).
+    bool whole =
+        units_done(s, &s->a) && s->off == slh_sig_bytes(p) && set_word(s) == 0;
 #if SLH_R_THRICE
     // R derived a third time, its search replayed.
     whole = whole && r_replay(s, s->r, 0x63B49Cu) == 0;
@@ -655,8 +689,8 @@ size_t slh_sign_finish(slh_sign_session *s) {
   // Every unit signed once (in both passes), the whole signature. The
   // caller's buffer holds only what the steps released, and its pointer may
   // be stale by now: an unfinished signature is not wiped here.
-  bool done = s->active && s->step == s->steps && units_done(s, &s->a) &&
-              s->off == slh_sig_bytes(s->p);
+  bool done = s->active && session_intact(s) && s->step == s->steps &&
+              units_done(s, &s->a) && s->off == slh_sig_bytes(s->p);
   size_t len = done ? s->off : 0;
   memzero(s, sizeof(*s));
   return len;

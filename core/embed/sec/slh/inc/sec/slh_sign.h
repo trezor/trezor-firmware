@@ -153,10 +153,10 @@ typedef struct {
 // The parameter set as data (hardening.md H24): SHA-256 of a canonical
 // encoding of every field but the name. A set is admissible when it is one
 // of the sets this build has (the pointer) and its digest is that set's in
-// the build's table of admissible sets (slh_params.c); digest gets the
-// set's digest either way.
+// the build's table of admissible sets (slh_params.c): 0, else nonzero;
+// digest gets the set's digest either way.
 void slh_params_digest(const slh_params *p, uint8_t digest[32]);
-bool slh_params_admissible(const slh_params *p, uint8_t digest[32]);
+uint32_t slh_params_inadmissible(const slh_params *p, uint8_t digest[32]);
 // Binds a key put together from its parts (stored, from test vectors) to
 // set p: false, and the key's digest cleared, for a set not admissible.
 bool slh_key_bind(const slh_params *p, slh_key *key);
@@ -264,6 +264,12 @@ typedef struct {
   uint16_t fors_steps;  // steps FORS takes: k, or 1
   uint16_t pass_steps;  // steps of one signature: fors_steps + d
   bool redundant;       // SLH_STEPS_REDUNDANT
+  // The parameter set (hardening.md H24): the inverse of the pointer, from
+  // the stored pointer, compared at every step; and the key's set digest
+  // as begin copied it, which the last step compares the set it signed
+  // with, hashed again, against.
+  uintptr_t p_inv;  // ~(uintptr_t)p
+  uint8_t set_digest[32];
   // The top layer's root must equal it before its auth path is released
   // (cached nodes are checked: ZIP 274, "Signing").
   uint8_t pk_root[SLH_MAX_N];

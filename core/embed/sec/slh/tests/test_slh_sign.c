@@ -708,7 +708,10 @@ static int top_root_test(void) {
 //   - a copy of a set, exact or with wotsc_sum lower, is not admissible (the
 //     pointer; the digest), and a key's set digest binds it: keygen and
 //     signing under the copy are refused, signing under another built set
-//     than the key's is refused.
+//     than the key's is refused;
+//   - a set changed after begin's checks, with its inverse kept (a fault
+//     past begin's checks): both passes sign with it and agree, and the
+//     last step, which hashes the set again, refuses.
 const slh_params *slh_test_admissible_set(size_t i);
 
 static int params_test(void) {
@@ -717,7 +720,7 @@ static int params_test(void) {
   for (size_t i = 0; slh_test_admissible_set(i) != NULL; i++, count++) {
     const slh_params *p = slh_test_admissible_set(i);
     uint8_t dg[32];
-    bool adm = slh_params_admissible(p, dg);
+    bool adm = slh_params_inadmissible(p, dg) == 0;
     if (!adm) {
       printf("#define DIGEST_%s", p->name);
       for (int b = 0; b < 32; b++) printf("%s0x%02x", b ? ", " : " ", dg[b]);
@@ -731,8 +734,8 @@ static int params_test(void) {
   slh_params copy = *p, lower = *p;
   lower.k = (uint8_t)(p->k - 1);
   uint8_t dg[32];
-  bool c1 =
-      !slh_params_admissible(&copy, dg) && !slh_params_admissible(&lower, dg);
+  bool c1 = slh_params_inadmissible(&copy, dg) != 0 &&
+            slh_params_inadmissible(&lower, dg) != 0;
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 5 + 1);
   slh_key key, bad;
@@ -754,6 +757,44 @@ static int params_test(void) {
       c1 ? "not admissible" : "ADMITTED", c2 ? "refused" : "NOT REFUSED",
       c3 ? "refused" : "NOT REFUSED", c1 && c2 && c3 ? "ok" : "FAIL");
   ok &= c1 && c2 && c3;
+#if SLH_HAVE_REDUNDANT
+  // Past begin's checks: the session's set swapped for one that computes
+  // the same (sk_len given as n, which 0 means) and encodes differently, its
+  // inverse kept. Both passes run to the end and agree; the last step's
+  // digest of the set is what refuses.
+  slh_sign_session st;
+  bool c4 = false;
+  if (slh_sign_begin(&st, p, &slh_hash_sha2, &key, msg, sizeof(msg), seed, NULL,
+                     sig, SLH_STEPS_REDUNDANT)) {
+    lower = *p;
+    lower.sk_len = p->n;
+    st.p = &lower;
+    st.p_inv = ~(uintptr_t)&lower;
+    unsigned steps = 0, want = st.steps;
+    int r;
+    do {
+      r = slh_sign_step(&st);
+      steps++;
+    } while (r > 0);
+    size_t lf = r < 0 ? 0 : slh_sign_finish(&st);
+    c4 = lf == 0 && r == -1 && steps == want;
+    printf("the set changed past begin's checks: %s  %s\n",
+           lf ? "RELEASED"
+              : (steps == want ? "refused by the last step" : "refused early"),
+           c4 ? "ok" : "FAIL");
+    // The pointer alone changed (its inverse not): the next step refuses.
+    bool c5 = false;
+    if (slh_sign_begin(&st, p, &slh_hash_sha2, &key, msg, sizeof(msg), seed,
+                       NULL, sig, SLH_STEPS_REDUNDANT)) {
+      st.p = &lower;
+      c5 = slh_sign_step(&st) == -1 && slh_sign_finish(&st) == 0;
+    }
+    printf("the set's pointer changed, its inverse not: %s  %s\n",
+           c5 ? "refused at the next step" : "NOT REFUSED", c5 ? "ok" : "FAIL");
+    c4 = c4 && c5;
+  }
+  ok &= c4;
+#endif
   return !ok;
 }
 
