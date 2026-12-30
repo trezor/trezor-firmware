@@ -598,8 +598,7 @@ async def confirm_output(
     address_label: str | None = None,
     output_index: int | None = None,
     chunkify: bool = False,
-    source_account: str | None = None,  # ignored on model t
-    source_account_path: str | None = None,  # ignored on model t
+    account_items: list[StrPropertyType] | None = None,  # ignored on model t
 ) -> None:
     if title is not None:
         # TODO: handle translation:

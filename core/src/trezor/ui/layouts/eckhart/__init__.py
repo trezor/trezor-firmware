@@ -575,10 +575,9 @@ async def confirm_output(
     address_label: str | None = None,
     output_index: int | None = None,
     chunkify: bool = False,
-    source_account: str | None = None,
-    source_account_path: str | None = None,
     cancel_text: str | None = None,
     description: str | None = None,
+    account_items: list[StrPropertyType] | None = None,
 ) -> None:
     from trezor.ui.layouts.menu import Menu, cancel_leaf, interact_with_menu
 
@@ -591,24 +590,11 @@ async def confirm_output(
     else:
         title = TR.send__title_sending_to
 
-    account_properties: list[StrPropertyType] = []
-    if source_account:
-        account_properties.append((TR.words__wallet, source_account, None))
-    if source_account_path and source_account_path != source_account:
-        # the reason for this check is account_label in bitcoin/sign_tx/layout.py
-        # which can return the derivation path instead of the account
-        account_properties.append(
-            (
-                TR.address_details__derivation_path,
-                source_account_path,
-                None,
-            )
-        )
-    if account_properties:
+    if account_items:
         menu_items = [
             create_info_menu_leaf(
                 TR.address_details__account_info,
-                account_properties,
+                account_items,
                 title=TR.address_details__account_info,
                 subtitle=TR.send__send_from,
             )
