@@ -46,7 +46,10 @@
 
 #define CASHADDR_P2KH (0)
 #define CASHADDR_P2SH (8)
+#define CASHADDR_P2KH_TOKENS (16)
+#define CASHADDR_P2SH_TOKENS (24)
 #define CASHADDR_160 (0)
+#define CASHADDR_256 (3)
 
 /* transaction input size (without script): 32 prevhash, 4 idx, 4 sequence */
 #define TXSIZE_INPUT 40
@@ -70,6 +73,8 @@
 #define TXSIZE_P2PKHASH 25
 /* size of a p2sh script (hash, push, 20 scripthash, equal) */
 #define TXSIZE_P2SCRIPT 23
+/* size of a BCH p2sh32 script (hash256, push, 32 scripthash, equal) */
+#define TXSIZE_P2SCRIPT32 35
 /* size of a Decred witness (without script): 8 amount, 4 block height, 4 block
  * index */
 #define TXSIZE_DECRED_WITNESS 16
@@ -231,6 +236,42 @@ bool compute_address(const CoinInfo *coin, InputScriptType script_type,
   return 1;
 }
 
+#if !BITCOIN_ONLY
+// Returns the size of the output script for a decoded CashAddr address, or 0 if
+// the coin does not support the address type. The size identifies the script:
+// P2PKH, P2SH and P2SH32 all differ.
+static uint32_t cashaddr_output_script_size(const CoinInfo *coin,
+                                            const uint8_t *addr_raw,
+                                            size_t addr_raw_len) {
+  // P2SH32 and token-aware addresses exist only on Bitcoin Cash, not on eCash
+  bool is_bch = strcmp(coin->cashaddr_prefix, "bitcoincash") == 0 ||
+                strcmp(coin->cashaddr_prefix, "bchtest") == 0;
+
+  if (addr_raw_len == 1 + 20) {
+    switch (addr_raw[0]) {
+      case CASHADDR_P2KH | CASHADDR_160:
+        return TXSIZE_P2PKHASH;
+      case CASHADDR_P2SH | CASHADDR_160:
+        return TXSIZE_P2SCRIPT;
+      case CASHADDR_P2KH_TOKENS | CASHADDR_160:
+        return is_bch ? TXSIZE_P2PKHASH : 0;
+      case CASHADDR_P2SH_TOKENS | CASHADDR_160:
+        return is_bch ? TXSIZE_P2SCRIPT : 0;
+      default:
+        return 0;
+    }
+  }
+
+  if (addr_raw_len == 1 + 32 && is_bch &&
+      (addr_raw[0] == (CASHADDR_P2SH | CASHADDR_256) ||
+       addr_raw[0] == (CASHADDR_P2SH_TOKENS | CASHADDR_256))) {
+    return TXSIZE_P2SCRIPT32;
+  }
+
+  return 0;
+}
+#endif
+
 int address_to_script_pubkey(const CoinInfo *coin, const char *address,
                              uint8_t *script_pubkey, pb_size_t *size) {
   uint8_t addr_raw[MAX_ADDR_RAW_SIZE] = {0};
@@ -267,22 +308,26 @@ int address_to_script_pubkey(const CoinInfo *coin, const char *address,
   if (coin->cashaddr_prefix &&
       cash_addr_decode(addr_raw, &addr_raw_len, coin->cashaddr_prefix,
                        address)) {
-    if (addr_raw_len == 21 && addr_raw[0] == (CASHADDR_P2KH | CASHADDR_160)) {
+    *size = cashaddr_output_script_size(coin, addr_raw, addr_raw_len);
+    if (*size == TXSIZE_P2PKHASH) {
       script_pubkey[0] = 0x76;  // OP_DUP
       script_pubkey[1] = 0xA9;  // OP_HASH_160
       script_pubkey[2] = 0x14;  // pushing 20 bytes
       memcpy(script_pubkey + 3, addr_raw + 1, 20);
       script_pubkey[23] = 0x88;  // OP_EQUALVERIFY
       script_pubkey[24] = 0xAC;  // OP_CHECKSIG
-      *size = 25;
       return 1;
-    } else if (addr_raw_len == 21 &&
-               addr_raw[0] == (CASHADDR_P2SH | CASHADDR_160)) {
+    } else if (*size == TXSIZE_P2SCRIPT) {
       script_pubkey[0] = 0xA9;  // OP_HASH_160
       script_pubkey[1] = 0x14;  // pushing 20 bytes
       memcpy(script_pubkey + 2, addr_raw + 1, 20);
       script_pubkey[22] = 0x87;  // OP_EQUAL
-      *size = 23;
+      return 1;
+    } else if (*size == TXSIZE_P2SCRIPT32) {
+      script_pubkey[0] = 0xAA;  // OP_HASH256
+      script_pubkey[1] = 0x20;  // pushing 32 bytes
+      memcpy(script_pubkey + 2, addr_raw + 1, 32);
+      script_pubkey[34] = 0x87;  // OP_EQUAL
       return 1;
     } else {
       return 0;
@@ -1071,12 +1116,8 @@ uint32_t tx_output_weight(const CoinInfo *coin, const TxOutputType *txoutput) {
     if (coin->cashaddr_prefix &&
         cash_addr_decode(addr_raw, &addr_raw_len, coin->cashaddr_prefix,
                          txoutput->address)) {
-      if (addr_raw_len == 21 && addr_raw[0] == (CASHADDR_P2KH | CASHADDR_160)) {
-        output_script_size = TXSIZE_P2PKHASH;
-      } else if (addr_raw_len == 21 &&
-                 addr_raw[0] == (CASHADDR_P2SH | CASHADDR_160)) {
-        output_script_size = TXSIZE_P2SCRIPT;
-      }
+      output_script_size =
+          cashaddr_output_script_size(coin, addr_raw, addr_raw_len);
     } else
 #endif
     {
