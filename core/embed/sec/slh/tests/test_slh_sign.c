@@ -765,8 +765,9 @@ static double now(void) {
 
 int main(int argc, char **argv) {
   int failed = 0;
-  uint8_t seed[3 * SLH_MAX_N], opt[SLH_MAX_N];
-  for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 13 + 5);
+  // SK.seed, SK.prf and PK.seed of the largest set (slh_keygen).
+  uint8_t seed[2 * SLH_MAX_SK + SLH_MAX_N], opt[SLH_MAX_N];
+  for (size_t i = 0; i < sizeof(seed); i++) seed[i] = (uint8_t)(i * 13 + 5);
   const uint8_t msg[] = "SPHINCS-family benchmark message";
   static uint8_t sig[SLH_MAX_SIG_BYTES], ref_sig[SLH_MAX_SIG_BYTES];
 
