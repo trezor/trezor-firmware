@@ -173,16 +173,6 @@ static union {
 static uint32_t g_steps_id;  // variant and parameter set + 1; 0: none
 static uint32_t g_keygen_id;
 
-#if defined(SLH_TEST_HOOKS) && !defined(__arm__) && SLH_MASK_OUTPUT
-// Host tests (test_steps_fuzz): the C signing session's mask key while one
-// is in progress, NULL otherwise, so the test can check that every masked
-// unit left in the caller's buffer unmasks to the plain one.
-const uint8_t *slh_bench_test_mask_key(void);
-const uint8_t *slh_bench_test_mask_key(void) {
-  return g_steps_id != 0 ? g_steps.mask_key : NULL;
-}
-#endif
-
 // Ends whichever session is in progress (by its ID: the other's bytes are
 // not a session) and zeroes the shared memory.
 static void end_sessions(void) {

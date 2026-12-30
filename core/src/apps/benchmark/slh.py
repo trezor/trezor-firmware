@@ -179,7 +179,7 @@ OPS = (
     ("sign-progress-usb-masked", SIGN_FULL | _PROGRESS | USB_MASKED),
     ("sign-cached-progress", SIGN | _PROGRESS),
     ("sign-cached-progress-usb-masked", SIGN | _PROGRESS | USB_MASKED),
-    # The same as SLH_SIGN_REDUNDANT: twice, compared, verified.
+    # The same as SLH_SIGN_REDUNDANT: twice, each unit compared.
     ("sign-redundant-progress", SIGN_FULL | _PROGRESS | REDUNDANT),
     (
         "sign-redundant-progress-usb-masked",

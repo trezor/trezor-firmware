@@ -25,10 +25,9 @@
 // changed between calls. After every call:
 //  - a released signature (SIGN_FINISH = 1) is the plain signature, unless
 //    the caller changed the key it signs with;
-//  - every unit of the signature area is the plain one, zero, what the
-//    caller left there, or (SLH_MASK_OUTPUT) the plain one masked with the
-//    key of a session that ran: never anything else (a partial, faulty or
-//    secret value);
+//  - every unit of the signature area is the plain one, zero or what the
+//    caller left there: never anything else (a partial, faulty or secret
+//    value);
 //  - a finished key generation stores the plain key, whatever the caller
 //    did to the cache meanwhile.
 // Usage: test_steps_fuzz [iterations] [seed]
@@ -65,51 +64,6 @@ static const slh_params *find(const char *name) {
   return NULL;
 }
 
-#if SLH_MASK_OUTPUT
-// The masked release: units in the caller's buffer are XORed with the
-// keystream of the session's key (block b: SHA-256(key || be32(b)), by
-// offset in the signature). The keys the sessions used, read while each ran.
-const uint8_t *slh_bench_test_mask_key(void);
-static uint8_t mask_keys[64][32];
-static unsigned mask_count;
-
-static void note_mask_key(void) {
-  const uint8_t *key = slh_bench_test_mask_key();
-  if (key == NULL) return;
-  unsigned have = mask_count < 64 ? mask_count : 64;
-  for (unsigned i = 0; i < have; i++) {
-    if (memcmp(mask_keys[i], key, 32) == 0) return;
-  }
-  memcpy(mask_keys[mask_count % 64], key, 32);
-  mask_count++;
-}
-
-// Whether got is good masked with one of the keys, at offset off.
-static bool masked_plain(const uint8_t *got, const uint8_t *good, size_t off,
-                         size_t len) {
-  unsigned have = mask_count < 64 ? mask_count : 64;
-  for (unsigned j = 0; j < have; j++) {
-    bool same = true;
-    uint8_t ks[32];
-    size_t blk = SIZE_MAX;
-    for (size_t i = 0; i < len && same; i++) {
-      size_t o = off + i;
-      if (o / 32 != blk) {
-        blk = o / 32;
-        uint8_t in[36];
-        memcpy(in, mask_keys[j], 32);
-        in[32] = (uint8_t)(blk >> 24), in[33] = (uint8_t)(blk >> 16);
-        in[34] = (uint8_t)(blk >> 8), in[35] = (uint8_t)blk;
-        sha256_Raw(in, sizeof(in), ks);
-      }
-      same = (uint8_t)(got[i] ^ ks[o % 32]) == good[i];
-    }
-    if (same) return true;
-  }
-  return false;
-}
-#endif
-
 static bool unit_ok(const uint8_t *got, const uint8_t *good,
                     const uint8_t *before, size_t off, size_t len) {
   bool zero = true;
@@ -117,12 +71,8 @@ static bool unit_ok(const uint8_t *got, const uint8_t *good,
   if (zero || memcmp(got, good, len) == 0 || memcmp(got, before, len) == 0) {
     return true;
   }
-#if SLH_MASK_OUTPUT
-  return masked_plain(got, good, off, len);
-#else
   (void)off;
   return false;
-#endif
 }
 
 int main(int argc, char **argv) {
@@ -233,9 +183,6 @@ int main(int argc, char **argv) {
         break;
     }
     uint32_t r = slh_bench_local(op, k->v, k->p, work, need);
-#if SLH_MASK_OUTPUT
-    note_mask_key();
-#endif
     uint32_t base = op & 0xFF;
     if (base == SLH_SECURE_OP_SIGN_BEGIN) sess_key_changed = key_changed[b];
     uint8_t *sig = work + k->sig_off, *gsig = cases[0].good + k->sig_off;

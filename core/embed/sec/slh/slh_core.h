@@ -54,8 +54,6 @@
 // them (slh_config.h), so their code drops out.
 #define WOTSC_SUM(p) (SLH_HAVE_WOTSC ? (p)->wotsc_sum : 0)
 #define WOTSC_ZERO(p) (SLH_HAVE_WOTSC ? (p)->wotsc_zero : 0)
-// The first-counter scan of the signer's final verification (slh_config.h).
-#define WOTSC_FIRST (SLH_WOTSC_FIRST && SLH_HAVE_VERIFY && SLH_HAVE_WOTSC)
 #define BULK(p) (SLH_HAVE_BULK && (p)->wots.bulk)
 // Chains of one WOTS key.
 #define WOTS_MAX_LEN SLH_MAX_WOTS_LEN
@@ -180,7 +178,7 @@ static void zip_digit_hash(zip_digits *z, uint32_t c, uint8_t g[32]);
   (SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES || \
    SLH_SHUFFLE_CHAINS || SLH_SHUFFLE_SUBTREES)
 #if SLH_RANDOM_DELAYS || (SLH_HAVE_REDUNDANT && SLH_HARDEN_INFECT) || \
-    SLH_SHUFFLE_ANY || SLH_MASK_OUTPUT
+    SLH_SHUFFLE_ANY
 #define SLH_NEED_RNG 1
 static uint32_t slh_rand32(void);
 #endif
@@ -276,23 +274,6 @@ static bool in_kept(const slh_params *p, const positions *pos);
 static bool keygen_key(const slh_params *p, const slh_hash_vt *vt, slh_key *key,
                        slh_hash_ctx *ctx, const uint8_t *seed);
 #if SLH_HAVE_VERIFY
-// The final verification of a masked release reads the signature through
-// the keystream (SLH_MASK_OUTPUT): key, and a buffer for one part at a time.
-typedef struct {
-  const uint8_t *key;
-  uint8_t *buf;
-} slh_unmask;
-static bool verify_root(const slh_params *p, const slh_hash_vt *vt,
-                        const uint8_t *pk_seed, const uint8_t *pk_root,
-                        const slh_msgv *mv, const uint8_t *sig, size_t sig_len,
-                        uint8_t root[SLH_MAX_N], const slh_unmask *um,
-                        bool first);
-#if SLH_MASK_OUTPUT
-static void mask_xor(const uint8_t key[32], size_t off, uint8_t *dst,
-                     const uint8_t *src, size_t len, uint8_t poison);
-static void mask_key(uint8_t out[32], const uint8_t base[32], const uint8_t *x,
-                     size_t xlen, uint32_t e);
-#endif
 static bool verify_body(const slh_params *p, const slh_hash_vt *vt,
                         const uint8_t *pk_seed, const uint8_t *pk_root,
                         const slh_msgv *mv, const uint8_t *sig, size_t sig_len);

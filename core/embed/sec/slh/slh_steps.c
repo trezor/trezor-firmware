@@ -175,19 +175,10 @@ static void fault_detected(void) {
   slh_fault_detected(g_faults);
 }
 
-// Host tests: a second fault on top of the one the hash wrapper injects,
-// bit 1 skipping the second computation, bit 2 the comparison's verdict,
-// bit 4 every digest of a unit, bit 16 the update of the unit's bytes in
-// every digest of it (both the per-root recomputation's), bit 8 one byte of
-// the released copy changed after it was made, bit 32 one byte of a
-// released unit changed after every check of it passed (what the block
-// route leaves: the final verification's to refuse), bit 64 the final
-// check's refusal, bit 128 pass 1's derivation of R, bit 256 the lockout's
-// branch at begin, bit 512 the store of pass 2's derivation of R, bit 1024
-// the final verification, bit 2048 the top unit's root (computed wrong),
-// bit 4096 the mask key's draw, bit 8192 the absorption of its seed, bit
-// 16384 the derivation of the keystream's key, bit 32768 the second pass's
-// draw of the FORS order.
+// Host tests: faults the hash wrapper cannot inject: bit 128 pass 1's
+// derivation of R, bit 256 the lockout's branch at begin, bit 512 the store
+// of pass 2's derivation of R, bit 2048 the top unit's root (computed
+// wrong), bit 32768 the second pass's draw of the FORS order.
 // slh_test_hits: the bits whose hooks acted (a test checks its fault was
 // injected).
 #ifdef SLH_TEST_HOOKS
@@ -423,11 +414,6 @@ static bool steps_digest(slh_sign_session *s, const slh_params *p,
   return found;
 }
 
-#if SLH_MASK_OUTPUT
-// What rel_e holds until the final check stores its word: an error.
-#define REL_UNSET 0x3CC35AA5u
-#endif
-
 #if SLH_R_TWICE
 // What r_diff holds until pass 2 derives R again: a difference.
 #define R_UNSET 0xA55AC33Cu
@@ -449,7 +435,7 @@ static bool steps_digest(slh_sign_session *s, const slh_params *p,
 // be repeated in both replays.
 //   The R in the caller's buffer is not compared here: a caller may change
 // it between steps, and that is not a fault (hardening.md H6);
-// caller_changed compares it with r1 before the final verification.
+// caller_changed compares it with r1 in the final check.
 // `poison`: this derivation's patterns (r_search). Not inlined: the
 // derivations are separate executions of one copy of the code.
 __attribute__((noinline)) static uint32_t r_replay(const slh_sign_session *s,
@@ -510,16 +496,6 @@ __attribute__((unused)) static void msgv_sha(const slh_msgv *mv,
 }
 #endif
 
-#if SLH_HAVE_VERIFY
-// FNV-1a fold of a root, byte 0 before the loop (see verify_word).
-static uint32_t fold_root(const uint8_t *x, size_t n) {
-  uint32_t h = (0x811C9DC5u ^ x[0]) * 0x01000193u;
-  volatile uint32_t i;
-  for (i = 1; i < n; i++) h = (h ^ x[i]) * 0x01000193u;
-  return h;
-}
-#endif
-
 bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
                     const slh_hash_vt *vt, const slh_key *key,
                     const uint8_t *msg, size_t msg_len, const uint8_t *opt_rand,
@@ -563,36 +539,6 @@ bool slh_sign_begin_pre(slh_sign_session *s, const slh_params *p,
 #endif
   return ok;
 }
-
-#if SLH_HAVE_REDUNDANT && SLH_MASK_OUTPUT
-#define MASK_BOOT_W 0xB0075EEDu
-// len bytes (a multiple of 4) from the RNG into out, checked to have landed
-// (hardening.md H26): out starts as poison, and every word must differ from
-// it, the words must not all be equal, and the loop must have run to its
-// end. False otherwise (a skipped draw or store, an RNG stuck on a value).
-// A true word equal to the poison is a 2^-32 chance per word.
-static bool mask_draw(uint8_t *out, size_t len) {
-  memset(out, 0x6D, len);
-  volatile size_t i;
-  for (i = 0; i < len; i += 4) {
-#ifdef SLH_TEST_HOOKS
-    if (TEST_SKIP(4096)) {  // host tests: the draw skipped
-      TEST_HIT(4096);
-      continue;
-    }
-#endif
-    slh_store32(out + i, slh_rand32());
-  }
-  uint32_t bad = (uint32_t)(i ^ len), same = 1;
-  uint32_t first = slh_load32(out);
-  for (size_t j = 0; j < len; j += 4) {
-    uint32_t w = slh_load32(out + j);
-    bad |= (uint32_t)(w == 0x6D6D6D6Du);
-    same &= (uint32_t)(w == first);
-  }
-  return bad == 0 && same == 0;
-}
-#endif
 
 static bool begin_body(slh_sign_session *s, const slh_params *p,
                        const slh_hash_vt *vt, const slh_key *key,
@@ -665,13 +611,6 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
   }
   s->top_cache = top_cache;
   memcpy(s->pk_root, key->pk_root, n);
-#if SLH_HAVE_VERIFY
-  // PK.root's fold for the final verification (verify_word), held here: the
-  // final check folds no root itself, so no call there can be skipped to
-  // leave one word in the register the other comes from.
-  s->pk_fold = ~fold_root(s->pk_root, n);
-  s->vfold = ~s->pk_fold;
-#endif
   // The cache as given now: one changed later is the caller's (refused
   // before the top unit, uncounted), not a fault.
   if (top_cache != NULL) {
@@ -718,88 +657,6 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
     s->r_diff = R_UNSET;
 #endif
     memcpy(s->r, r, n);
-#if SLH_MASK_OUTPUT
-    {
-      // K (hardening.md H26): unique per session even across boots, or the
-      // session refused and counted. The masked bytes are a one-time pad
-      // only while K never repeats: a clean release with the same K gives
-      // the keystream, and with it every aborted session's buffer. K used to
-      // repeat across boots with one skip (the count restarts at boot, and a
-      // skipped draw left the poison, a skipped absorption of the seed left
-      // SK.prf alone). Now: the draw is checked to have landed
-      // (mask_draw), a secret drawn once per boot goes in too (so the count
-      // and the boot secret make K unique across boots even with a session's
-      // draw skipped), and K is derived twice through separate calls and
-      // compared.
-      static uint32_t mask_count;
-      static uint8_t mask_boot[32];
-      static uint32_t mask_boot_w;  // MASK_BOOT_W once mask_boot is drawn
-      uint8_t seed[36];
-      bool drawn = mask_draw(seed, 32);
-      if (mask_boot_w != MASK_BOOT_W) {
-        drawn = drawn && mask_draw(mask_boot, sizeof(mask_boot));
-        if (drawn) mask_boot_w = MASK_BOOT_W;
-      }
-      slh_store32(seed + 32, ++mask_count);
-      uint8_t k2[32];
-      SHA256_CTX c;
-      sha256_Init(&c);
-#ifdef SLH_TEST_HOOKS
-      if (TEST_SKIP(8192)) {  // host tests: the seed's absorption skipped
-        TEST_HIT(8192);
-      } else
-#endif
-        sha256_Update(&c, seed, sizeof(seed));
-      sha256_Update(&c, mask_boot, sizeof(mask_boot));
-      sha256_Update(&c, key->sk_prf, sizeof(key->sk_prf));
-      sha256_Final(&c, s->mask_base);
-      // The same bytes again, split another way, in a separate context.
-      SHA256_CTX c2;
-      sha256_Init(&c2);
-      sha256_Update(&c2, seed, 17);
-      sha256_Update(&c2, seed + 17, sizeof(seed) - 17);
-      sha256_Update(&c2, mask_boot, 32);
-      sha256_Update(&c2, key->sk_prf, sizeof(key->sk_prf));
-      sha256_Final(&c2, k2);
-      uint32_t kd = 0;
-      for (size_t i = 0; i < sizeof(k2); i++) kd |= s->mask_base[i] ^ k2[i];
-      // K_m, the key the keystream uses, twice as well. Derived once, into
-      // the zeroed session, one skipped call left it zero (the hash's last
-      // step) or public (K's absorption): the caller then unmasked every
-      // unit as it was written, and the session ended uncounted, its output
-      // noise (the release key is derived apart). Each derivation starts
-      // from its own pattern, K's bytes and a constant: left underived they
-      // differ.
-      memcpy(s->mask_key, s->mask_base, sizeof(s->mask_key));
-#ifdef SLH_TEST_HOOKS
-      if (TEST_SKIP(16384)) {  // host tests: K_m's derivation skipped
-        TEST_HIT(16384);
-        memzero(s->mask_key, sizeof(s->mask_key));
-      } else
-#endif
-        mask_key(s->mask_key, s->mask_base, key->pk_root, n, 0);
-      memset(k2, 0x6D, sizeof(k2));
-      mask_key(k2, s->mask_base, key->pk_root, n, 0);
-      for (size_t i = 0; i < sizeof(k2); i++) kd |= s->mask_key[i] ^ k2[i];
-      memzero(seed, sizeof(seed));
-      memzero(k2, sizeof(k2));
-      memzero(&c, sizeof(c));
-      memzero(&c2, sizeof(c2));
-      if (!drawn || kd != 0 || mask_boot_w != MASK_BOOT_W) {
-        memzero(s, sizeof(*s));
-        memzero(sig, n);  // R, written by steps_digest
-        fault_detected();
-        return false;
-      }
-      // Until the final verification computes one: no root's key.
-      for (size_t i = 0; i < n; i++) s->vroot[i] = (uint8_t)~key->pk_root[i];
-      // Until the final check stores its word: an error, so a skipped
-      // check or store releases noise.
-      s->rel_e = REL_UNSET;
-      // R, the first bytes the caller's buffer holds.
-      mask_xor(s->mask_key, 0, sig, sig, n, 0x5A);
-    }
-#endif
   }
 #endif
 #ifdef SLH_NEED_RNG
@@ -906,7 +763,7 @@ static bool fors_unit(slh_sign_session *s, slh_sign_pass *ps, unsigned i,
     fors_pk(s, ps, &roots, ps->node);
 #ifdef SLH_TEST_HOOKS
     // Host tests (repeat bit 2048): this hash wrong in every computation
-    // (the verifier's too: verify_root); bit 4096: its second hash alike.
+    // bit 4096: its second hash alike.
     if (slh_test_repeat & 2048) {
       ps->node[0] ^= 1;
       slh_test_repeat_hits |= 2048;
@@ -1074,23 +931,12 @@ static bool units_done(const slh_sign_session *s, const slh_sign_pass *ps) {
 // all three digests of a unit). The callers add *miss to the verdict.
 static void unit_digest(uint16_t u, uint16_t i, const uint8_t *out, size_t len,
                         uint8_t digest[32], uint32_t *miss) {
-  // Host tests: a fault left the digest uncomputed, here and wherever else
-  // it is taken.
-  if (TEST_SKIP(4)) {
-    TEST_HIT(4);
-    return;
-  }
   SHA256_CTX c;
   uint8_t ub[4] = {(uint8_t)(u >> 8), (uint8_t)u, (uint8_t)(i >> 8),
                    (uint8_t)i};
   sha256_Init(&c);
   sha256_Update(&c, ub, sizeof(ub));
-  // Host tests: the update of the unit's bytes skipped, here and wherever
-  // else it is made.
-  if (TEST_SKIP(16))
-    TEST_HIT(16);
-  else
-    sha256_Update(&c, out, len);
+  sha256_Update(&c, out, len);
   // Read before the final step, which wipes the context.
   *miss = (uint32_t)(c.bitcount >> 3) ^ (uint32_t)(sizeof(ub) + len);
   sha256_Final(&c, digest);
@@ -1159,16 +1005,7 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
   size_t l = 0;
   bool ok;
   JITTER(&s->hc, SLH_JITTER_UNIT_BITS);
-  if (TEST_SKIP(1) && second) {
-    // Host tests: the second pass's unit skipped, its count moved anyway.
-    TEST_HIT(1);
-    l = unit_bytes(p, u);
-    s->a.unit++;
-    memset(s->unit_buf, 0x5C, sizeof(s->unit_buf));
-    ok = true;
-  } else {
-    ok = unit(s, &s->a, s->unit_buf, sizeof(s->unit_buf), &l);
-  }
+  ok = unit(s, &s->a, s->unit_buf, sizeof(s->unit_buf), &l);
   ok = ok && l <= room && l <= sizeof(s->unit_buf) && l <= total - place;
   // A unit's digest is taken in three places: for the table, for the
   // verdict and for the copy check. Each starts from its own pattern, and a
@@ -1209,10 +1046,6 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
 #if SLH_HARDEN_INFECT
   infect(&s->hc, s->nonce, s->unit_sha[id], h, s->unit_buf, l);
 #endif
-  if (TEST_SKIP(2)) {
-    w = OK_WORD;
-    TEST_HIT(2);
-  }
   // The second verdict and the copy check compare with OK_WORD read from
   // memory. As a literal the optimizer compares them with the register the
   // first check used (equal on that path), so one skipped branch, or a skipped
@@ -1223,43 +1056,19 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
   ok = ok && w == OK_WORD;
   if (ok && w2 == ok_word) {
     uint8_t *dst = s->sig + place;
-#if SLH_MASK_OUTPUT
-    mask_xor(s->mask_key, place, dst, s->unit_buf, l, 0x3C);
-#else
     memcpy(dst, s->unit_buf, l);
-#endif
-#ifdef SLH_TEST_HOOKS
-    if (TEST_SKIP(8) && l != 0) {  // the copy differs from what was compared
-      dst[l / 2] ^= 1;
-      TEST_HIT(8);
-    }
-#endif
 #if SLH_HARDEN_COPY
     // The bytes released are the ones compared.
     uint8_t hc2[32];
     uint32_t miss_c = MISS_UNSET;
     memset(hc2, UNSET_COPY, sizeof(hc2));
-#if SLH_MASK_OUTPUT
-    // The bytes as the release will unmask them: the keystream generated
-    // again, apart from the write's (another poison), so a skipped
-    // generation on either side does not agree with the other.
-    mask_xor(s->mask_key, place, s->unit_buf, dst, l, 0xC5);
-    unit_digest(id, 0, s->unit_buf, l, hc2, &miss_c);
-#else
     unit_digest(id, 0, dst, l, hc2, &miss_c);
-#endif
-    if (agree_word(hc2, s->unit_sha[id]) + miss_c != ok_word && !TEST_SKIP(2)) {
+    if (agree_word(hc2, s->unit_sha[id]) + miss_c != ok_word) {
       memzero(dst, l);
       ok = false;
       copy_bad = true;
     }
     memzero(hc2, sizeof(hc2));
-#endif
-#ifdef SLH_TEST_HOOKS
-    if (ok && TEST_SKIP(32) && l != 0) {  // changed past its checks
-      dst[l / 2] ^= 1;
-      TEST_HIT(32);
-    }
 #endif
     if (ok) s->off += l;
   } else {
@@ -1329,120 +1138,22 @@ static bool msg_unchanged(const slh_sign_session *s) {
 }
 #endif
 
-// The final comparison, run by the step that completes the second pass (no
-// step of its own a caller could leave out): both passes equal and (with
-// SLH_HAVE_VERIFY) the signature verifies. Sets the token finish needs.
-#if SLH_FINAL_VERIFY
-// The fault-injection scenario this stops: the attacker corrupts one block
-// of a unit as it is written (a glitch that flips a word of a chain value or
-// a node) and skips that block's compression, or its copy into the hash
-// input, in each of the three digests that guard the unit: the first pass's,
-// the second pass's and the copy check's. Three instruction skips and the
-// corruption (call_skips.py --partial 60: 2 of 182,415 fault combinations in
-// this signer, 2 of 135,650 in the Rust one). Every digest then hashed the
-// same bytes without the corrupted block, all comparisons agree, and the
-// session would release the faulty signature. A random bit flip leaks
-// nothing (a garbled copy of values a correct signature shows). The danger
-// is a structured fault: a WOTS chain cut short while it is computed
-// releases chain values below the signed ones (or a FORS leaf from a wrong
-// index, a FORS secret no signature shows). The upper layers' WOTS keys
-// sign the same subtree root in every signature, so such values collect
-// over repeated faulty signatures until the attacker can sign another root
-// with that key, graft a tree of their own and forge any message (the
-// grafting fault attack on SPHINCS+: Castelnovi, Martinelli, Prest 2018).
-// No SK.seed leaks; the outcome is forgery. The verification recomputes
-// every chain and tree from the released bytes to PK.root, so any changed
-// value fails it and the signature is refused; getting past it takes a
-// fault in the verification too. The block route's unit is in fact refused
-// a step earlier, by caller_changed (its bytes differ from pass 1's digest
-// in the caller's buffer), uncounted: the signer cannot tell it from a
-// caller's change (hardening.md H6); nothing is released either way.
-#endif
-
-#if SLH_HAVE_REDUNDANT && SLH_FINAL_VERIFY
-// The verdict of the final verification without a constant that means
-// "verified". It was a word, VERIFY_OK_W if verify_body returned true and 0
-// otherwise; the fault simulation of the final step (fisim, prephase.py
-// --final) found two single skipped instructions that released a signature
-// that does not verify: the call to verify_body (r0 kept a pointer, read as
-// true) and the load of VERIFY_OK_W in the caller (the register kept a value
-// that made the sum come out right). Now both sides are folds of data: the
-// root the verifier computed and PK.root, each folded on its own (FNV-1a),
-// and they must agree three times: in the final word, from memory, and in
-// the release token (a failed verification leaves a token finish refuses).
-// verify_word returns its fold's complement and the caller compares it with the
-// complement of PK.root's: a register left over from the other fold (the two
-// consecutive skips of a call and its argument the simulation found next) never
-// matches. A skipped call or early return leaves the root at PK.root's
-// complement; a cut-short loop, a skipped load or a skipped step of either fold
-// leaves two different words (byte 0 is folded before the loop, so even a loop
-// that never runs depends on the data; the loop's count is not folded, as a
-// skipped fold of it left a word of the count alone, the same in both); a wrong
-// root folds to PK.root's fold with probability 2^-32.
-
-// The complement of the fold of the root the finished signature leads to
-// (fold_root), computed from the bytes in the caller's buffer. Not inlined: a
-// skipped call returns whatever r0 held, which is not that word.
-__attribute__((noinline)) static uint32_t verify_word(slh_sign_session *s) {
-  const size_t n = s->p->n;
-  uint8_t root[SLH_MAX_N];
-  for (size_t i = 0; i < sizeof(root); i++) root[i] = (uint8_t)~s->pk_root[i];
-#ifdef SLH_TEST_HOOKS
-  if (TEST_SKIP(1024)) {  // host tests: the verification skipped
-    TEST_HIT(1024);
-#if SLH_MASK_OUTPUT
-    memcpy(s->vroot, root, n);
-#endif
-    s->vfold = ~fold_root(root, n);
-    return s->vfold;
-  }
-#endif
-#if SLH_MASK_OUTPUT
-  // The caller's buffer read through the keystream; the root kept for the
-  // release's key.
-  const slh_unmask um = {s->mask_key, s->unit_buf};
-  (void)verify_root(s->p, s->hc.vt, s->hc.pk_seed, s->pk_root, &s->mv, s->sig,
-                    s->off, root, &um, true);
-  memcpy(s->vroot, root, n);
-  memzero(s->unit_buf, sizeof(s->unit_buf));
-#else
-  (void)verify_root(s->p, s->hc.vt, s->hc.pk_seed, s->pk_root, &s->mv, s->sig,
-                    s->off, root, NULL, true);
-#endif
-  // Stored here, by the verification: a skipped call leaves PK.root's
-  // complemented fold (begin), which never agrees.
-  s->vfold = ~fold_root(root, n);
-  return s->vfold;
-}
-#endif
-
 #if !SLH_COUNT_REFUSALS
 // Whether the caller changed what it was given or holds (hardening.md H6): the
-// message, R or a released unit in its buffer (read through the mask)
-// against pass 1's digests. Taken before the final verification, so that a
-// fault on it cannot uncount the verification's detection: a refusal it
-// causes releases nothing, and getting a release and evading the count
-// need conflicting faults in one attempt.
+// message, R or a released unit in its buffer against pass 1's digests: a
+// refusal it causes is the caller's, uncounted.
 static bool caller_changed(slh_sign_session *s) {
   const slh_params *p = s->p;
   size_t n = p->n;
   bool changed = !msg_unchanged(s);
   uint8_t r[SLH_MAX_N];
-#if SLH_MASK_OUTPUT
-  mask_xor(s->mask_key, 0, r, s->sig, n, 0x2E);
-#else
   memcpy(r, s->sig, n);
-#endif
   changed |= memcmp(r, s->r, n) != 0;
   memzero(r, sizeof(r));
   size_t place = n;
   for (unsigned id = 0; id < p->k + p->d; id++) {
     size_t l = unit_bytes(p, id);
-#if SLH_MASK_OUTPUT
-    mask_xor(s->mask_key, place, s->unit_buf, s->sig + place, l, 0xE1);
-#else
     memcpy(s->unit_buf, s->sig + place, l);
-#endif
     uint8_t h[32];
     uint32_t miss = MISS_UNSET;
     memset(h, UNSET_COPY, sizeof(h));
@@ -1469,13 +1180,14 @@ static uint32_t set_word(const slh_sign_session *s) {
   return d;
 }
 
+// The final check, run by the step that completes the second pass (no step
+// of its own a caller could leave out). Sets the token finish needs.
 static bool final_check(slh_sign_session *s) {
   const slh_params *p = s->p;
   (void)p;
   // The set, hashed again (set_word); a difference is a fault.
   uint32_t sw = set_word(s);
-  // One fault, counted once: the verifier counts a decoding difference
-  // itself, and the refusal below would count it again.
+  // One fault, counted once.
   uint32_t faults = g_faults;
   (void)faults;
   // The verdict's terms are ORed into one error word, then added to
@@ -1510,25 +1222,9 @@ static bool final_check(slh_sign_session *s) {
 #if SLH_HARDEN_LOCKOUT
   e |= lockout_word(true);  // still under the limits, the store read again
 #endif
-#if SLH_FINAL_VERIFY
-  // Both words come from the session, none from a call here (hardening.md
-  // H19). With two calls, one glitch over the second call left the first
-  // one's word in the register the second comes from, and both checks and
-  // the token agreed: PK.root folded first, a skipped verify_word (the Rust
-  // small build's final step); the verification first, a skipped fold and
-  // its inversion (the C Bonsai build's: 3 instructions). Now PK.root's
-  // fold is begin's, and the verification stores its own: a skipped call
-  // leaves vfold at PK.root's complemented fold.
-  uint32_t vw = verify_word(s);
-  uint32_t vr = s->pk_fold;
-  e |= vw ^ vr;
-  // Checked again, and the token built, from the session's words.
-  const volatile uint32_t *vw2 = &s->vfold, *vr2 = &s->pk_fold;
-#endif
   // The memory errors again, after the slow part (the caller's changes,
-  // the store, the verification): an error raised there is a fault too,
-  // counted below, not only a spoiled token (an uncounted refusal: hardening.md
-  // H5).
+  // the store): an error raised there is a fault too, counted below, not
+  // only a spoiled token (an uncounted refusal: hardening.md H5).
   uint32_t me2 = MEMORY_ERRORS(s);
   e |= me2;
   uint32_t w = OK_WORD + e;
@@ -1538,32 +1234,14 @@ static bool final_check(slh_sign_session *s) {
   static const volatile uint32_t ok_word = OK_WORD;
   volatile uint32_t w2 = w;
   bool ok = w == OK_WORD && units_done(s, &s->a) && w2 == ok_word;
-#if SLH_FINAL_VERIFY
-  ok = ok && *vw2 == *vr2;
-#endif
 #if !SLH_COUNT_REFUSALS
-  // Every unit agreed with its first pass, nothing above differed, and the
-  // signature does not verify, or memory flipped while it was checked: a
-  // fault (with SLH_COUNT_REFUSALS the step counts it), once.
-#if SLH_FINAL_VERIFY
-  if ((vw != vr || (me2 | r3) != 0) && g_faults == faults) fault_detected();
-#else
+  // Every unit agreed with its first pass, and R's third derivation
+  // differs or memory flipped while it was checked: a fault (with
+  // SLH_COUNT_REFUSALS the step counts it), once.
   if ((me2 | r3) != 0 && g_faults == faults) fault_detected();
 #endif
-#endif
-#if SLH_MASK_OUTPUT
-  // The release key's word (hardening.md H1): the error word itself, every
-  // term of the verdict as this check saw it. It held only what a verifying
-  // signature does not show (R, memory errors, the set): the lockout and
-  // the pass's counts then gated the bytes through one branch.
-  s->rel_e = e;
-#endif
   if (ok) {  // the token, gated by value as well
-#if SLH_FINAL_VERIFY
-    s->checked_w = token_word(w2, *vw2, *vr2, MEMORY_ERRORS(s));
-#else
     s->checked_w = token_word(w2, 0, 0, MEMORY_ERRORS(s));
-#endif
   }
   return ok;
 }
@@ -1654,40 +1332,11 @@ static int step_body(slh_sign_session *s) {
   s->step++;
 #if SLH_HAVE_REDUNDANT
   if (s->mode_w == REDUNDANT_W && s->step == s->steps && !final_check(s)) {
-#ifdef SLH_TEST_HOOKS
-    if (TEST_SKIP(64)) {  // the refusal skipped: what is released then
-      TEST_HIT(64);
-    } else
-#endif
-    {
-      REFUSED();
-      memzero(s->sig, slh_sig_bytes(p));
-      memzero(s, sizeof(*s));
-      return -1;
-    }
+    REFUSED();
+    memzero(s->sig, slh_sig_bytes(p));
+    memzero(s, sizeof(*s));
+    return -1;
   }
-#if SLH_MASK_OUTPUT
-  if (s->mode_w == REDUNDANT_W && s->step == s->steps) {
-    // The release, in this step (finish is a call the caller times): the
-    // buffer unmasked with the key of the root the final verification
-    // computed. It equals the mask's only if that root is PK.root, so a
-    // skipped check (its root left at ~PK.root) or a signature that does
-    // not verify comes out as keystream noise, not as a faulty signature.
-    // The key also takes what only a fault changes and a verifying signature
-    // does not show: R as derived twice and the memory errors, the word the
-    // final check stored (rel_e, an error until then). Each entered the
-    // final check's verdict, but that is one branch: skipped, a valid
-    // signature under a faulted R (hardening.md H2) or over flipped memory
-    // (hardening.md H5) came out readable. Now any of them leaves noise, by
-    // value. The stored word, not a fresh read: an error raised after the token
-    // was set made the key another while finish reported the full length.
-    uint8_t rk[32];
-    mask_key(rk, s->mask_base, s->vroot, p->n, s->rel_e);
-    mask_xor(rk, 0, s->sig, s->sig, s->off, 0x96);
-    memzero(rk, sizeof(rk));
-    memzero(s->mask_base, sizeof(s->mask_base));
-  }
-#endif
   if (s->mode_w == REDUNDANT_W && s->step == s->pass_steps) {
     // First pass done: keep its digest, sign again into the same buffer,
     // from the message digest and the positions derived again (a message

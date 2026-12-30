@@ -179,35 +179,16 @@ BUILT_IN = (
         "SLH_TREE_RECHECK=0",
     ),
     (
-        "final_verify",
-        "final verification before release (with the masked release, which needs it)",
-        "SLH_FINAL_VERIFY=0",
-    ),
-    (
-        "mask",
-        "  masked release (units unmasked by the verified root)",
-        "SLH_MASK_OUTPUT=0",
-    ),
-    (
         "decode_twice",
         "WOTS digits and leaf positions decoded a second way",
         "SLH_DECODE_TWICE=0",
-    ),
-    (
-        "wotsc_first",
-        "WOTS+C counter checked to be the first acceptable one",
-        "SLH_WOTSC_FIRST=0",
     ),
     (
         "memory_check",
         "memory-error (SRAM ECC) check over each signature",
         "SLH_MEMORY_CHECK=0",
     ),
-    (
-        "verify",
-        "verification (slh_verify, and before release)",
-        "SLH_HAVE_VERIFY=0",
-    ),
+    ("verify", "verification (slh_verify)", "SLH_HAVE_VERIFY=0"),
     (
         "redundant",
         "redundant computation: the second pass and its per-unit comparison",

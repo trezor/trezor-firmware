@@ -112,8 +112,7 @@
 #define SLH_PROGRESS_BY_WORK (!SLH_SMALL)
 #endif
 
-// Signer parts: slh_verify (also the check before release of
-// SLH_SIGN_VERIFIED) and the redundant computation. BIP 363 requires a
+// Signer parts: slh_verify and the redundant computation. BIP 363 requires a
 // fault countermeasure, so a shipped signer keeps SLH_HAVE_REDUNDANT and
 // sets SLH_REQUIRE_REDUNDANT (refuses single-pass signing).
 //
@@ -148,40 +147,8 @@
 // matches. Genet (TCHES 2023) with the per-root comparison of Castelnovi,
 // Martinelli, Prest (PQCrypto 2018) and BIP 363.
 
-// The per-root recomputation's last step verifies the finished signature
-// against PK.root (the caller's buffer, where its units are: trusted, and
-// read back here) before the session may release it. Each unit was compared
-// with its first-pass digest before it was written there, but a fault that
-// corrupts one block of a unit and skips that block's compression (or its
-// copy into the hash) in all three of its digests passes every comparison
-// (call_skips.py --partial: 3 skips and the fault). Such a unit does not
-// verify. A fault whose signature still verifies (a grafted tree: one fault
-// in both passes) is the comparisons' to catch, not this. One verification
-// a signature (T3W1, the HASH peripheral: about 7 ms for 128s); the
-// verifier is already there (SLH_HAVE_VERIFY).
-#ifndef SLH_FINAL_VERIFY
-#define SLH_FINAL_VERIFY SLH_HAVE_VERIFY
-#endif
-#if SLH_FINAL_VERIFY && !SLH_HAVE_VERIFY
-#error "SLH_FINAL_VERIFY needs the verifier (SLH_HAVE_VERIFY)"
-#endif
-
-// Masked release (docs/core/misc/slh-countermeasures/hardening.md, H1). The
-// per-root mode writes every checked unit to the caller's buffer at once,
-// and the final verification runs only at the last step: a caller who
-// reads a faulty unit and then aborts never meets it, and nothing counts.
-// With the mask every byte written there (R and the units) is XORed with a
-// keystream whose key only the session holds; the final verification reads
-// the buffer through it, and the last step unmasks the buffer with a key
-// derived from the root the verifier computed, so only a signature that
-// verifies comes out readable (a skipped check, an abort or a refusal leave
-// a one-time pad). Cost: three keystream passes over the signature (about
-// 740 SHA-256 compressions for 128s), 64 bytes of session.
-#ifndef SLH_MASK_OUTPUT
-#define SLH_MASK_OUTPUT (SLH_FINAL_VERIFY && SLH_HAVE_REDUNDANT)
-#endif
 // R derived again (hardening.md, H2). R = PRF_msg(SK.prf, opt_rand, M) was
-// derived once; pass 2 and the verifier reuse it, so one fault that makes
+// derived once and pass 2 reused it, so one fault that makes
 // it a constant (a skipped PRF, its copy, the absorption of SK.prf or of
 // the message) gives a fully valid signature with an R the attacker knows:
 // it computes the digest of any message before it is signed, grinds
@@ -234,10 +201,6 @@
 #endif
 #if SLH_R_THRICE && !SLH_R_TWICE
 #error "SLH_R_THRICE adds a third derivation to SLH_R_TWICE's two"
-#endif
-
-#if SLH_MASK_OUTPUT && !(SLH_FINAL_VERIFY && SLH_HAVE_REDUNDANT)
-#error "SLH_MASK_OUTPUT needs the final verification"
 #endif
 
 // How many bytes of each unit's SHA-256 the per-root recomputation keeps
@@ -312,36 +275,16 @@
 #ifndef SLH_FAULT_LIMIT
 #define SLH_FAULT_LIMIT 3
 #endif
-// The WOTS digits and the leaf positions decoded a second, different way,
-// in the signer and in the verifier (digits_diff, positions_diff, in
-// slh_sign.c); a difference refuses and counts. They are derived at a fixed
-// point of each unit in both passes and again by the final verification, so
-// a fault whose result depends only on its inputs (a skipped shift, a
-// skipped store) repeats in all three and the comparisons agree; with this
-// each of the three needs a second fault
-// (docs/core/misc/slh-countermeasures/attacks.md). The WOTS+C digits come
-// from a hash of the value, and its input was built once: an accepted
-// encoding is hashed again from an input of its own and the digits compared
-// with that one too (wotsc_enc; hardening.md H32). Cost: one more encoding
-// hash a WOTS+C signature and verification.
+// The WOTS digits and the leaf positions decoded a second, different way
+// in the signer (digits_diff, positions_diff, in slh_sign.c); a difference
+// refuses and counts. They are derived at a fixed point of each unit in
+// both passes, so a fault whose result depends only on its inputs (a
+// skipped shift, a skipped store) repeats in both and the passes agree;
+// with this each pass needs a second fault
+// (docs/core/misc/slh-countermeasures/attacks.md). For WOTS+C the second
+// decoding checks the leading zero bits and the digits' sum too.
 #ifndef SLH_DECODE_TWICE
 #define SLH_DECODE_TWICE 1
-#endif
-// The signer's final verification accepts a WOTS+C counter only as the
-// first acceptable one of its key (hardening.md H23): every lower counter is
-// hashed again and must be unacceptable by a second test, written apart
-// from the search's (bit by bit, no digits: wotsc_reject_mask), and a
-// counter past the search's limit is refused. The signer always takes the
-// first acceptable counter. One fault on it in each pass (the passes then
-// agree on a later counter, with other digits) had a key sign one root
-// with two digit vectors, and that signature verifies: each chain whose
-// digit grew gives a forger the steps between. With this, the scan must
-// be faulted too: three faults. Only the signer's own check: slh_verify
-// accepts any acceptable counter, as the specifications do. Cost: the
-// search's hashes once more, in the last step (Bonsai about 4,100 a key,
-// leanSPHINCS-160 about 2,000, three keys a signature).
-#ifndef SLH_WOTSC_FIRST
-#define SLH_WOTSC_FIRST 1
 #endif
 // The platform's memory-error flags read over each redundant signature
 // (slh_memory_begin, slh_memory_errors: SRAM2's ECC on the STM32U5); an

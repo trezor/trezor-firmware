@@ -25,19 +25,19 @@ int main(void) {
   bool ok = slh_keygen(p, vt, &key, seed, NULL);
   printf("keygen: %s\n", ok ? "ok" : "FAIL");
 
-  // Single pass, unchecked and verified: refused.
+  // Single pass: refused.
   bool fast =
       slh_sign(p, vt, &key, msg, sizeof(msg), key.pk_seed, NULL, sig) == 0;
-  bool verified = slh_sign_checked(p, vt, SLH_SIGN_VERIFIED, &key, msg,
-                                   sizeof(msg), key.pk_seed, NULL, sig) == 0;
+  bool checked = slh_sign_checked(p, vt, SLH_SIGN_FAST, &key, msg, sizeof(msg),
+                                  key.pk_seed, NULL, sig) == 0;
   slh_sign_session s;
   bool stepped = !slh_sign_begin(&s, p, vt, &key, msg, sizeof(msg), key.pk_seed,
                                  NULL, sig, SLH_STEPS_FORS_TREES) &&
                  !slh_sign_begin(&s, p, vt, &key, msg, sizeof(msg), key.pk_seed,
                                  NULL, sig, SLH_STEPS_FORS_ONCE);
-  printf("single pass refused: sign %s, verified %s, stepped %s\n",
-         fast ? "yes" : "NO", verified ? "yes" : "NO", stepped ? "yes" : "NO");
-  ok &= fast && verified && stepped;
+  printf("single pass refused: sign %s, by mode %s, stepped %s\n",
+         fast ? "yes" : "NO", checked ? "yes" : "NO", stepped ? "yes" : "NO");
+  ok &= fast && checked && stepped;
 
   // Redundant: signs, and the signature verifies.
   size_t len = slh_sign_checked(p, vt, SLH_SIGN_REDUNDANT, &key, msg,
