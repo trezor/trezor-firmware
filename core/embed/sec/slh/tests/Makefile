@@ -25,16 +25,12 @@ SIGN_REF_SRCS := ref_sign.c $(REF)/address.c $(REF)/fors.c \
 PYTHON ?= python3
 
 test: test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_fault_store test_shrincs \
-		test_slh_sign_per_step test_slh_sign_hash1 test_slh_sign_unitck \
 		test_shrincs_only test_secure_bench profiles production
 	./test_slh_hash | $(PYTHON) check_slh_hash.py
 	./test_slh_sign
 	./test_slh_sign_count fault
 	./test_slh_sign_store store
 	./test_fault_store
-	./test_slh_sign_per_step fault
-	./test_slh_sign_hash1 fault
-	./test_slh_sign_unitck fault
 	./test_shrincs
 	./test_shrincs_only x
 	./test_secure_bench
@@ -103,45 +99,8 @@ test_secure_bench_128s_shrincs: $(SECURE_SRCS)
 	$(CC) $(CFLAGS) $(SECURE_PROFILE) \
 		-o $@ $(filter-out ../slh_hash_keccak.c ../slh_hash_blake2.c,$(SECURE_SRCS))
 
-# The signature recomputation (SLH_REDUNDANCY_SIGNATURE), buffered.
-test_secure_bench_whole: $(SECURE_SRCS)
-	$(CC) $(CFLAGS) -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE -o $@ $(SECURE_SRCS)
-
-# The interleaved subtree recomputation (SLH_REDUNDANCY_INTERLEAVED).
-test_secure_bench_per_step: $(SECURE_SRCS)
-	$(CC) $(CFLAGS) -DSLH_REDUNDANCY=SLH_REDUNDANCY_INTERLEAVED -o $@ $(SECURE_SRCS)
-
-test_slh_sign_per_step: $(SIGN_SRCS) ref_sign.o
-	$(CC) $(CFLAGS) -DSLH_REDUNDANCY=SLH_REDUNDANCY_INTERLEAVED -o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
-
-# The signature recomputation, its first pass hashed only
-# (SLH_REDUNDANCY_SIGNATURE_HASHED).
-test_secure_bench_hash1: $(SECURE_SRCS)
-	$(CC) $(CFLAGS) -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE_HASHED -o $@ $(SECURE_SRCS)
-
-test_slh_sign_hash1: $(SIGN_SRCS) ref_sign.o
-	$(CC) $(CFLAGS) -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE_HASHED -o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
-
-# The per-root recomputation (SLH_REDUNDANCY_PER_ROOT, the default).
-test_secure_bench_unitck: $(SECURE_SRCS)
-	$(CC) $(CFLAGS) -DSLH_REDUNDANCY=SLH_REDUNDANCY_PER_ROOT -o $@ $(SECURE_SRCS)
-
-test_slh_sign_unitck: $(SIGN_SRCS) ref_sign.o
-	$(CC) $(CFLAGS) -DSLH_REDUNDANCY=SLH_REDUNDANCY_PER_ROOT -o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
-
-# The signature recomputation without verify: the passes compared only.
-test_secure_bench_no_verify: $(SECURE_SRCS)
-	$(CC) $(CFLAGS) -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE -DSLH_HAVE_VERIFY=0 -o $@ $(SECURE_SRCS)
-
-profiles: test_secure_bench_128s_shrincs test_secure_bench_whole \
-		test_secure_bench_hash1 test_secure_bench_unitck test_secure_bench_per_step \
-		test_secure_bench_no_verify
+profiles: test_secure_bench_128s_shrincs
 	./test_secure_bench_128s_shrincs
-	./test_secure_bench_per_step
-	./test_secure_bench_whole
-	./test_secure_bench_hash1
-	./test_secure_bench_unitck
-	./test_secure_bench_no_verify
 
 # Official FIPS 205 vectors: ACVP_DIR holds keyGen.json, sigGen.json and
 # sigVer.json from usnistgov/ACVP-Server gen-val/json-files/SLH-DSA-*-FIPS205
@@ -210,8 +169,7 @@ cost_unicorn:
 	$(UV) run --no-project --with 'unicorn>=2.1,<2.2' --with pyelftools python -I cost_unicorn.py $(ELF) $(COST_ARGS)
 
 clean:
-	rm -f test_fault_store test_slh_production slip27_keygen slip28_vectors.json slip28_vectors.md tip899_sign tip899_vectors.json tip899_vectors.md tip899_vectors.txt test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_leansphincs160 bonsai_kat.txt leansphincs160_vectors.txt acvp_vectors.txt ref.o ref_sign.o
-	rm -rf shuffle_fault_out
+	rm -f test_fault_store test_slh_production slip27_keygen slip28_vectors.json slip28_vectors.md tip899_sign tip899_vectors.json tip899_vectors.md tip899_vectors.txt test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_steps_fuzz test_bonsai test_leansphincs160 bonsai_kat.txt leansphincs160_vectors.txt acvp_vectors.txt ref.o ref_sign.o
 
 # The build switches (slh_config.h, slh_hash_sha2_hw.c) on the secure
 # entry point: every combination must give the same known answers.
@@ -223,18 +181,12 @@ SWITCHES := \
 	"-DSLH_HAVE_LEANSPHINCS160=0" \
 	"$(SECURE_PROFILE)" \
 	"$(SECURE_PROFILE) -DSLH_HAVE_LEANSPHINCS160=1 -DSLH_HAVE_BONSAI=1 -DSLH_HASH_KECCAK=1" \
-	"$(SECURE_PROFILE) -DSLH_REDUNDANCY=SLH_REDUNDANCY_INTERLEAVED" \
-	"$(SECURE_PROFILE) -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE" \
 	"-DSLH_RANDOM_DELAYS=1" \
 	"-DSLH_COUNT_REFUSALS=1" \
 	"$(SECURE_PROFILE) -DSLH_COUNT_REFUSALS=1" \
 	"$(SECURE_PROFILE) -DSLH_FAULT_STORE=1" \
 	"-DSLH_SHUFFLE_LEAVES=0" \
 	"-DSLH_SHUFFLE_CHAINS=0" \
-	"-DSLH_RANDOM_DELAYS=1 -DSLH_REDUNDANCY=SLH_REDUNDANCY_INTERLEAVED" \
-	"-DSLH_HAVE_VERIFY=0 -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE" \
-	"$(SECURE_PROFILE) -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE_HASHED" \
-	"$(SECURE_PROFILE) -DSLH_REDUNDANCY=SLH_REDUNDANCY_PER_ROOT" \
 	"$(SECURE_PROFILE) -DSLH_HAVE_BONSAI=1" \
 	"-DSLH_SMALL=1" \
 	"-DSLH_PROGRESS_BY_WORK=0" \
@@ -253,6 +205,7 @@ SWITCHES := \
 	"-DSLH_SHUFFLE_SUBTREES=0" \
 	"-DSLH_SHUFFLE_LEAVES=0 -DSLH_SHUFFLE_SUBTREES=0" \
 	"$(SECURE_PROFILE) -DSLH_SMALL=1" \
+	"-DSLH_HAVE_VERIFY=0" \
 	"-DSLH_HAVE_REDUNDANT=0"
 
 switches: $(SECURE_SRCS)
@@ -304,84 +257,3 @@ slip28: slip27_keygen
 		$(foreach v,$(SLIP27_VECTORS),--check-slip27 $(v)) > slip28_vectors.json
 
 .PHONY: test_fault_store_run stack_scrub_unicorn cost_unicorn test slip28 tip899 acvp bonsai leansphincs160 official vectors profiles switches clean production
-
-# The shuffles against the same fault at the same pass-relative offset in
-# both redundant computations (test_slh_shuffle_fault.c): a binary per
-# build below, each run with every fault model on SF_TRIALS offsets;
-# binaries and logs in SF_OUT, the table by shuffle_fault_report.py:
-#   make -C core/embed/sec/slh/tests -j8 shuffle_fault
-SF_OUT ?= shuffle_fault_out
-SF_TRIALS ?= 1000
-SF_SEED ?= 1
-SF_MODELS ?= flip skip chain
-SF_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) test_slh_shuffle_fault.c
-SF_NOSHUF := -DSLH_SHUFFLE_FORS=0 -DSLH_SHUFFLE_WOTS=0 -DSLH_SHUFFLE_LEAVES=0 -DSLH_SHUFFLE_CHAINS=0 -DSLH_SHUFFLE_SUBTREES=0
-SF_U := -DSLH_REDUNDANCY=SLH_REDUNDANCY_PER_ROOT
-SF_W := -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE
-SF_P := -DSLH_REDUNDANCY=SLH_REDUNDANCY_INTERLEAVED
-SF_NOVER := -DSLH_HAVE_VERIFY=0
-SF_DELAYS := -DSLH_RANDOM_DELAYS=1
-SF_unit := $(SF_U)
-SF_unit_noshuf := $(SF_U) $(SF_NOSHUF)
-SF_unit_nofors := $(SF_U) -DSLH_SHUFFLE_FORS=0
-SF_unit_nowots := $(SF_U) -DSLH_SHUFFLE_WOTS=0
-SF_unit_noleaves := $(SF_U) -DSLH_SHUFFLE_LEAVES=0
-SF_unit_nochains := $(SF_U) -DSLH_SHUFFLE_CHAINS=0
-SF_unit_nosubtrees := $(SF_U) -DSLH_SHUFFLE_SUBTREES=0
-SF_unit_norecheck := $(SF_U) -DSLH_TREE_RECHECK=0
-SF_unit_nover := $(SF_U) $(SF_NOVER)
-SF_unit_nover_noshuf := $(SF_U) $(SF_NOVER) $(SF_NOSHUF)
-SF_whole := $(SF_W)
-SF_whole_noshuf := $(SF_W) $(SF_NOSHUF)
-SF_whole_nover := $(SF_W) $(SF_NOVER)
-SF_whole_nover_noshuf := $(SF_W) $(SF_NOVER) $(SF_NOSHUF)
-SF_step := $(SF_P)
-SF_step_noshuf := $(SF_P) $(SF_NOSHUF)
-SF_step_nover := $(SF_P) $(SF_NOVER)
-SF_step_nover_noshuf := $(SF_P) $(SF_NOVER) $(SF_NOSHUF)
-SF_unit_delays := $(SF_U) $(SF_NOSHUF) $(SF_DELAYS)
-SF_whole_nover_delays := $(SF_W) $(SF_NOVER) $(SF_NOSHUF) $(SF_DELAYS)
-SF_step_delays := $(SF_P) $(SF_NOSHUF) $(SF_DELAYS)
-SF_BUILDS ?= unit unit_noshuf unit_nofors unit_nowots unit_noleaves \
-	unit_nochains unit_nosubtrees unit_norecheck unit_nover \
-	unit_nover_noshuf whole whole_noshuf whole_nover \
-	whole_nover_noshuf step step_noshuf step_nover step_nover_noshuf \
-	unit_delays whole_nover_delays step_delays
-
-# slh_verify of the default build, renamed: the check for builds without it.
-$(SF_OUT)/bin/sf_ref_verify.o: $(filter %.c,$(SF_SRCS))
-	@mkdir -p $(SF_OUT)/bin
-	$(CC) $(CFLAGS) -c -o $(SF_OUT)/bin/sf_ref_signer.o ../slh_signer.c
-	objcopy --redefine-sym slh_verify=ref_slh_verify -G ref_slh_verify \
-		$(SF_OUT)/bin/sf_ref_signer.o $@
-
-$(SF_OUT)/bin/test_slh_shuffle_fault_%: $(SF_SRCS) $(SF_OUT)/bin/sf_ref_verify.o
-	$(CC) $(CFLAGS) $(SF_$*) -o $@ $(filter %.c,$(SF_SRCS)) $(SF_OUT)/bin/sf_ref_verify.o
-
-define SF_RUN
-$(SF_OUT)/$(1).$(2).log: $(SF_OUT)/bin/test_slh_shuffle_fault_$(1)
-	$$< $(2) $(SF_TRIALS) $(SF_SEED) > $$@.tmp && mv $$@.tmp $$@
-endef
-$(foreach b,$(SF_BUILDS),$(foreach m,$(SF_MODELS),$(eval $(call SF_RUN,$(b),$(m)))))
-
-# Stratified: offsets drawn only in one place of the pass (the rare ones a
-# uniform draw seldom hits), builds without random delays.
-SF_STRAT_TRIALS ?= 300
-SF_STRAT_BUILDS ?= unit unit_noshuf unit_nosubtrees unit_norecheck whole \
-	whole_noshuf whole_nover whole_nover_noshuf step step_noshuf
-SF_STRAT_MODELS ?= flip skip
-SF_PLACES ?= fors wots_sig T_len node digest fors_T
-define SF_STRAT
-$(SF_OUT)/strat/$(1).$(2).$(3).log: $(SF_OUT)/bin/test_slh_shuffle_fault_$(1)
-	@mkdir -p $(SF_OUT)/strat
-	$$< $(2) $(SF_STRAT_TRIALS) $(SF_SEED) $(3) > $$@.tmp && mv $$@.tmp $$@
-endef
-$(foreach b,$(SF_STRAT_BUILDS),$(foreach m,$(SF_STRAT_MODELS),$(foreach c,$(SF_PLACES),$(eval $(call SF_STRAT,$(b),$(m),$(c))))))
-
-shuffle_fault_bins: $(foreach b,$(SF_BUILDS),$(SF_OUT)/bin/test_slh_shuffle_fault_$(b))
-
-shuffle_fault: $(foreach b,$(SF_BUILDS),$(foreach m,$(SF_MODELS),$(SF_OUT)/$(b).$(m).log)) \
-		$(foreach b,$(SF_STRAT_BUILDS),$(foreach m,$(SF_STRAT_MODELS),$(foreach c,$(SF_PLACES),$(SF_OUT)/strat/$(b).$(m).$(c).log)))
-	$(PYTHON) shuffle_fault_report.py $(SF_OUT)
-
-.PHONY: shuffle_fault shuffle_fault_bins

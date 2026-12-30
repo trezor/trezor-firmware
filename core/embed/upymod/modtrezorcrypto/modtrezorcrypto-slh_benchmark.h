@@ -38,8 +38,7 @@ static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(mod_slh_benchmark_work_bytes_obj, 2,
 
 /// def features(variant: int, params: int, flags: int = 0) -> int:
 ///     """What the world running this backend and parameter set is built
-///     with: 1 verify, 2 redundant computation, 8 steps, 0x20 redundant
-///     computation per step."""
+///     with: 1 verify, 2 redundant computation, 8 steps."""
 static mp_obj_t mod_slh_benchmark_features(size_t n_args,
                                            const mp_obj_t *args) {
   uint32_t variant = trezor_obj_get_uint(args[0]);

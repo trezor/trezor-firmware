@@ -51,7 +51,7 @@ on:
         required: false
         default: "SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1"
       slh_defines:
-        description: "SLH build switches for every world (SLH_DEFINES), e.g. SLH_REDUNDANCY=SLH_REDUNDANCY_INTERLEAVED"
+        description: "SLH build switches for every world (SLH_DEFINES), e.g. SLH_SMALL=1"
         type: string
         required: false
         default: ""

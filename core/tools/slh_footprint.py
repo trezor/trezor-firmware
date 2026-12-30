@@ -234,24 +234,6 @@ OPTIONAL = (
         "SLH_FAULT_STORE=1",
     ),
 )
-# Built-in features only other redundancy modes compile, none in the default
-# per-unit check: (label, what, the mode's switches, left out with). Their
-# cost: the mode's build minus the same build without the feature.
-IN_MODE = (
-    (
-        "poison_whole",
-        "  poison before the second computation, signature recomputation",
-        "SLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE",
-        "SLH_HARDEN_POISON=0",
-    ),
-    (
-        "poison_step",
-        "  poison before the second computation, per-step recomputation",
-        "SLH_REDUNDANCY=SLH_REDUNDANCY_INTERLEAVED",
-        "SLH_HARDEN_POISON=0",
-    ),
-)
-
 HARNESS = r"slh_(?:secure_bench|bench)"
 
 

@@ -88,15 +88,13 @@ typedef enum {
 // rebuilt (as SLH_SECURE_OP_SIGN_FULL).
 #define SLH_SECURE_FLAG_NO_CACHE 0x800u
 
-// Flag ORed into SLH_SECURE_OP_SIGN_BEGIN: SLH_STEPS_REDUNDANT, the
-// signature checked as SLH_REDUNDANT_PER_STEP builds it.
+// Flag ORed into SLH_SECURE_OP_SIGN_BEGIN: SLH_STEPS_REDUNDANT.
 #define SLH_SECURE_FLAG_REDUNDANT 0x10000u
 
 // SLH_SECURE_OP_FEATURES bits.
 #define SLH_SECURE_FEATURE_VERIFY 0x1u
 #define SLH_SECURE_FEATURE_REDUNDANT 0x2u  // the redundant computation
 #define SLH_SECURE_FEATURE_STEPS 0x8u      // always
-#define SLH_SECURE_FEATURE_PER_STEP 0x20u  // SLH_REDUNDANT_PER_STEP
 
 typedef enum {
   SLH_SECURE_SHA2 = 0,            // FIPS 205 SHA-2, trezor-crypto

@@ -12,8 +12,7 @@ def work_bytes(variant: int, params: int, flags: int = 0) -> int:
 # upymod/modtrezorcrypto/modtrezorcrypto-slh_benchmark.h
 def features(variant: int, params: int, flags: int = 0) -> int:
     """What the world running this backend and parameter set is built
-    with: 1 verify, 2 redundant computation, 8 steps, 0x20 redundant
-    computation per step."""
+    with: 1 verify, 2 redundant computation, 8 steps."""
 
 
 # upymod/modtrezorcrypto/modtrezorcrypto-slh_benchmark.h

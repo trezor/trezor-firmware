@@ -211,10 +211,9 @@ size_t slh_sign(const slh_params *p, const slh_hash_vt *vt, const slh_key *key,
 // The session holds the secret hash context and decides what the next
 // step signs: keep it where the caller of the signer cannot change it
 // (secmon's RAM), sig may be the caller's buffer. It is written, and read
-// back once: with SLH_FINAL_VERIFY (the default per-root mode) the last
-// step verifies the finished signature from sig, so sig must hold every
-// byte written to it until then. One session per signature;
-// slh_sign_abort zeroes an unfinished one.
+// back once: with SLH_FINAL_VERIFY the last step verifies the finished
+// signature from sig, so sig must hold every byte written to it until
+// then. One session per signature; slh_sign_abort zeroes an unfinished one.
 // The largest message digest the build's limits allow: the few-time
 // indices, the tree index and the bottom leaf index (FIPS 205 layout).
 #define SLH_SIGN_MAX_DIGEST               \
@@ -225,23 +224,10 @@ size_t slh_sign(const slh_params *p, const slh_hash_vt *vt, const slh_key *key,
 // layer 30 to 35 times a tree: one point per tree gives progress inside
 // FORS at the cost of k more screen updates.
 // Flags. SLH_STEPS_REDUNDANT signs as SLH_SIGN_REDUNDANT in steps (needs
-// SLH_HAVE_REDUNDANT), in one of two ways (SLH_REDUNDANT_PER_STEP):
-//  - 0, the whole signature: twice, the passes compared by their SHA-256
-//    and verified (SLH_HAVE_VERIFY) by the step that completes the second
-//    pass; 2 (k + d) or 2 (1 + d) steps. sig must
-//    be memory of the signer's world (SLH_MAX_SIG_BYTES): the unchecked
-//    passes are written there, and the caller of the signer gets a copy
-//    only after slh_sign_finish, so a faulty pass never leaves it.
-//  - 1, per unit (a FORS tree, a layer): each part of it (a FORS tree's
-//    secret leaf and path; a layer's WOTS+C counter, each WOTS chain value,
-//    then its auth path) computed twice into the session's scratch
-//    (SLH_SIGN_PART_MAX bytes), from two copies of the digest, FORS roots
-//    and signed node, compared, and only then written to sig, which may be
-//    the caller's buffer; k + d or 1 + d steps, each twice the work; no
-//    verification.
-// The default is neither: the per-root recomputation (SLH_WHOLE_UNIT_CHECK,
-// slh_config.h), two passes of k + d or 1 + d steps each, every unit of the
-// second compared with the first's digest before it is written to sig,
+// SLH_HAVE_REDUNDANT): the per-root recomputation (slh_config.h), two
+// passes of k + d or 1 + d steps each. The first pass keeps a digest of
+// each unit (a FORS tree, a layer) and writes nothing; every unit of the
+// second is compared with the first's digest before it is written to sig,
 // which may be the caller's buffer; with SLH_FINAL_VERIFY (on by default)
 // the step that completes the second pass verifies the finished signature,
 // read back from sig, before the session may release it.
@@ -266,11 +252,6 @@ typedef struct {
   uint32_t fors_done;
 } slh_sign_pass;
 
-// The largest part a redundant step stages: a FORS tree's secret leaf and
-// auth path (also more than a layer's auth path, a chain value or the WOTS+C
-// counter).
-#define SLH_SIGN_PART_MAX ((SLH_MAX_TREE_H + 1) * SLH_MAX_N)
-
 // The largest unit: a layer's WOTS+C counter, WOTS signature and auth path,
 // or a FORS tree's secret leaf and auth path.
 #define SLH_SIGN_UNIT_MAX                                    \
@@ -279,28 +260,10 @@ typedef struct {
        ? 4 + (SLH_MAX_WOTS_LEN + SLH_MAX_TREE_H) * SLH_MAX_N \
        : (SLH_MAX_TREE_H + 1) * SLH_MAX_N)
 
-#ifdef SLH_TEST_HOOKS
-// Host tests: the parts where the two computations differed, both
-// versions, so a test can tell a faulty part released from noise.
-typedef struct {
-  size_t off, len;
-  uint8_t a[SLH_SIGN_PART_MAX], b[SLH_SIGN_PART_MAX];
-} slh_test_part;
-#define SLH_TEST_PARTS 16
-extern slh_test_part slh_test_parts[SLH_TEST_PARTS];
-extern uint32_t slh_test_nparts;
-#endif
-
 typedef struct {
   const slh_params *p;
   slh_hash_ctx hc;
-  slh_sign_pass a;  // the pass (the first of two per unit, per step)
-#if SLH_HAVE_REDUNDANT && SLH_REDUNDANT_PER_STEP
-  slh_sign_pass b;  // the second, apart from the first
-#endif
-#if SLH_HAVE_REDUNDANT && (SLH_REDUNDANT_PER_STEP || SLH_WHOLE_PASS1_HASH)
-  uint8_t scratch[SLH_SIGN_PART_MAX];  // a part, until compared or hashed
-#endif
+  slh_sign_pass a;  // the pass in progress
   const uint8_t *top_cache;
   uint8_t *sig;
   size_t off;  // bytes of sig written
@@ -345,25 +308,17 @@ typedef struct {
   // releases cannot cancel one.
   uint8_t nonce[32];
 #endif
-#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
-  uint8_t first[32];    // SHA-256 of the first pass's signature
+#if SLH_HAVE_REDUNDANT
   uint8_t msg_sha[32];  // SHA-256 of the message, to tell it changed
   // SLH_STEPS_REDUNDANT: the second pass derives the message digest and
-  // the positions again from R (in sig), the message and pk_root, so the
-  // passes share none of them; the signature recomputation's last step
-  // verifies against pk_root (the per-root recomputation verifies nothing
-  // at the end: only the top layer's root is compared with pk_root).
+  // the positions again from R, the message and pk_root, so the passes
+  // share none of them.
   slh_msgv mv;  // the caller's message and prefix, until the session ends
-#if SLH_WHOLE_PASS1_HASH
-  SHA256_CTX run;  // the first pass: R and its parts so far
-#endif
-#if SLH_WHOLE_UNIT_CHECK
   // The first pass, per unit: the first bytes of its SHA-256 (slh_config.h
   // says why not all of them).
   uint8_t unit_sha[SLH_MAX_K + SLH_MAX_D][SLH_UNIT_SHA_LEN];
   uint8_t unit_buf[SLH_SIGN_UNIT_MAX];  // a unit, until compared
   uint8_t r[SLH_MAX_N];  // R, kept: the caller's buffer is theirs
-#endif
 #if SLH_R_TWICE
   // R derived again in pass 2 (slh_config.h): what it takes, the candidate
   // pass 1 found (grinding), and the difference, 0 when they agree.
@@ -444,13 +399,11 @@ void slh_fault_reset(void);
 void slh_sign_abort(slh_sign_session *s);
 
 // Points the session's output at the caller's buffer as given for this
-// step (single, per-step and per-unit modes, whose output is the
-// caller's). Refused (false) for a whole-signature redundant session,
-// which writes only to the signer's own buffer. The buffer is the whole
-// signature, the same bytes every step (at whatever address the caller
-// passes it): nothing is copied over, and with SLH_FINAL_VERIFY the last
-// step reads the finished signature back from it, so a buffer that lost
-// what earlier steps wrote gets the signature refused.
+// step. The buffer is the whole signature, the same bytes every step (at
+// whatever address the caller passes it): nothing is copied over, and with
+// SLH_FINAL_VERIFY the last step reads the finished signature back from
+// it, so a buffer that lost what earlier steps wrote gets the signature
+// refused.
 bool slh_sign_set_output(slh_sign_session *s, uint8_t *sig);
 
 // Key generation in steps, for progress as above: slh_keygen_begin
@@ -496,10 +449,7 @@ void slh_keygen_abort(slh_keygen_session *s);
 // concern: SLH_SIGN_REDUNDANT is the default (0) and the mode to ship;
 // the others are for benchmarks.
 typedef enum {
-  SLH_SIGN_REDUNDANT,  // two passes compared (SLH_HAVE_REDUNDANT); the
-                       // signature recomputation (SLH_REDUNDANCY_SIGNATURE)
-                       // then verifies when SLH_HAVE_VERIFY, the default
-                       // per-root recomputation does not
+  SLH_SIGN_REDUNDANT,  // two passes, each unit compared (SLH_HAVE_REDUNDANT)
   SLH_SIGN_VERIFIED,   // one pass, verified against PK.root before release
                        // (SLH_HAVE_VERIFY); not a fault countermeasure
   SLH_SIGN_FAST,       // one pass, no check: slh_sign
@@ -507,13 +457,11 @@ typedef enum {
 
 // slh_sign with the checks of mode. SLH_SIGN_REDUNDANT is the stepped
 // SLH_STEPS_REDUNDANT in one call: the passes are compared through their
-// SHA-256 digests, so it needs no second signature buffer. Returns the
-// signature length, or 0 with sig zeroed if signing or a check failed.
-// For SLH_SIGN_REDUNDANT, without SLH_REDUNDANT_PER_STEP, and
-// SLH_SIGN_VERIFIED, sig must be memory of the signer's world
-// (SLH_MAX_SIG_BYTES): the unchecked signature is written there first;
-// release a copy afterwards. With it, SLH_SIGN_REDUNDANT writes only
-// checked bytes to sig.
+// units' SHA-256 digests, so it needs no second signature buffer, and it
+// writes only checked bytes to sig. Returns the signature length, or 0
+// with sig zeroed if signing or a check failed. For SLH_SIGN_VERIFIED sig
+// must be memory of the signer's world (SLH_MAX_SIG_BYTES): the unchecked
+// signature is written there first; release a copy afterwards.
 size_t slh_sign_checked(const slh_params *p, const slh_hash_vt *vt,
                         slh_sign_mode mode, const slh_key *key,
                         const uint8_t *msg, size_t msg_len,

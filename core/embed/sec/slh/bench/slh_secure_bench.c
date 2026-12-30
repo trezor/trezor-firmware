@@ -160,17 +160,6 @@ typedef struct {
 
 static const uint8_t MSG[] = "SLH-DSA benchmark message";
 
-#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && !SLH_WHOLE_UNIT_CHECK
-// A checked signature (SLH_STEPS_REDUNDANT, the whole signature) is built
-// here, in this world's RAM, out of the caller's reach, and copied to the
-// caller's buffer only once checked: an unchecked, possibly faulty
-// signature never leaves this world. Per step (SLH_REDUNDANT_PER_STEP) the
-// signer writes only checked units, straight to the caller's buffer, as
-// does the whole-signature mode checked per unit (SLH_WHOLE_UNIT_CHECK).
-#define CHECKED_SIG 1
-static uint8_t g_checked_sig[SLH_MAX_SIG_BYTES];
-#endif
-
 // The stepped signature in progress (SLH_SECURE_OP_SIGN_BEGIN ..), in this
 // world's RAM: the caller can start, continue or end it, not change it.
 // The stepped key generation in progress shares its memory: one session
@@ -630,8 +619,7 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
   if (op == SLH_SECURE_OP_FEATURES) {
     return (SLH_HAVE_VERIFY ? SLH_SECURE_FEATURE_VERIFY : 0) |
            (SLH_HAVE_REDUNDANT ? SLH_SECURE_FEATURE_REDUNDANT : 0) |
-           SLH_SECURE_FEATURE_STEPS |
-           (SLH_REDUNDANT_PER_STEP ? SLH_SECURE_FEATURE_PER_STEP : 0);
+           SLH_SECURE_FEATURE_STEPS;
   }
   if (op == SLH_SECURE_OP_WHERE) return where();
   if (op == SLH_SECURE_OP_KAT) {
@@ -688,15 +676,8 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
     case SLH_SECURE_OP_SIGN_BEGIN: {
       key_load(&key, work, p);
       end_sessions();
-      uint8_t *out = sig;
-#if CHECKED_SIG
-      if (steps & SLH_STEPS_REDUNDANT) {
-        if (sig_len > sizeof(g_checked_sig)) break;
-        out = g_checked_sig;
-      }
-#endif
       if (slh_sign_begin(&g_steps, p, vt, &key, MSG, sizeof(MSG) - 1,
-                         key.pk_seed, no_cache ? NULL : cache, out, steps)) {
+                         key.pk_seed, no_cache ? NULL : cache, sig, steps)) {
         g_steps_id = (variant << 8 | params) + 1;
         ok = g_steps.total;
       }
@@ -738,17 +719,13 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
 
     case SLH_SECURE_OP_SIGN_STEP:
       if (g_steps_id == (variant << 8 | params) + 1) {
-        // The caller's buffer as given now (refused for a session writing
-        // to g_checked_sig).
+        // The caller's buffer as given now.
         slh_sign_set_output(&g_steps, sig);
         // The cache too (it is checked against PK.root before release).
         if (g_steps.top_cache != NULL) g_steps.top_cache = cache;
         int r = slh_sign_step(&g_steps);
         if (r < 0) {
           g_steps_id = 0;
-#if CHECKED_SIG
-          memzero(g_checked_sig, sizeof(g_checked_sig));
-#endif
         } else {
           ok = g_steps.done;
         }
@@ -757,24 +734,9 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
 
     case SLH_SECURE_OP_SIGN_FINISH:
       if (g_steps_id == (variant << 8 | params) + 1) {
-        bool redundant = g_steps.redundant;
-        size_t got = slh_sign_finish(&g_steps);
-        ok = got == sig_len;
-#if CHECKED_SIG
-        // Released only now, checked: an unfinished signature is wiped
-        // before the decision, which is made twice.
-        if (redundant && !ok) memzero(g_checked_sig, sizeof(g_checked_sig));
-        if (redundant && ok && got == sig_len) {
-          memcpy(sig, g_checked_sig, sig_len);
-        }
-        if (redundant) memzero(g_checked_sig, sizeof(g_checked_sig));
-#endif
-        (void)redundant;
+        ok = slh_sign_finish(&g_steps) == sig_len;
       } else if (g_steps_id != 0) {  // not a keygen's bytes
         slh_sign_abort(&g_steps);
-#if CHECKED_SIG
-        memzero(g_checked_sig, sizeof(g_checked_sig));
-#endif
       }
       g_steps_id = 0;
       break;
@@ -803,9 +765,6 @@ static bool sessions_open(void) { return g_steps_id != 0 || g_keygen_id != 0; }
 // word).
 static void end_all(void) {
   end_sessions();
-#if CHECKED_SIG
-  memzero(g_checked_sig, sizeof(g_checked_sig));
-#endif
   g_end_pending = 0;
   idle_rearm();  // none open: the timer stops
   // The store's marker is not cleared here (the timer's interrupt, a lock,

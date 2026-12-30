@@ -46,8 +46,8 @@ _C_FORS_ONCE = 0x200
 # SLH_SECURE_FLAG_NO_CACHE: a stepped signature rebuilding every tree.
 _C_NO_CACHE = 0x800
 # With STEPPED: as SLH_SIGN_REDUNDANT (SLH_SECURE_FLAG_REDUNDANT), checked
-# as the signer is built: the whole signature twice, compared and verified,
-# or each FORS tree and layer twice (SLH_REDUNDANCY_INTERLEAVED).
+# as the signer is built: two passes, each unit of the second compared with
+# the first's before it is released.
 REDUNDANT = 0x20000
 _C_REDUNDANT = 0x10000
 # Not passed down: with STEPPED, time every call apart too. The result is
@@ -56,7 +56,7 @@ _C_REDUNDANT = 0x10000
 # top tree.
 STEP_TIMES = 0x40000
 # What the signer's world is built with (slh_benchmark.features).
-_F_VERIFY, _F_REDUNDANT, _F_STEPS, _F_PER_STEP = 1, 2, 8, 0x20
+_F_VERIFY, _F_REDUNDANT, _F_STEPS = 1, 2, 8
 
 
 # The progress bar at its cheapest (measured): only the border redrawn, a
@@ -337,13 +337,12 @@ class SlhDsaBenchmark:
         self.op = op
         self.usb_stopped = bool(op & USB_STOPPED)
         self.where = _WHERE.get(slh_benchmark.where(variant, params, 0), "?")
-        self.per_step = bool(slh_benchmark.features(variant, params) & _F_PER_STEP)
 
     def screen(self) -> tuple[str, str]:
         # The operation first: the lines below it may not fit.
         what = _OP_LABELS[self.op & _OP_MASK]
         if self.op & REDUNDANT:
-            what += ", redundant per step" if self.per_step else ", redundant"
+            what += ", redundant"
         if self.op & PROGRESS:
             # The progress screen has room for two lines under the title.
             return (
@@ -381,8 +380,7 @@ class SlhDsaBenchmark:
             steps = (1 if once else k) + d
             if op & REDUNDANT:
                 begin |= _C_REDUNDANT
-                if not self.per_step:
-                    steps = 2 * steps  # two passes, compared in the last
+                steps = 2 * steps  # two passes
         times = op & STEP_TIMES
         t = utime.ticks_us()
         if self.layout is not None:

@@ -141,43 +141,12 @@
     "production builds sign redundantly only: SLH_HAVE_REDUNDANT and SLH_REQUIRE_REDUNDANT must be 1"
 #endif
 
-// Redundant computation, chosen by its name in the literature
-// (SLH_REDUNDANCY; with SLH_HAVE_REDUNDANT):
-//   SLH_REDUNDANCY_PER_ROOT (default): per-root recomputation. Two passes a
-//     pass apart; pass 1 keeps a digest per unit (FORS tree, layer: bytes of
-//     its SHA-256, SLH_UNIT_SHA_LEN below), pass 2 recomputes each unit and
-//     releases it only if it matches. Genet (TCHES 2023) with the per-root
-//     comparison of Castelnovi, Martinelli, Prest (PQCrypto 2018) and
-//     BIP 363.
-//   SLH_REDUNDANCY_SIGNATURE: signature recomputation. The whole signature
-//     twice in a buffer of the signer's world, compared at the end (Genet;
-//     RFC 9814, section 5).
-//   SLH_REDUNDANCY_SIGNATURE_HASHED: signature recomputation with pass 1
-//     only hashed (no first signature buffer).
-//   SLH_REDUNDANCY_INTERLEAVED: interleaved subtree recomputation. Each
-//     part twice, back to back (Castelnovi, Martinelli, Prest; BIP 363).
-// The code's own switches follow from it and are not set directly:
-// SLH_WHOLE_UNIT_CHECK (per root), SLH_WHOLE_PASS1_HASH (hashed),
-// SLH_REDUNDANT_PER_STEP (interleaved).
-#define SLH_REDUNDANCY_PER_ROOT 1
-#define SLH_REDUNDANCY_SIGNATURE 2
-#define SLH_REDUNDANCY_SIGNATURE_HASHED 3
-#define SLH_REDUNDANCY_INTERLEAVED 4
-#ifndef SLH_REDUNDANCY
-#define SLH_REDUNDANCY SLH_REDUNDANCY_PER_ROOT
-#endif
-#if SLH_REDUNDANCY < SLH_REDUNDANCY_PER_ROOT || \
-    SLH_REDUNDANCY > SLH_REDUNDANCY_INTERLEAVED
-#error \
-    "SLH_REDUNDANCY: SLH_REDUNDANCY_PER_ROOT, _SIGNATURE, _SIGNATURE_HASHED or _INTERLEAVED"
-#endif
-#if defined(SLH_REDUNDANT_PER_STEP) || defined(SLH_WHOLE_PASS1_HASH) || \
-    defined(SLH_WHOLE_UNIT_CHECK)
-#error "the redundancy mode is chosen by SLH_REDUNDANCY (SLH_REDUNDANCY_*)"
-#endif
-#define SLH_REDUNDANT_PER_STEP (SLH_REDUNDANCY == SLH_REDUNDANCY_INTERLEAVED)
-#define SLH_WHOLE_PASS1_HASH (SLH_REDUNDANCY == SLH_REDUNDANCY_SIGNATURE_HASHED)
-#define SLH_WHOLE_UNIT_CHECK (SLH_REDUNDANCY == SLH_REDUNDANCY_PER_ROOT)
+// The redundant computation (SLH_HAVE_REDUNDANT): per-root recomputation.
+// Two passes; pass 1 keeps a digest per unit (FORS tree, layer: bytes of
+// its SHA-256, SLH_UNIT_SHA_LEN below) and writes nothing, pass 2
+// recomputes each unit and writes it to the caller's buffer only if it
+// matches. Genet (TCHES 2023) with the per-root comparison of Castelnovi,
+// Martinelli, Prest (PQCrypto 2018) and BIP 363.
 
 // The per-root recomputation's last step verifies the finished signature
 // against PK.root (the caller's buffer, where its units are: trusted, and
@@ -191,7 +160,7 @@
 // a signature (T3W1, the HASH peripheral: about 7 ms for 128s); the
 // verifier is already there (SLH_HAVE_VERIFY).
 #ifndef SLH_FINAL_VERIFY
-#define SLH_FINAL_VERIFY (SLH_HAVE_VERIFY && SLH_WHOLE_UNIT_CHECK)
+#define SLH_FINAL_VERIFY SLH_HAVE_VERIFY
 #endif
 #if SLH_FINAL_VERIFY && !SLH_HAVE_VERIFY
 #error "SLH_FINAL_VERIFY needs the verifier (SLH_HAVE_VERIFY)"
@@ -209,9 +178,7 @@
 // a one-time pad). Cost: three keystream passes over the signature (about
 // 740 SHA-256 compressions for 128s), 64 bytes of session.
 #ifndef SLH_MASK_OUTPUT
-#define SLH_MASK_OUTPUT                                                 \
-  (SLH_FINAL_VERIFY && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && \
-   SLH_WHOLE_UNIT_CHECK)
+#define SLH_MASK_OUTPUT (SLH_FINAL_VERIFY && SLH_HAVE_REDUNDANT)
 #endif
 // R derived again (hardening.md, H2). R = PRF_msg(SK.prf, opt_rand, M) was
 // derived once; pass 2 and the verifier reuse it, so one fault that makes
@@ -231,12 +198,11 @@
 // leanSPHINCS-160, 2^20-2^23 kept leaves); 128s and SHRINCS take 2^45 to
 // 2^63.
 #ifndef SLH_R_TWICE
-#define SLH_R_TWICE                                 \
-  (SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && \
-   (SLH_HAVE_BONSAI || SLH_HAVE_LEANSPHINCS160))
+#define SLH_R_TWICE \
+  (SLH_HAVE_REDUNDANT && (SLH_HAVE_BONSAI || SLH_HAVE_LEANSPHINCS160))
 #endif
-#if SLH_R_TWICE && !(SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP)
-#error "SLH_R_TWICE needs a whole-signature redundant mode (its final check)"
+#if SLH_R_TWICE && !SLH_HAVE_REDUNDANT
+#error "SLH_R_TWICE needs the redundant computation (its second pass)"
 #endif
 // R derived a third time (hardening.md, H28). SLH_R_TWICE's two derivations
 // run the same instructions on the same inputs at two known moments (begin
@@ -270,9 +236,8 @@
 #error "SLH_R_THRICE adds a third derivation to SLH_R_TWICE's two"
 #endif
 
-#if SLH_MASK_OUTPUT && !(SLH_FINAL_VERIFY && SLH_HAVE_REDUNDANT && \
-                         !SLH_REDUNDANT_PER_STEP && SLH_WHOLE_UNIT_CHECK)
-#error "SLH_MASK_OUTPUT needs the per-root mode and its final verification"
+#if SLH_MASK_OUTPUT && !(SLH_FINAL_VERIFY && SLH_HAVE_REDUNDANT)
+#error "SLH_MASK_OUTPUT needs the final verification"
 #endif
 
 // How many bytes of each unit's SHA-256 the per-root recomputation keeps
@@ -431,17 +396,11 @@
 // (PQShield), "Attacking and Protecting SLH-DSA against Fault Injections",
 // IHP talk, Oct. 2024 (slides only:
 // https://tprest.github.io/pdf/slides/fault-ihp-2024.pdf), who shuffle every
-// independent operation; this is coarser: the FORS trees (modes that
-// release a tree by its place) and the chains of each WOTS signature.
+// independent operation; this is coarser: the FORS trees and the chains of
+// each WOTS signature.
 #ifndef SLH_SHUFFLE_FORS
-#define SLH_SHUFFLE_FORS \
-  (SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && !SLH_WHOLE_PASS1_HASH)
+#define SLH_SHUFFLE_FORS SLH_HAVE_REDUNDANT
 #endif
-// SLH_SHUFFLE_WOTS shuffles a WOTS signature signed whole: not in the
-// per-step mode (each chain a part of its own, computed twice back to
-// back, where the order would not move the second computation) nor the
-// first pass of SLH_WHOLE_PASS1_HASH; random delays cover those
-// (docs/core/misc/slh-countermeasures/shuffles.md).
 #ifndef SLH_SHUFFLE_WOTS
 #define SLH_SHUFFLE_WOTS 1
 #endif
@@ -456,9 +415,6 @@
 #endif
 #ifndef SLH_SHUFFLE_CHAINS
 #define SLH_SHUFFLE_CHAINS 1
-#endif
-#if SLH_SHUFFLE_FORS && (SLH_REDUNDANT_PER_STEP || SLH_WHOLE_PASS1_HASH)
-#error "SLH_SHUFFLE_FORS needs a mode that releases FORS trees by place"
 #endif
 // Each FORS tree built as the layer trees are (hardening.md H30, gaps.md
 // G32): cut into 2^5 subtrees built in a random order (each by the

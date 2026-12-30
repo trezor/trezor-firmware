@@ -69,8 +69,7 @@ Every SHA-2 backend gives the same keys and signatures.
   digest and without its FORS walk, BLAKE2s through trezor-crypto,
   `sha2-small`, progress by steps). Results and the trade-offs in
   [docs/tests/slh-benchmarks.md](../../../../docs/tests/slh-benchmarks.md).
-- **Redundancy**: per-root recomputation by default; signature
-  recomputation and interleaved subtree recomputation as options.
+- **Redundancy**: per-root recomputation (`SLH_HAVE_REDUNDANT`).
 - **Hardening**: comparison hardening, FORS and WOTS shuffles (on);
   random delays (off).
 

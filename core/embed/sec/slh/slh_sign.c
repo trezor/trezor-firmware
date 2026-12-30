@@ -612,34 +612,6 @@ static bool wots_sign(const slh_params *p, const slh_hash_ctx *hc,
   return true;
 }
 
-#if SLH_HAVE_REDUNDANT && (SLH_REDUNDANT_PER_STEP || SLH_WHOLE_PASS1_HASH)
-// WOTS chain i's value at its digit, as wots_sign computes each, from its
-// secret in this world's memory: per step, one chain is staged at a time.
-static void wots_chain(const slh_params *p, const slh_hash_ctx *hc,
-                       unsigned layer, uint64_t tree, uint32_t keypair,
-                       unsigned i, uint8_t digit, uint8_t *out) {
-  slh_adrs sk, a;
-  wots_adrs(hc, &sk, SLH_ADRS_WOTS_PRF, layer, tree, keypair);
-  wots_adrs(hc, &a, SLH_ADRS_WOTS_HASH, layer, tree, keypair);
-  uint8_t v[SLH_MAX_N];
-  if (BULK(p) && hc->vt->prf_begin != NULL) {
-    // Bulk secrets come from one stream: chain i's is its output i.
-    slh_stream ps;
-    hc->vt->prf_begin(&ps, hc, &sk);
-    for (unsigned c = 0; c <= i; c++) hc->vt->prf_next(&ps, v);
-    memzero(&ps, sizeof(ps));
-  } else {
-    slh_adrs_set_word(&sk, 2, i);
-    slh_prf(hc, v, &sk);
-  }
-  slh_adrs_set_word(&a, 2, i);
-  JITTER(hc, 1);
-  slh_chain(hc, v, v, &a, 0, digit);
-  memcpy(out, v, p->n);
-  memzero(v, sizeof(v));
-}
-#endif
-
 #if WOTSC_FIRST
 // 0 when the WOTS+C encoding enc is acceptable (its first WOTSC_ZERO bits
 // zero, its digits summing to WOTSC_SUM), all ones otherwise. Written apart
@@ -1697,9 +1669,8 @@ static size_t sign_checked_body(const slh_params *p, const slh_hash_vt *vt,
       (mode == SLH_SIGN_REDUNDANT && !SLH_HAVE_REDUNDANT)) {
     return 0;
   }
-  // SLH_SIGN_REDUNDANT is the stepped redundant signature: two passes
-  // compared (whole, then verified with SLH_HAVE_VERIFY; or per unit with
-  // SLH_REDUNDANT_PER_STEP).
+  // SLH_SIGN_REDUNDANT is the stepped redundant signature: two passes,
+  // each unit compared.
   size_t len = sign_steps(
       p, vt, key, mv, opt_rand, top_cache, sig,
       mode == SLH_SIGN_REDUNDANT ? SLH_STEPS_REDUNDANT : SLH_STEPS_FORS_TREES);

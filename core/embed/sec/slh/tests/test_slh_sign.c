@@ -73,9 +73,8 @@ static bool zero_or(const uint8_t *sig, const uint8_t *good, size_t len) {
 }
 
 // Stepped redundant signing with a fault at hash call `at`: whether the
-// caller's buffer ever held a byte other than the plain signature's (with
-// SLH_REDUNDANT_PER_STEP, checked after every step; otherwise sig is the
-// signer's own buffer and only the end counts), and the step result.
+// caller's buffer ever held a byte other than the plain signature's
+// (checked after every step), and the step result.
 static bool stepped_released(const slh_params *p, const slh_key *key,
                              const uint8_t *msg, size_t msg_len,
                              const uint8_t *opt, const uint8_t *good,
@@ -96,7 +95,7 @@ static bool stepped_released(const slh_params *p, const slh_key *key,
   while (r == 1) {
     r = slh_sign_step(&st);
     (*steps)++;
-#if SLH_REDUNDANT_PER_STEP
+#if !SLH_MASK_OUTPUT
     // What the caller can read between steps.
     for (size_t j = 0; j < len; j++) {
       released |= sig[j] != 0 && sig[j] != good[j];
@@ -113,9 +112,8 @@ static bool stepped_released(const slh_params *p, const slh_key *key,
 
 // One fault per signature at fractions of its hash calls: the fast path
 // releases a faulty signature that, off the signing path, still verifies;
-// the redundant path (either way, SLH_REDUNDANT_PER_STEP) releases nothing
-// but the plain signature, and catches faults on the state a step hands to
-// the next.
+// the redundant path releases nothing but the plain signature, and catches
+// faults on the state a step hands to the next.
 static int fault_test(void) {
   int failed = 0;
   const slh_params *p = &FAULT_SET;
@@ -143,11 +141,10 @@ static int fault_test(void) {
   bool released = stepped_released(p, &key, msg, sizeof(msg), seed, good, len,
                                    UINT64_MAX, sig, &r, &steps);
   uint64_t rcalls = g_calls;
-  unsigned want = SLH_REDUNDANT_PER_STEP ? p->k + p->d : 2 * (p->k + p->d);
+  unsigned want = 2 * (p->k + p->d);
   bool ok = !released && r == 0 && steps == want &&
             memcmp(sig, good, len) == 0 && rcalls + 1 >= 2 * calls;  // R once
-  printf("redundant (%s): %u steps, %llu hash calls (plain %llu): %s\n",
-         SLH_REDUNDANT_PER_STEP ? "per step" : "whole signature", steps,
+  printf("redundant: %u steps, %llu hash calls (plain %llu): %s\n", steps,
          (unsigned long long)rcalls, (unsigned long long)calls,
          ok ? "same signature" : "FAIL");
   failed += !ok;
@@ -165,7 +162,7 @@ static int fault_test(void) {
     bool verifies = slh_verify(p, &fault_vt, key.pk_seed, key.pk_root, msg,
                                sizeof(msg), sig, l);
     // The same fraction of the redundant run's calls, so the fault lands
-    // in either pass (per step: in either computation of a unit).
+    // in either pass.
     uint64_t rat = rcalls * permille[i] / 1000;
     bool rel = stepped_released(p, &key, msg, sizeof(msg), seed, good, len, rat,
                                 sig, &r, &steps);
@@ -193,8 +190,8 @@ static int fault_test(void) {
   }
   // A fault on state a step hands to the next, stored once per pass: the
   // digest (FORS leaf indices) after begin, the node the next layer signs
-  // after the FORS steps. The other pass keeps its own copy (per step) or
-  // derives it again (whole signature), so the passes differ.
+  // after the FORS steps. The other pass derives it again, so the passes
+  // differ.
   for (int what = 0; what < 2; what++) {
     slh_sign_session st;
     memset(sig, 0, len);
@@ -210,10 +207,6 @@ static int fault_test(void) {
       if (what == 0 && s2 == 0) st.a.digest[0] ^= 0x80;
       if (what == 1 && s2 == p->k) st.a.node[0] ^= 0x01;
       r = slh_sign_step(&st);
-#if SLH_REDUNDANT_PER_STEP
-      for (size_t j = 0; j < len; j++)
-        leaked |= sig[j] != 0 && sig[j] != good[j];
-#endif
     }
     size_t l = slh_sign_finish(&st);
     bool sok = r == -1 && l == 0 && !leaked && zero_or(sig, good, len);
@@ -244,11 +237,6 @@ static int fault_test(void) {
           if (what == 0) st.step--;
           if (what == 1) st.a.unit--;
         }
-#if SLH_REDUNDANT_PER_STEP
-        for (size_t j = 0; j < len + 1024; j++) {
-          leaked |= sig[j] != 0 && (j >= len || sig[j] != good[j]);
-        }
-#endif
       }
       size_t l = slh_sign_finish(&st);
       for (size_t j = 0; j < len + 1024; j++) {
@@ -273,7 +261,6 @@ static int fault_test(void) {
 // leak may occur; without them the test reports what leaks.
 extern uint32_t slh_test_skip, slh_test_hits;
 
-#if !SLH_REDUNDANT_PER_STEP
 // Units of a signature in order: R, k FORS trees, d layers.
 static size_t unit_len(const slh_params *p, unsigned u) {
   if (u == 0) return p->n;
@@ -300,38 +287,6 @@ static int classify(const slh_params *p, const uint8_t *got,
   }
   return worst;
 }
-#endif
-
-#if SLH_REDUNDANT_PER_STEP
-// Per step: 2 if a part released equals a faulty computation's bytes (the
-// signer recorded both versions of every part they differed on), 1 if
-// anything else differs from the good signature (noise), 0 if nothing.
-static int classify_parts(const slh_params *p, const uint8_t *got,
-                          const uint8_t *good) {
-  int worst = 0;
-  for (uint32_t t = 0; t < slh_test_nparts; t++) {
-    const slh_test_part *r = &slh_test_parts[t];
-    const uint8_t *g = got + r->off, *ok = good + r->off;
-    bool a_faulty = memcmp(r->a, ok, r->len) != 0;
-    bool b_faulty = memcmp(r->b, ok, r->len) != 0;
-    if ((a_faulty && memcmp(g, r->a, r->len) == 0) ||
-        (b_faulty && memcmp(g, r->b, r->len) == 0)) {
-      worst = 2;
-    }
-  }
-  if (worst == 0) {
-    size_t len = slh_sig_bytes(p);
-    for (size_t i = 0; i < len; i++) {
-      if (got[i] != 0 && got[i] != good[i]) {
-        worst = 1;
-        break;
-      }
-    }
-  }
-  return worst;
-}
-#define classify(p, got, good) classify_parts(p, got, good)
-#endif
 
 static int two_fault_test(void) {
   int failed = 0;
@@ -376,7 +331,6 @@ static int two_fault_test(void) {
   static const unsigned permille[] = {50, 300, 700, 950};
   for (size_t mi = 0; mi < sizeof(modes) / sizeof(*modes); mi++) {
     uint32_t skip = modes[mi].skip;
-    if (modes[mi].second && !SLH_WHOLE_UNIT_CHECK) continue;
     int worst = 0, caught = 0;
     slh_test_hits = 0;
     for (size_t i = 0; i < sizeof(permille) / sizeof(*permille); i++) {
@@ -385,13 +339,9 @@ static int two_fault_test(void) {
       slh_sign_session st;
       memset(sig, 0, len);
       g_calls = 0;
-      // In the first computation: per step, half the run's calls are A's
-      // (B skipped or not); whole signature, the first pass's.
+      // In the first pass's calls, or the second's.
       g_fault_at = (modes[mi].second ? calls : 0) + calls * permille[i] / 1000;
       slh_test_skip = skip;
-#if SLH_REDUNDANT_PER_STEP
-      slh_test_nparts = 0;
-#endif
       int r =
           slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed, NULL,
                          sig, SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT)
@@ -400,10 +350,8 @@ static int two_fault_test(void) {
       int seen = 0;
       while (r == 1) {
         r = slh_sign_step(&st);
-#if SLH_REDUNDANT_PER_STEP || SLH_WHOLE_UNIT_CHECK
         int c = classify(p, sig, good);  // the caller's buffer, every step
         if (c > seen) seen = c;
-#endif
       }
       size_t l = slh_sign_finish(&st);
       slh_test_skip = 0;
@@ -421,11 +369,7 @@ static int two_fault_test(void) {
     // The hooks acted: the second fault was injected.
     bool hit = (slh_test_hits & skip) == skip;
     ok = ok && hit;
-    printf("two faults (%s, %s): %s; %d of 4 caught  %s\n",
-           SLH_REDUNDANT_PER_STEP ? "per step"
-           : SLH_WHOLE_UNIT_CHECK ? "whole signature, per unit"
-                                  : "whole signature",
-           modes[mi].what,
+    printf("two faults (%s): %s; %d of 4 caught  %s\n", modes[mi].what,
            worst == 2 ? "LEAKS a faulty output"
                       : (worst == 1 ? "noise released" : "nothing released"),
            caught, hit ? (ok ? "ok" : "FAIL") : "FAIL (hook did not act)");
@@ -464,7 +408,7 @@ static int two_fault_test(void) {
   return failed;
 }
 
-#if SLH_HAVE_REDUNDANT && (SLH_WHOLE_UNIT_CHECK || SLH_REDUNDANT_PER_STEP)
+#if SLH_HAVE_REDUNDANT
 // The release path's refusals, each by its own cause, and how each is
 // counted: a copy that differs from what was compared (hook 8), a unit of
 // the second pass that differs from the first's, a first-pass digest over
@@ -505,7 +449,6 @@ static int release_checks_test(void) {
        SLH_HARDEN_COPY || SLH_COUNT_REFUSALS, !SLH_HARDEN_COPY},
 #endif
       {"the second pass's unit differs", 0, true, false, 1, false},
-#if SLH_WHOLE_UNIT_CHECK
       {"a digest over fewer bytes", 16, false, false, 1, false},
 #if !SLH_COUNT_REFUSALS
       {"the message changed between the passes", 0, false, true, 0, false},
@@ -519,7 +462,6 @@ static int release_checks_test(void) {
       {"a released unit changed past its checks", 32, false, false,
        SLH_COUNT_REFUSALS, true},
 #endif
-#endif
   };
   for (size_t c = 0; c < sizeof(cases) / sizeof(*cases); c++) {
     slh_fault_reset();
@@ -527,10 +469,7 @@ static int release_checks_test(void) {
     slh_test_hits = 0;
     memset(sig, 0, len);
     g_calls = 0;
-    // (Per step the passes interleave: halfway is in either.)
-    g_fault_at = cases[c].fault2
-                     ? (SLH_REDUNDANT_PER_STEP ? calls : calls + calls / 2)
-                     : UINT64_MAX;
+    g_fault_at = cases[c].fault2 ? calls + calls / 2 : UINT64_MAX;
     slh_test_skip = cases[c].skip;
     slh_sign_session st;
     int r =
@@ -570,7 +509,7 @@ static int release_checks_test(void) {
 }
 #endif
 
-#if SLH_HAVE_REDUNDANT && SLH_WHOLE_UNIT_CHECK && SLH_DECODE_TWICE
+#if SLH_HAVE_REDUNDANT && SLH_DECODE_TWICE
 // The same fault in every computation of a signature (both passes and the
 // final verification), as a fault whose result depends only on its inputs
 // repeats (docs/core/misc/slh-countermeasures/attacks.md): the checksum's
@@ -637,7 +576,7 @@ static int repeat_fault_test(void) {
 }
 #endif
 
-#if SLH_SHUFFLE_FORS && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
+#if SLH_SHUFFLE_FORS && SLH_HAVE_REDUNDANT
 // The second pass's draw of the FORS order skipped (hook 32768): the
 // session still held pass 1's order, a valid one, and pass 2 built its
 // trees in it, so the same fault at the same moment of both passes met the
@@ -741,14 +680,6 @@ static int order_fault_test(void) {
         (cases[c].plain && SLH_REQUIRE_REDUNDANT)) {
       continue;
     }
-    // Redundant passes that sign the WOTS chains part by part, in index
-    // order, draw no WOTS order: both passes in the per-step mode, the
-    // first with SLH_WHOLE_PASS1_HASH.
-    if (kind == 2 && !cases[c].plain &&
-        (SLH_REDUNDANT_PER_STEP ||
-         (SLH_WHOLE_PASS1_HASH && !cases[c].second))) {
-      continue;
-    }
     slh_fault_reset();
     STORE_WIPE();
     memset(sig, 0, len);
@@ -756,13 +687,11 @@ static int order_fault_test(void) {
     slh_test_draw_raw = kind == 0;
     slh_test_order = kind == 4 ? 0 : kind;
     // The second pass's first order: FORS the second drawn, WOTS the one
-    // after the first pass's d layers (the first, where the first pass
-    // draws none: SLH_WHOLE_PASS1_HASH), a tree's the one after the first
-    // pass's trees (the per-step mode interleaves the passes: some order
-    // of either).
+    // after the first pass's d layers, a tree's the one after the first
+    // pass's trees.
     slh_test_order_at = !cases[c].second ? 1
                         : kind == 1      ? 2
-                        : kind == 2 ? (SLH_WHOLE_PASS1_HASH ? 1 : p->d + 1u)
+                        : kind == 2      ? p->d + 1u
                         : kind == 5 ? p->k + 1u  // a tree's one order a pass
                                     : frames + 1;
     slh_test_stride_at = kind != 4 ? 0 : !cases[c].second ? 1 : leaves + 1;
@@ -949,7 +878,7 @@ static int layer_order_test(void) {
 }
 #endif
 
-#if SLH_COUNT_REFUSALS && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
+#if SLH_COUNT_REFUSALS && SLH_HAVE_REDUNDANT
 // SLH_COUNT_REFUSALS: a refusal counts whatever its cause, the caller's
 // changed message too; a wrong top cache is refused at begin, uncounted; a
 // redundant session finished before its last step counts; a completed
@@ -1051,7 +980,7 @@ uint32_t slh_memory_end(void) {
   return e;
 }
 
-#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
+#if SLH_HAVE_REDUNDANT
 // A stepped redundant signature of `at` windows' error (UINT32_MAX: none),
 // optionally with flags raised between its steps or a one-shot signature
 // run between them; the length finish returned.
@@ -1206,7 +1135,7 @@ static int memory_window_test(void) {
 #endif
 
 #if SLH_MASK_OUTPUT
-#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_MASK_OUTPUT
+#if SLH_HAVE_REDUNDANT && SLH_MASK_OUTPUT
 // hardening.md H26, the mask key: a session whose draw is skipped (skip
 // 4096: the seed left as poison) or whose seed is not absorbed in one of the
 // two derivations (skip 8192) is refused at begin and counted; a normal
@@ -1444,7 +1373,7 @@ static int release_gate_test(void) {
 }
 #endif
 
-#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_HAVE_VERIFY
+#if SLH_HAVE_REDUNDANT && SLH_HAVE_VERIFY
 // hardening.md H2: the first derivation of R skipped (R a constant, the
 // poison's). With SLH_R_TWICE pass 2's derivation differs: refused and
 // counted. Without it the signature is valid and released: the gap.
@@ -1619,7 +1548,7 @@ static int r_thrice_test(void) {
 }
 #endif
 
-#if SLH_HARDEN_LOCKOUT && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
+#if SLH_HARDEN_LOCKOUT && SLH_HAVE_REDUNDANT
 // hardening.md H3: the lockout is read again as a word at begin and at every
 // step. A locked signer whose begin branch is skipped still refuses; a
 // session whose step finds the lockout reached (another signature's
@@ -1687,8 +1616,7 @@ static int lockout_test(void) {
 }
 #endif
 
-#if SLH_HAVE_REDUNDANT && SLH_WHOLE_UNIT_CHECK && !SLH_REDUNDANT_PER_STEP && \
-    !SLH_COUNT_REFUSALS
+#if SLH_HAVE_REDUNDANT && !SLH_COUNT_REFUSALS
 // hardening.md H4, H6, H7: what the caller changes is told before the work that
 // could be faulted, and refused uncounted; a mismatch after that counts. A
 // message changed after the pass switch does not excuse a pass-2 fault; a
@@ -1762,7 +1690,7 @@ static int caller_changes_test(void) {
 }
 #endif
 
-#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_WHOLE_UNIT_CHECK
+#if SLH_HAVE_REDUNDANT
 // The layer trees (hardening.md H21), each case a redundant signature:
 //   A. the store of the first H call of layer 0's outermost cut level
 //      skipped in every computation (repeat bit 8): the parents are written
@@ -1898,8 +1826,7 @@ static int layer_routes_test(void) {
 }
 #endif
 
-#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_WHOLE_UNIT_CHECK && \
-    SLH_SHUFFLE_SUBTREES
+#if SLH_HAVE_REDUNDANT && SLH_SHUFFLE_SUBTREES
 // The FORS trees (hardening.md H30, gaps.md G32), 16 redundant signatures a
 // case, the fault at a fixed point of each pass's first FORS tree:
 //   a. the first subtree it builds gets a wrong root (repeat bit 1024): the
@@ -1976,8 +1903,7 @@ static int fors_routes_test(void) {
 }
 #endif
 
-#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_WHOLE_UNIT_CHECK && \
-    SLH_FINAL_VERIFY
+#if SLH_HAVE_REDUNDANT && SLH_FINAL_VERIFY
 // The root-hash route (gaps.md G4 and G23; hardening.md H29): the last hash
 // a root comes from sits at a fixed point of its unit that no order moves,
 // and the verifier makes it with the same code, so the same fault in pass
@@ -2060,8 +1986,7 @@ static int root_hash_test(void) {
 }
 #endif
 
-#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_WHOLE_UNIT_CHECK && \
-    SLH_FINAL_VERIFY && SLH_HAVE_BONSAI
+#if SLH_HAVE_REDUNDANT && SLH_FINAL_VERIFY && SLH_HAVE_BONSAI
 // The WOTS+C encoding's input (hardening.md H32): the search
 // and the verifier each copied the value to sign once into the input of
 // the encoding hash, so that copy not made in pass 1, pass 2 and the
@@ -2275,8 +2200,7 @@ static int wotsc_first_test(void) {
         "keys wrong (%u with c1 < 256, %u past 257)  %s\n",
         p->name, mismatch, built, bad, keys, low, over, sok ? "ok" : "FAIL");
     ok &= sok;
-#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && \
-    ((SLH_WHOLE_UNIT_CHECK && SLH_FINAL_VERIFY) || !SLH_WHOLE_UNIT_CHECK)
+#if SLH_HAVE_REDUNDANT && SLH_FINAL_VERIFY
     // A signature whose first acceptable counters were passed over.
     static uint8_t sig[SLH_MAX_SIG_BYTES];
     uint8_t kseed[3 * SLH_MAX_N];
@@ -2389,7 +2313,7 @@ static int params_test(void) {
       c3 ? "refused, counted" : "NOT REFUSED OR NOT COUNTED",
       c1 && c2 && c3 ? "ok" : "FAIL");
   ok &= c1 && c2 && c3;
-#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_HAVE_VERIFY
+#if SLH_HAVE_REDUNDANT && SLH_HAVE_VERIFY
   // Past begin's checks: the session's set swapped for one differing in
   // a field PK.root does not depend on (k), its inverse kept. The passes
   // and the verifier then agree; the final check's digest is what refuses.
@@ -2734,25 +2658,25 @@ int main(int argc, char **argv) {
   if (only == NULL || strcmp(only, "fault") == 0) {
     failed += fault_test();
     failed += two_fault_test();
-#if SLH_HAVE_REDUNDANT && (SLH_WHOLE_UNIT_CHECK || SLH_REDUNDANT_PER_STEP)
+#if SLH_HAVE_REDUNDANT
     failed += release_checks_test();
-#if SLH_HAVE_REDUNDANT && SLH_WHOLE_UNIT_CHECK && SLH_DECODE_TWICE
+#if SLH_HAVE_REDUNDANT && SLH_DECODE_TWICE
     failed += repeat_fault_test();
 #endif
 #endif
-#if SLH_COUNT_REFUSALS && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
+#if SLH_COUNT_REFUSALS && SLH_HAVE_REDUNDANT
     failed += count_refusals_test();
 #endif
-#if SLH_MEMORY_CHECK && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
+#if SLH_MEMORY_CHECK && SLH_HAVE_REDUNDANT
     failed += memory_window_test();
 #endif
 #if SLH_MASK_OUTPUT
     failed += mask_test();
 #endif
-#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_MASK_OUTPUT
+#if SLH_HAVE_REDUNDANT && SLH_MASK_OUTPUT
     failed += mask_key_test();
 #endif
-#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_HAVE_VERIFY
+#if SLH_HAVE_REDUNDANT && SLH_HAVE_VERIFY
     failed += r_twice_test();
 #endif
 #if SLH_R_TWICE && SLH_HAVE_VERIFY
@@ -2761,22 +2685,19 @@ int main(int argc, char **argv) {
 #if SLH_MASK_OUTPUT && SLH_R_TWICE && SLH_MEMORY_CHECK && !SLH_COUNT_REFUSALS
     failed += release_gate_test();
 #endif
-#if SLH_HARDEN_LOCKOUT && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
+#if SLH_HARDEN_LOCKOUT && SLH_HAVE_REDUNDANT
     failed += lockout_test();
 #endif
-#if SLH_HAVE_REDUNDANT && SLH_WHOLE_UNIT_CHECK && !SLH_REDUNDANT_PER_STEP && \
-    !SLH_COUNT_REFUSALS
+#if SLH_HAVE_REDUNDANT && !SLH_COUNT_REFUSALS
     failed += caller_changes_test();
 #endif
-#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_WHOLE_UNIT_CHECK
+#if SLH_HAVE_REDUNDANT
     failed += layer_routes_test();
 #endif
-#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_WHOLE_UNIT_CHECK && \
-    SLH_SHUFFLE_SUBTREES
+#if SLH_HAVE_REDUNDANT && SLH_SHUFFLE_SUBTREES
     failed += fors_routes_test();
 #endif
-#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_WHOLE_UNIT_CHECK && \
-    SLH_FINAL_VERIFY
+#if SLH_HAVE_REDUNDANT && SLH_FINAL_VERIFY
     failed += root_hash_test();
 #if SLH_HAVE_BONSAI
     failed += wotsc_input_test();
@@ -2787,7 +2708,7 @@ int main(int argc, char **argv) {
     (SLH_HAVE_BONSAI || SLH_HAVE_LEANSPHINCS160)
     failed += wotsc_first_test();
 #endif
-#if SLH_SHUFFLE_FORS && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
+#if SLH_SHUFFLE_FORS && SLH_HAVE_REDUNDANT
     failed += fors_redraw_test();
 #endif
 #if SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES || \

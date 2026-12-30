@@ -217,15 +217,10 @@ static bool prune_up(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
                      uint64_t tree, uint8_t *root, uint8_t *auth);
 
 // WOTS: the chain lengths for msg (WOTS+C: grinding the counter into ctr),
-// one chain (the part-by-part modes), a whole signature.
+// a whole signature.
 static bool wots_digits(const slh_params *p, const slh_hash_ctx *hc,
                         unsigned layer, uint64_t tree, uint32_t keypair,
                         const uint8_t *msg, uint8_t *ctr, uint8_t *digits);
-#if SLH_HAVE_REDUNDANT && (SLH_REDUNDANT_PER_STEP || SLH_WHOLE_PASS1_HASH)
-static void wots_chain(const slh_params *p, const slh_hash_ctx *hc,
-                       unsigned layer, uint64_t tree, uint32_t keypair,
-                       unsigned i, uint8_t digit, uint8_t *out);
-#endif
 static bool wots_sign(const slh_params *p, const slh_hash_ctx *hc,
                       unsigned layer, uint64_t tree, uint32_t keypair,
                       const uint8_t *msg, uint8_t *sig);

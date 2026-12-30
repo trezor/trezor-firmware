@@ -139,9 +139,8 @@ int main(int argc, char **argv) {
         ok &= memcmp(kg, w, sig_off) == 0;  // key and cache
         free(kg);
       }
-      // Redundant signing in steps: the same signature, 2 (1 + d) steps
-      // (whole signature) or 1 + d (per step); refused in a build without
-      // the redundant computation.
+      // Redundant signing in steps: the same signature, 2 (1 + d) steps;
+      // refused in a build without the redundant computation.
       if (!SLH_HAVE_REDUNDANT) {
         ok &= slh_bench_local(SLH_SECURE_OP_SIGN_BEGIN |
                                   SLH_SECURE_FLAG_FORS_ONCE |
@@ -160,8 +159,7 @@ int main(int argc, char **argv) {
           steps++;
           if (d == 0) break;
         }
-        unsigned want =
-            SLH_REDUNDANT_PER_STEP ? 1u + plist[p]->d : 2u * (1 + plist[p]->d);
+        unsigned want = 2u * (1 + plist[p]->d);
         ok &= total != 0 && done == total && steps == want;
         ok &= slh_bench_local(SLH_SECURE_OP_SIGN_FINISH, v, p, w, need) == 1;
         ok &= memcmp(full, w + sig_off, need - sig_off) == 0;
