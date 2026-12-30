@@ -50,33 +50,18 @@ static const char *const variant_names[SLH_SECURE_VARIANT_COUNT] = {
     "sha2-small",
     "keccak",
     "keccak-c",
-    "rust-sha2",
-    "rust-blake2",
-    "rust-keccak-c",
-    "rust-sha2-hw",
-    "rust-keccak",
-    "rust-shake",
 #if SLH_HASH_BLAKE2S
     [SLH_SECURE_BLAKE2S] = "blake2s",
-    [SLH_SECURE_RUST_BLAKE2S] = "rust-blake2s",
 #endif
 #if SLH_KECCAK_RUNTIME
     [SLH_SECURE_KECCAK_IMPL_FIRST] = "keccak-tc",
     "keccak-c-tc",
-    "rust-keccak-tc",
-    "rust-keccak-c-tc",
     "keccak-mldsa",
     "keccak-c-mldsa",
-    "rust-keccak-mldsa",
-    "rust-keccak-c-mldsa",
     "keccak-xkcp",
     "keccak-c-xkcp",
-    "rust-keccak-xkcp",
-    "rust-keccak-c-xkcp",
     "keccak-eth",
     "keccak-c-eth",
-    "rust-keccak-eth",
-    "rust-keccak-c-eth",
 #endif
 };
 
@@ -91,15 +76,8 @@ static const uint8_t variant_family[SLH_SECURE_VARIANT_COUNT] = {
     0,
     3,
     4,
-    0,
-    2,
-    4,
-    0,
-    3,
-    1,
 #if SLH_HASH_BLAKE2S
     [SLH_SECURE_BLAKE2S] = 5,
-    5,
 #endif
 #if SLH_KECCAK_RUNTIME
     [SLH_SECURE_KECCAK_IMPL_FIRST] = 3,
@@ -110,27 +88,8 @@ static const uint8_t variant_family[SLH_SECURE_VARIANT_COUNT] = {
     4,
     3,
     4,
-    3,
-    4,
-    3,
-    4,
-    3,
-    4,
-    3,
-    4,
 #endif
 };
-
-// The Rust signer's variants: the ids from rust-sha2 on (the C signer's
-// BLAKE2s variant, added later, has an id after them).
-#if SLH_HASH_BLAKE2S
-#define IS_RUST_VARIANT(v)                                          \
-  ((v) >= SLH_SECURE_RUST_SHA2 && (v) < SLH_SECURE_VARIANT_COUNT && \
-   (v) != SLH_SECURE_BLAKE2S)
-#else
-#define IS_RUST_VARIANT(v) \
-  ((v) >= SLH_SECURE_RUST_SHA2 && (v) < SLH_SECURE_VARIANT_COUNT)
-#endif
 
 #if SLH_HASH_BLAKE2S
 // SLH-BLAKE2s is the two FIPS 205 sets (the backend would compute any set
@@ -249,12 +208,6 @@ typedef struct {
 
 #include "slh_secure_bench_official.h"
 
-#if SLH_RUST
-#include <sec/slh_rust.h>
-
-#include "slh_bench_vectors.h"
-#endif
-
 static const uint8_t MSG[] = "SLH-DSA benchmark message";
 
 #if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && !SLH_WHOLE_UNIT_CHECK
@@ -272,23 +225,10 @@ static uint8_t g_checked_sig[SLH_MAX_SIG_BYTES];
 // world's RAM: the caller can start, continue or end it, not change it.
 // The stepped key generation in progress shares its memory: one session
 // at a time, the ID saying which (starting either ends the other).
-#if SLH_SHARED_SESSIONS
-// With the Rust signer in the image, its sessions share the room too: the
-// glue defines it, of the larger's size (sec/src/slh_rust.rs, which has
-// slh_c_sessions' size from this header), and reads it only while it owns
-// it. The owner word, outside the room: 0 here (none, or this signer's),
-// the glue's mark while its sessions are there; whoever takes the room
-// finds it zeroed.
-#include "slh_secure_sessions.h"
-extern slh_c_sessions slh_session_room;
-extern uint32_t slh_session_room_owner;
-#define g_session slh_session_room
-#else
 static union {
   slh_sign_session sign;
   slh_keygen_session keygen;
 } g_session;
-#endif
 #define g_steps g_session.sign
 #define g_keygen g_session.keygen
 static uint32_t g_steps_id;  // variant and parameter set + 1; 0: none
@@ -312,12 +252,6 @@ static void end_sessions(void) {
   g_steps_id = 0;
   g_keygen_id = 0;
   memzero(&g_session, sizeof(g_session));
-#if SLH_SHARED_SESSIONS
-  // The room is this signer's (or nobody's) from here: the Rust glue
-  // zeroes all of it before it reads it again. Its own sessions were ended
-  // before (end_rust_sessions comes first wherever both are called).
-  slh_session_room_owner = 0;
-#endif
 }
 
 static void fixed_seed(uint8_t *seed, size_t len) {
@@ -588,17 +522,16 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
 // goes. Measured in Unicorn (tests/stack_scrub_unicorn.py, which also checks
 // that nothing is left), a single-pass signature in T3W1 secmon reaches
 // 7.3 KB below this entry with the default sets, 10.4 KB (Bonsai) in the
-// CI's four-scheme build and 8.7 KB (128s) in a build with 128f, the C and
-// the Rust signer alike; a redundant one 7.2 KB; a fixed 6 KB scrub left the
-// deepest frames. On the host (tests, the emulator) the stack is not ours
-// to clear: SLH_STACK_SCRUB bytes, over that worst case. In an embedded
-// world the fixed scrub runs only if the stack pointer is outside the
-// section, and keeps the old 6 KB there: a coreapp's stack is 16 KB on the
-// F4 models, and a 12 KB scrub below the signer's entry ran off it (the
-// benchmark crashed on T2B1).
-// A session nobody stepped for this long ends (milliseconds; 0: no
-// timeout), where the world has the system timer: secmon and a kernel
-// signer, not the coreapp signer nor the emulator; host tests with a fake.
+// CI's four-scheme build and 8.7 KB (128s) in a build with 128f; a
+// redundant one 7.2 KB; a fixed 6 KB scrub left the deepest frames. On the host
+// (tests, the emulator) the stack is not ours to clear: SLH_STACK_SCRUB bytes,
+// over that worst case. In an embedded world the fixed scrub runs only if the
+// stack pointer is outside the section, and keeps the old 6 KB there: a
+// coreapp's stack is 16 KB on the F4 models, and a 12 KB scrub below the
+// signer's entry ran off it (the benchmark crashed on T2B1). A session nobody
+// stepped for this long ends (milliseconds; 0: no timeout), where the world has
+// the system timer: secmon and a kernel signer, not the coreapp signer nor the
+// emulator; host tests with a fake.
 #ifndef SLH_IDLE_MS
 #define SLH_IDLE_MS 5000
 #endif
@@ -673,17 +606,6 @@ static bool sessions_open(void);
 static bool g_store_open;
 
 #if SLH_KECCAK_RUNTIME
-// The Rust signer runs on its own Keccak, not the image's, where the
-// defines say so (SLH_RUST_EXTERN_KECCAK=0, or SLH_RUST_EXTERN=0 alone; a
-// variant preset that leaves the image's out is not seen here).
-#if (defined(SLH_RUST_EXTERN_KECCAK) && !SLH_RUST_EXTERN_KECCAK) || \
-    (defined(SLH_RUST_EXTERN) && !SLH_RUST_EXTERN &&                \
-     !defined(SLH_RUST_EXTERN_KECCAK))
-#define RUST_OWN_KECCAK 1
-#else
-#define RUST_OWN_KECCAK 0
-#endif
-
 // A Keccak implementation's variant (SLH_SECURE_KECCAK_IMPL_*): its base
 // variant on that permutation, which the call selects and restores after.
 static uint32_t keccak_impl_local(uint32_t op, uint32_t variant,
@@ -693,15 +615,12 @@ static uint32_t keccak_impl_local(uint32_t op, uint32_t variant,
       variant > SLH_SECURE_KECCAK_IMPL_LAST) {
     return bench_local(op, variant, params, work, work_len);
   }
-  static const uint8_t base[4] = {SLH_SECURE_KECCAK, SLH_SECURE_KECCAK_C,
-                                  SLH_SECURE_RUST_KECCAK,
-                                  SLH_SECURE_RUST_KECCAK_C};
+  static const uint8_t base[2] = {SLH_SECURE_KECCAK, SLH_SECURE_KECCAK_C};
   uint32_t k = variant - SLH_SECURE_KECCAK_IMPL_FIRST;
-  if (RUST_OWN_KECCAK && k % 4 >= 2) return 0;
-  if (!slh_keccak_select((slh_keccak_impl)(SLH_KECCAK_IMPL_TC + k / 4))) {
+  if (!slh_keccak_select((slh_keccak_impl)(SLH_KECCAK_IMPL_TC + k / 2))) {
     return 0;
   }
-  uint32_t r = bench_local(op, base[k % 4], params, work, work_len);
+  uint32_t r = bench_local(op, base[k % 2], params, work, work_len);
   slh_keccak_select(SLH_KECCAK_IMPL_DEFAULT);
   return r;
 }
@@ -774,23 +693,8 @@ static uint32_t check_answers(uint32_t variant, uint32_t params,
          memcmp(digest, ka->sig_sha256, sizeof(digest)) == 0;
 }
 
-#if SLH_RUST
-static uint32_t rust_local(uint32_t op, uint32_t variant, uint32_t params,
-                           uint8_t *work, size_t work_len);
-static void end_rust_sessions(void);
-#endif
-
 static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
                             uint8_t *work, size_t work_len) {
-#if SLH_HASH_BLAKE2S
-#endif
-  if (IS_RUST_VARIANT(variant)) {
-#if SLH_RUST
-    return rust_local(op, variant, params, work, work_len);
-#else
-    return 0;
-#endif
-  }
   bool no_cache = (op & SLH_SECURE_FLAG_NO_CACHE) != 0;
   slh_sign_steps steps = (slh_sign_steps)(((op & SLH_SECURE_FLAG_FORS_ONCE) != 0
                                                ? SLH_STEPS_FORS_ONCE
@@ -800,12 +704,6 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
                                                : 0));
   op &= ~(SLH_SECURE_FLAG_USB_MASKED | SLH_SECURE_FLAG_FORS_ONCE |
           SLH_SECURE_FLAG_NO_CACHE | SLH_SECURE_FLAG_REDUNDANT);
-  // A Rust session in progress ends with a C one starting.
-#if SLH_RUST
-  if (op == SLH_SECURE_OP_SIGN_BEGIN || op == SLH_SECURE_OP_KEYGEN_BEGIN) {
-    end_rust_sessions();
-  }
-#endif
   const slh_hash_vt *vt = find_vt(variant);
   if (vt == NULL || params >= SLH_SECURE_PARAMS_COUNT ||
       params_list[params] == NULL || (bench_params & (1u << params)) == 0 ||
@@ -983,540 +881,6 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
   return ok;
 }
 
-#if SLH_RUST
-// ---------------------------------------------------------------------------
-// The Rust signer's variants (slh_rust.h): the same operations on the same
-// work buffer layout, messages, seeds and known answers as the C ones.
-// ---------------------------------------------------------------------------
-
-#if SLH_HASH_SHA2_HW && !defined(SLH_HW_MOCK)
-// The Rust HASH peripheral backend's registers (its HASH_BASE) and clock
-// (as the C backend's seed()).
-#include <trezor_bsp.h>
-
-_Static_assert(HASH_BASE == 0x520C0400UL, "slh_rust.rs: HASH_BASE");
-void slh_rust_hash_clock_enable(void) { __HAL_RCC_HASH_CLK_ENABLE(); }
-#endif
-
-// The image's one instance, called by its names.
-#define RUST(f) slh_rust_##f
-#define RUST_LAST(f) slh_rust_##f
-#define RUST_INFO SLH_RUST_INFO
-
-// Per instance, by its place (0 in an image of one): why its last operation
-// failed (SLH_SECURE_OP_LAST_ERROR, the code of slh_rust.h; 0: none) and
-// the steps its signing session ran.
-#define RUST_INSTANCES 1
-static struct {
-  uint32_t error, steps;
-} g_rust_diag[RUST_INSTANCES];
-static uint32_t g_rust_inst;  // the place of R
-
-// Records why an operation failed: op, reason, step, progress (done of
-// total).
-static void rust_note(uint32_t op, uint32_t why, uint32_t step, uint32_t done,
-                      uint32_t total) {
-  uint32_t permille =
-      total == 0 ? 0 : (uint32_t)((uint64_t)done * 1000 / total);
-  if (permille > 0xfff) permille = 0xfff;
-  g_rust_diag[g_rust_inst].error =
-      op << 28 | (why & 0xf) << 24 | (step & 0xfff) << 12 | permille;
-}
-
-// Whether the image has the Rust variant.
-static bool rust_instance(uint32_t *variant) {
-#if SLH_HASH_BLAKE2S
-  if (*variant == SLH_SECURE_RUST_BLAKE2S) return true;
-#endif
-#if SLH_RUST_SHAKE
-  if (*variant == SLH_SECURE_RUST_SHAKE) return true;
-#endif
-  return *variant <= SLH_SECURE_RUST_KECCAK;
-}
-
-// The Rust signer's key (slh_rust.h): the instance's own layout, from and to
-// the work buffer's packed one, as key_load and key_store for the C
-// signer's. False for a set the layout does not hold.
-static bool rust_key_load(uint8_t *key, const uint8_t *w, const slh_params *p) {
-  size_t sk = sk_bytes(p), n = p->n;
-  size_t ks = RUST_INFO.key_sk, kn = RUST_INFO.key_n;
-  memzero(key, SLH_RUST_KEY_MAX);
-  if (sk > ks || n > kn) return false;
-  memcpy(key, w, sk);
-  memcpy(key + ks, w + sk, sk);
-  memcpy(key + 2 * ks, w + 2 * sk, n);
-  memcpy(key + 2 * ks + kn, w + 2 * sk + n, n);
-  // The set digest after PK.root (hardening.md H24): the C's and the Rust's
-  // are the same bytes for the same set.
-  uint8_t dg[32];
-  if (slh_params_inadmissible(p, dg) != 0) return false;
-  memcpy(key + 2 * ks + 2 * kn, dg, sizeof(dg));
-  return true;
-}
-
-static void rust_key_store(uint8_t *w, const uint8_t *key,
-                           const slh_params *p) {
-  size_t sk = sk_bytes(p), n = p->n;
-  size_t ks = RUST_INFO.key_sk, kn = RUST_INFO.key_n;
-  memcpy(w, key, sk);
-  memcpy(w + sk, key + ks, sk);
-  memcpy(w + 2 * sk, key + 2 * ks, n);
-  memcpy(w + 2 * sk + n, key + 2 * ks + kn, n);
-}
-
-static uint32_t g_rust_steps_id;  // variant and parameter set + 1; 0: none
-static uint32_t g_rust_keygen_id;
-// The sessions' progress (done, total) as their calls gave it.
-static uint32_t g_rust_done, g_rust_total;
-#if !SLH_RUST_MIN
-static uint32_t g_rust_kg_done, g_rust_kg_total;
-#endif
-
-static void end_rust_sessions(void) {
-  {
-    if (g_rust_steps_id != 0) RUST_LAST(sign_abort)(NULL, 0);
-#if !SLH_RUST_MIN
-    if (g_rust_keygen_id != 0) RUST_LAST(keygen_abort)();
-#endif
-  }
-  g_rust_steps_id = 0;
-  g_rust_keygen_id = 0;
-}
-
-// The C hash-level known answers (slh_bench_vectors.h) of the family.
-static uint32_t rust_kat(const slh_rust_set *set, uint32_t variant) {
-  static const char *const family[] = {
-      "sha2",    "shake", "blake2", "keccak", "keccak-c",
-#if SLH_HASH_BLAKE2S
-      "blake2s",
-#endif
-  };
-  const char *name = family[variant_family[variant]];
-  uint8_t out[6][20];
-  uint32_t n = 0;
-#if !SLH_RUST_MIN
-  n = RUST(kat)(set, out);
-#endif
-  for (size_t i = 0; i < sizeof(slh_bench_vectors) / sizeof(*slh_bench_vectors);
-       i++) {
-    if (n != 0 && strcmp(slh_bench_vectors[i].name, name) == 0) {
-      for (int op = 0; op < 6; op++) {
-        // The first that differs: F, H, PRF, T, chain, WOTS leaf.
-        if (memcmp(out[op], slh_bench_vectors[i].out[op], n) != 0) {
-          rust_note(11, 15, (uint32_t)op, 0, 0);
-          return 0;
-        }
-      }
-      return 1;
-    }
-  }
-  rust_note(11, 0, 0, 0, 0);
-  (void)set;
-  return 0;
-}
-
-// A signing result as a length: 0 for a refusal.
-static size_t rust_len(int32_t r) { return r > 0 ? (size_t)r : 0; }
-
-typedef struct {
-  const slh_rust_set *set;
-  const uint8_t *pk, *msg;  // PK.seed || PK.root
-  size_t msg_len;
-} rust_check_arg;
-
-#if SLH_HAVE_VERIFY
-
-// Verification, a rejection recorded.
-static uint32_t rust_verify(const slh_rust_set *set, const uint8_t *pk,
-                            const uint8_t *msg, size_t msg_len,
-                            const uint8_t *sig, size_t sig_len) {
-  uint32_t ok = RUST(verify)(set, pk, msg, msg_len, sig, sig_len);
-  if (!ok) rust_note(3, 15, 0, 0, 0);
-  return ok;
-}
-
-#if !SLH_RUST_MIN
-static bool rust_check(const void *arg, uint8_t *sig, size_t len) {
-  const rust_check_arg *a = arg;
-  return rust_verify(a->set, a->pk, a->msg, a->msg_len, sig, len) != 0;
-}
-#endif
-
-#if SLH_HAVE_SHRINCS && !SLH_RUST_MIN
-static bool rust_shrincs_check(const void *arg, uint8_t *sig, size_t len) {
-  return RUST(shrincs_verify)(arg, (const uint8_t *)"hello", 5, sig, len);
-}
-#endif
-
-#if SLH_HAVE_BONSAI && !SLH_RUST_MIN
-static bool rust_bonsai_check(const void *arg, uint8_t *sig, size_t len) {
-  const bonsai_vector *v = arg;
-  return RUST(bonsai_verify)(v->pk, v->msg, v->msg_len, v->ctx, v->ctx_len, sig,
-                             len);
-}
-#endif
-#endif
-
-// The official vectors of a set on a Rust variant, as official() checks
-// them on a C one; work holds the signature.
-#if !SLH_RUST_MIN
-static uint32_t rust_official(const slh_params *p, const slh_rust_set *set,
-                              uint32_t variant, uint32_t params, uint8_t *work,
-                              size_t work_len) {
-  // The key packed (SK.seed || SK.prf || PK.seed || PK.root) and the Rust
-  // signer's own.
-  uint8_t digest[32], key[2 * 32 + 2 * 32], rkey[SLH_RUST_KEY_MAX] = {0};
-  bool ok = false;
-  size_t len = 0;
-#if SLH_RUST_SHAKE
-  // SLH-DSA-SHAKE-128s: the SHAKE family's ACVP vector, checked as the
-  // SHA-2 one below.
-  if (params == SLH_SECURE_128S && variant_family[variant] == 1) {
-    const acvp_vector *v = &acvp_vectors[1][0];
-    if (work_len < v->sig_len) return 0;
-    ok = RUST(keygen)(set, v->seed, 48, rkey, NULL, 0) > 0;
-    rust_key_store(key, rkey, p);
-    ok = ok && memcmp(key + 32, v->pk, 32) == 0;
-    len = rust_key_load(rkey, v->sk, p)
-              ? rust_len(RUST(sign)(set, rkey, v->msg, v->msg_len, v->opt_rand,
-                                    NULL, 0, 0, work, work_len))
-              : 0;
-    sha256_Raw(work, len, digest);
-    rust_check_arg arg = {set, v->sk + 32, v->msg, v->msg_len};
-    ok = ok && len == v->sig_len &&
-         memcmp(digest, v->sig_sha256, sizeof(digest)) == 0 &&
-         verifies_and_rejects(rust_check, &arg, work, len);
-    memzero(key, sizeof(key));
-    memzero(rkey, sizeof(rkey));
-    return ok;
-  }
-#endif
-#if SLH_HAVE_128F
-  if ((params == SLH_SECURE_128S || params == SLH_SECURE_128F) &&
-      variant_family[variant] == 0) {
-#else
-  if (params == SLH_SECURE_128S && variant_family[variant] == 0) {
-#endif
-    const acvp_vector *v = &acvp_vectors[0][0];
-#if SLH_HAVE_128F
-    if (params == SLH_SECURE_128F) v = &acvp_vectors_128f[0];
-#endif
-    if (work_len < v->sig_len) return 0;
-    ok = RUST(keygen)(set, v->seed, 48, rkey, NULL, 0) > 0;
-    rust_key_store(key, rkey, p);
-    ok = ok && memcmp(key + 32, v->pk, 32) == 0;
-    len = rust_key_load(rkey, v->sk, p)
-              ? rust_len(RUST(sign)(set, rkey, v->msg, v->msg_len, v->opt_rand,
-                                    NULL, 0, 0, work, work_len))
-              : 0;
-    sha256_Raw(work, len, digest);
-    rust_check_arg arg = {set, v->sk + 32, v->msg, v->msg_len};
-    ok = ok && len == v->sig_len &&
-         memcmp(digest, v->sig_sha256, sizeof(digest)) == 0 &&
-         verifies_and_rejects(rust_check, &arg, work, len);
-  }
-#if SLH_HAVE_SHRINCS
-  else if (params == SLH_SECURE_SHRINCS && variant_family[variant] == 0) {
-    const shrincs_vector *v = &shrincs_official;
-    if (work_len < v->sig_len) return 0;
-    uint8_t sk[82], pk[48];
-    ok = RUST(shrincs_keygen)(v->seed, sk_shape(v->keygen_sk),
-                              sk_depth(v->keygen_sk), sk) &&
-         memcmp(sk, v->keygen_sk, sizeof(sk)) == 0;
-    // PK.seed || stateless root || stateful root (shrincs_pubkey).
-    memcpy(pk, v->sign_sk + 32, 32);
-    memcpy(pk + 32, v->sign_sk + 66, 16);
-    len = RUST(shrincs_sign)(v->sign_sk, (const uint8_t *)"hello", 5, work,
-                             work_len);
-    memzero(sk, sizeof(sk));
-    sha256_Raw(work, len, digest);
-    ok = ok && len == v->sig_len &&
-         memcmp(digest, v->sig_sha256, sizeof(digest)) == 0 &&
-         verifies_and_rejects(rust_shrincs_check, pk, work, len);
-  }
-#endif
-#if SLH_HAVE_LEANSPHINCS160 && SLH_HASH_KECCAK
-  else if (params == SLH_SECURE_LEANSPHINCS160 &&
-           variant_family[variant] == 4) {
-    const leansphincs160_vector *v = &leansphincs160_official;
-    uint8_t *cache = work + LEANSPHINCS160_SIG_BYTES;
-    size_t cache_len = slh_top_cache_bytes(p);
-    if (work_len < LEANSPHINCS160_SIG_BYTES + cache_len) return 0;
-    // SK.seed and SK.prf of 32 bytes, PK.seed and PK.root of 20.
-    ok = RUST(leansphincs160_keygen)(v->seed, rkey, cache, cache_len);
-    rust_key_store(key, rkey, p);
-    ok = ok && memcmp(key + 64, v->pk, 40) == 0;
-    len = rust_len(RUST(sign)(set, rkey, v->msg, sizeof(v->msg), NULL, cache,
-                              cache_len, 0, work, LEANSPHINCS160_SIG_BYTES));
-    sha256_Raw(work, len, digest);
-    rust_check_arg arg = {set, v->pk, v->msg, sizeof(v->msg)};
-    ok = ok && len == LEANSPHINCS160_SIG_BYTES &&
-         memcmp(digest, v->sig_sha256, sizeof(digest)) == 0 &&
-         verifies_and_rejects(rust_check, &arg, work, len);
-  }
-#endif
-#if SLH_HAVE_LEANSPHINCS128 && SLH_HASH_KECCAK
-  else if (params == SLH_SECURE_LEANSPHINCS128 &&
-           variant_family[variant] == 3) {
-    const leansphincs128_vector *v = &leansphincs128_official;
-    uint8_t *cache = work + LEANSPHINCS128_SIG_BYTES;
-    size_t cache_len = slh_top_cache_bytes(p);
-    if (work_len < LEANSPHINCS128_SIG_BYTES + cache_len) return 0;
-    // SK.seed and SK.prf of 32 bytes, PK.seed and PK.root of 16.
-    ok = RUST(leansphincs128_keygen)(v->seed, rkey, cache, cache_len);
-    rust_key_store(key, rkey, p);
-    ok = ok && memcmp(key + 64, v->pk, 32) == 0;
-    len = rust_len(RUST(sign)(set, rkey, v->msg, sizeof(v->msg), NULL, cache,
-                              cache_len, 0, work, LEANSPHINCS128_SIG_BYTES));
-    sha256_Raw(work, len, digest);
-    rust_check_arg arg = {set, v->pk, v->msg, sizeof(v->msg)};
-    ok = ok && len == LEANSPHINCS128_SIG_BYTES &&
-         memcmp(digest, v->sig_sha256, sizeof(digest)) == 0 &&
-         verifies_and_rejects(rust_check, &arg, work, len);
-  }
-#endif
-#if SLH_HAVE_BONSAI
-  else if (params == SLH_SECURE_BONSAI && variant_family[variant] == 2) {
-    const bonsai_vector *v = &bonsai_official;
-    if (work_len < BONSAI_SIG_BYTES) return 0;
-    ok = RUST(bonsai_keygen)(v->secret, v->pk_seed, rkey);
-    rust_key_store(key, rkey, p);
-    ok = ok && memcmp(key + 40, v->pk, 40) == 0;
-    len = RUST(bonsai_sign)(rkey, v->msg, v->msg_len, v->ctx, v->ctx_len, work,
-                            work_len);
-    sha256_Raw(work, len, digest);
-    ok = ok && len == BONSAI_SIG_BYTES &&
-         memcmp(digest, v->sig_sha256, sizeof(digest)) == 0 &&
-         verifies_and_rejects(rust_bonsai_check, v, work, len);
-  }
-#endif
-  memzero(key, sizeof(key));
-  memzero(rkey, sizeof(rkey));
-  (void)p;
-  (void)set;
-  return ok;
-}
-#endif  // !SLH_RUST_MIN
-
-static uint32_t rust_local(uint32_t op, uint32_t variant, uint32_t params,
-                           uint8_t *work, size_t work_len) {
-  // The session id keeps the image's variant (the instance included).
-  uint32_t id = (variant << 8 | params) + 1;
-  if (!rust_instance(&variant)) return 0;
-  if ((op & 0xFF) == SLH_SECURE_OP_RUST_STATS) {
-#if SLH_RUST_HW_STATS
-    return RUST(stat)(op >> 24);
-#else
-    return 0;  // no counters
-#endif
-  }
-  bool no_cache = (op & SLH_SECURE_FLAG_NO_CACHE) != 0;
-  uint32_t steps =
-      ((op & SLH_SECURE_FLAG_FORS_ONCE) != 0 ? SLH_STEPS_FORS_ONCE : 0) |
-      ((op & SLH_SECURE_FLAG_REDUNDANT) != 0 ? SLH_STEPS_REDUNDANT : 0);
-  op &= ~(SLH_SECURE_FLAG_USB_MASKED | SLH_SECURE_FLAG_FORS_ONCE |
-          SLH_SECURE_FLAG_NO_CACHE | SLH_SECURE_FLAG_REDUNDANT);
-  if (params >= SLH_SECURE_PARAMS_COUNT || params_list[params] == NULL ||
-      (bench_params & (1u << params)) == 0) {
-    return 0;
-  }
-  // The set as the instance computes it, for its calls.
-  const slh_rust_set *set = RUST(set_of)(variant, params);
-  if (set == NULL) return 0;
-  // The C set: its sizes and work buffer layout are the Rust signer's.
-  const slh_params *p = params_list[params];
-  size_t need = work_bytes(p);
-  if (op == SLH_SECURE_OP_WORK_BYTES) return (uint32_t)need;
-  if (op == SLH_SECURE_OP_FEATURES) return RUST_INFO.features;
-  if (op == SLH_SECURE_OP_WHERE) return where();
-  if (op == SLH_SECURE_OP_LAST_ERROR) return g_rust_diag[g_rust_inst].error;
-  g_rust_diag[g_rust_inst].error = 0;  // the code says why this one fails
-  if (op == SLH_SECURE_OP_KAT) return rust_kat(set, variant);
-  if (work == NULL || work_len < need) return 0;
-  volatile size_t checked_len = work_len;
-  if (checked_len < need) return 0;
-  if (op == SLH_SECURE_OP_SIGN_BEGIN || op == SLH_SECURE_OP_KEYGEN_BEGIN) {
-    // The Rust signer's own first (its sessions dropped while the room is
-    // still its own), then the C's: a C session ends with a Rust one
-    // starting.
-    end_rust_sessions();
-    end_sessions();
-  }
-
-  uint8_t *cache = work + key_bytes(p);
-  size_t cache_len = slh_top_cache_bytes(p);
-  uint8_t *sig = cache + cache_len;
-  const size_t sig_len = slh_sig_bytes(p);
-  const size_t n = p->n;
-  const uint8_t *pk_seed = work + 2 * sk_bytes(p);
-  (void)pk_seed;                        // verify only (SLH_HAVE_VERIFY)
-  uint8_t key[SLH_RUST_KEY_MAX] = {0};  // the Rust signer's own layout
-  uint32_t ok = 0;
-  int32_t r = 0;  // the signer's result: above 0, or minus why not
-#if SLH_RUST_HW_STATS && SLH_HASH_SHA2_HW && !defined(SLH_HW_MOCK)
-  uint32_t t0 = DWT->CYCCNT;
-#endif
-
-  switch (op) {
-    case SLH_SECURE_OP_KEYGEN: {
-      uint8_t seed[2 * 32 + 32];
-      fixed_seed(seed, 2 * sk_bytes(p) + n);
-      r = RUST(keygen)(set, seed, 2 * sk_bytes(p) + n, key, cache, cache_len);
-      memzero(seed, sizeof(seed));
-      if (r < 0) rust_note(1, -r, 0, 0, 0);
-      ok = r > 0;
-      if (ok) rust_key_store(work, key, p);
-    } break;
-
-#if !SLH_RUST_MIN
-    case SLH_SECURE_OP_SIGN:
-    case SLH_SECURE_OP_SIGN_FULL:
-      // Deterministic (opt_rand = PK.seed), as the C variants sign.
-      if (!rust_key_load(key, work, p)) {
-        rust_note(2, 0, 0, 0, 0);  // refused before signing
-        break;
-      }
-      r = RUST(sign)(set, key, MSG, sizeof(MSG) - 1, NULL,
-                     op == SLH_SECURE_OP_SIGN ? cache : NULL, cache_len, 0, sig,
-                     sig_len);
-      if (r < 0) rust_note(2, -r, 0, 0, 0);
-      ok = rust_len(r) == sig_len;
-      break;
-#endif
-
-#if SLH_HAVE_VERIFY
-    case SLH_SECURE_OP_VERIFY:
-      ok = rust_verify(set, pk_seed, MSG, sizeof(MSG) - 1, sig, sig_len);
-      break;
-#endif
-
-    case SLH_SECURE_OP_CHECK:
-      ok = check_answers(variant, params, p, work);
-      if (!ok) {
-        // PK.root (14) or, with the key right, the signature (13).
-        const known_answer *ka =
-            &known_answers[variant_family[variant]][params];
-        bool root = memcmp(work + key_bytes(p) - n, ka->pk_root, n) == 0;
-        rust_note(10, root ? 13 : 14, 0, 0, 0);
-      }
-      break;
-
-    case SLH_SECURE_OP_SIGN_BEGIN:
-      if (rust_key_load(key, work, p)) {
-        g_rust_diag[g_rust_inst].steps = 0;
-        r = RUST(sign_begin)(set, key, MSG, sizeof(MSG) - 1,
-                             no_cache ? NULL : cache, cache_len, sig, sig_len,
-                             steps);
-        if (r < 0) rust_note(4, -r, 0, 0, 0);
-      } else {
-        rust_note(4, 0, 0, 0, 0);  // refused before signing
-      }
-      ok = r > 0 ? (uint32_t)r : 0;
-      g_rust_steps_id = ok != 0 ? id : 0;
-      g_rust_done = 0;
-      g_rust_total = ok;
-      break;
-
-    case SLH_SECURE_OP_SIGN_STEP:
-      if (g_rust_steps_id == id) {
-        uint32_t step = ++g_rust_diag[g_rust_inst].steps;
-        // The caller's buffers as given now.
-        r = RUST(sign_step)(MSG, sizeof(MSG) - 1, cache, cache_len, sig,
-                            sig_len);
-        if (r > 0) {
-          ok = g_rust_done = (uint32_t)r;
-        } else {
-          // The progress before the step; a session that is not active has
-          // none (reason 11).
-          bool at = r != -11;
-          rust_note(5, -r, step, at ? g_rust_done : 0, at ? g_rust_total : 0);
-          g_rust_steps_id = 0;
-        }
-      }
-      break;
-
-    case SLH_SECURE_OP_SIGN_FINISH:
-      if (g_rust_steps_id == id) {
-        r = RUST(sign_finish)(sig, sig_len);
-        if (r == 0) {  // unfinished
-          rust_note(6, 12, g_rust_diag[g_rust_inst].steps, g_rust_done,
-                    g_rust_total);
-        } else if (r < 0) {
-          rust_note(6, -r, g_rust_diag[g_rust_inst].steps, 0, 0);
-        }
-        ok = rust_len(r) == sig_len;
-      } else {
-        end_rust_sessions();
-      }
-      g_rust_steps_id = 0;
-      break;
-
-#if !SLH_RUST_MIN
-    case SLH_SECURE_OP_KEYGEN_BEGIN: {
-      uint8_t seed[2 * 32 + 32];
-      fixed_seed(seed, 2 * sk_bytes(p) + n);
-      r = RUST(keygen_begin)(set, seed, 2 * sk_bytes(p) + n);
-      memzero(seed, sizeof(seed));
-      if (r < 0) rust_note(7, -r, 0, 0, 0);
-      ok = r > 0 ? (uint32_t)r : 0;
-      g_rust_keygen_id = ok != 0 ? id : 0;
-      g_rust_kg_done = 0;
-      g_rust_kg_total = ok;
-    } break;
-
-    case SLH_SECURE_OP_KEYGEN_STEP:
-      if (g_rust_keygen_id == id) {
-        r = RUST(keygen_step)(cache, cache_len);
-        if (r > 0) {
-          ok = g_rust_kg_done = (uint32_t)r;
-        } else {
-          // The progress before the step.
-          if (r < 0) rust_note(8, -r, 0, g_rust_kg_done, g_rust_kg_total);
-          g_rust_keygen_id = 0;
-        }
-      }
-      break;
-
-    case SLH_SECURE_OP_KEYGEN_FINISH:
-      if (g_rust_keygen_id == id) {
-        r = RUST(keygen_finish)(key);
-        if (r < 0) rust_note(9, -r, 0, 0, 0);
-        ok = r > 0;
-        if (ok) rust_key_store(work, key, p);
-      } else {
-        end_rust_sessions();
-      }
-      g_rust_keygen_id = 0;
-      break;
-
-    case SLH_SECURE_OP_OFFICIAL:
-      ok = rust_official(p, set, variant, params, work, work_len);
-      if (!ok) rust_note(12, 15, 0, 0, 0);
-      break;
-#else
-    // The production-shaped glue has no keygen in steps (its finish ends
-    // what is in progress, as with no session) and no one-call signing,
-    // so no official vectors.
-    case SLH_SECURE_OP_KEYGEN_FINISH:
-      end_rust_sessions();
-      break;
-
-    case SLH_SECURE_OP_OFFICIAL:
-      rust_note(12, 15, 0, 0, 0);
-      break;
-#endif
-
-    default:
-      break;
-  }
-#if SLH_RUST_HW_STATS && SLH_HASH_SHA2_HW && !defined(SLH_HW_MOCK)
-  RUST(stat_add)(0, DWT->CYCCNT - t0);
-#endif
-  memzero(key, sizeof(key));
-  return ok;
-}
-#endif  // SLH_RUST
-
 // An open session keeps SK.seed (in its hash context; SK.prf too for
 // Bonsai), R, the nonce and the checked signature so far in this world's
 // RAM until the next begin or finish. Nothing else in the firmware keeps a
@@ -1524,20 +888,11 @@ static uint32_t rust_local(uint32_t op, uint32_t variant, uint32_t params,
 // sessions end with it: on the storage's lock and wipe, on suspend, and
 // when nobody stepped them for SLH_IDLE_MS. Each is a refusal of the next
 // step, not counted: the caller stopped, nothing was attacked.
-static bool sessions_open(void) {
-  bool open = g_steps_id != 0 || g_keygen_id != 0;
-#if SLH_RUST
-  open = open || g_rust_steps_id != 0 || g_rust_keygen_id != 0;
-#endif
-  return open;
-}
+static bool sessions_open(void) { return g_steps_id != 0 || g_keygen_id != 0; }
 
 // Ends the sessions and wipes what they kept (the caller holds the busy
 // word).
 static void end_all(void) {
-#if SLH_RUST
-  end_rust_sessions();  // before end_sessions, which zeroes the shared room
-#endif
   end_sessions();
 #if CHECKED_SIG
   memzero(g_checked_sig, sizeof(g_checked_sig));

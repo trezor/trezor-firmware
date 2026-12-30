@@ -24,8 +24,8 @@ stack: the worst static stack from slh_bench_local, the entry of every
     operation, the scrub after it left out. The build's own compile commands
     (<world>.cc.json) are replayed with -fstack-usage -fcallgraph-info=su; a
     call through a hash backend slot (an indirect call) adds the deepest
-    backend function. A lower bound: a recursion counts once, and neither
-    trezor-crypto nor the Rust signer is in it; the measured worst stack is
+    backend function. A lower bound: a recursion counts once, and
+    trezor-crypto is not in it; the measured worst stack is
     sec/slh/tests/stack_scrub_unicorn.py's.
     Also the frames of the signing path (sign_steps, slh_tree_build,
     slh_wots_leaf), the one the backends spend their time in.
@@ -429,18 +429,6 @@ def stack(cis: list[Path]) -> dict:
     }
 
 
-def shared_room(map_path: Path) -> int:
-    """Bytes of the session room the C signer shares with the Rust one
-    (SLH_SHARED_SESSIONS): the Rust glue's object defines it, so it is not
-    in the slh_*.o objects' .bss; 0 where the C signer has its own."""
-    m = re.search(
-        r"^ \.bss\.slh_session_room\s*\n?\s+0x[0-9a-f]+\s+0x([0-9a-f]+)\s",
-        map_path.read_text(),
-        re.M,
-    )
-    return int(m.group(1), 16) if m else 0
-
-
 def footprint(model: str) -> dict:
     art = CORE / "build" / "artifacts" / model.upper()
     res = {}
@@ -448,11 +436,6 @@ def footprint(model: str) -> dict:
         if not (art / f"{world}.map").exists():
             continue
         r = linked(art / f"{world}.map")
-        room = shared_room(art / f"{world}.map")
-        if room:
-            # The C sessions live there: RAM of the signer as before.
-            r["ram"] += room
-            r["shared_room"] = room
         with tempfile.TemporaryDirectory() as tmp:
             cis = replay(art / f"{world}.cc.json", Path(tmp))
             if cis:

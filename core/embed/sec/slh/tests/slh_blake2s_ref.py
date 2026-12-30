@@ -6,10 +6,10 @@ crates/ledger_core/src/slh_blake2s.rs over slh_dsa.rs and hash.rs, commit
 2ce1e4db2db7880f32a9bf4b95373f51a0bcedd0), written after that code function
 by function, on hashlib's BLAKE2s. Starknet's own construction, not a FIPS
 205 instantiation; upstream publishes no vectors for it, so this file is
-what the two signers are compared with:
+what the signer is compared with:
 
-  slh_blake2s_ref.py            the vectors, as tests/data/blake2s_ref.txt
-                                of rust/trezor-slh (make blake2s_ref)
+  slh_blake2s_ref.py            the vectors, as blake2s_ref.txt
+                                (make blake2s_ref)
   slh_blake2s_ref.py pk <seed>  the public key of a 48-byte keygen seed
                                 SK.seed || SK.prf || PK.seed, for both sets
 
@@ -280,7 +280,7 @@ def verify(name, msg, sig, pk_seed, pk_root) -> bool:
 
 # The address and the fills of upstream's slh_blake2s_test.rs: layer 3, tree
 # 0x00123456789abcde, key pair 0x1ff, chain or height 7, hash or index
-# 0xdeadbeef. Its type there is TREE for every function; the signers choose
+# 0xdeadbeef. Its type there is TREE for every function; the signer chooses
 # PRF by the address type, so PRF is checked under both PRF types instead.
 def sample(kind: int) -> list[int]:
     return [3, 0x00123456789ABCDE, kind, 0x1FF, 7, 0xDEADBEEF]

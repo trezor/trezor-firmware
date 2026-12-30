@@ -21,8 +21,7 @@ slowest and spread of the runs, and the known-answer check of each set.
 
 With --compare A,B, two parameter sets of the same run instead (say
 leanSPHINCS-160 standard against its SHA-256 variant): per operation both
-have, the fastest C backend and the fastest Rust backend of each, and the
-speed-up (A's time over B's).
+have, the fastest backend of each, and the speed-up (A's time over B's).
 
 With --baseline, a second run (an earlier run, or the other implementation)
 is compared operation by operation; --any-backend matches the operations by
@@ -63,35 +62,33 @@ def fmt_ms(ms: float, scale: float | None = None) -> str:
 def compare_sets(
     ms: dict, a: str, b: str, la: str | None = None, lb: str | None = None
 ) -> None:
-    """Set b against set a: the fastest C and Rust backend of each, per
-    operation both have (la, lb: their column names; default the sets)."""
+    """Set b against set a: the fastest backend of each, per operation both
+    have (la, lb: their column names; default the sets)."""
     la, lb = la or a, lb or b
-    best: dict = {}  # (set, op, signer) -> (ms, backend)
+    best: dict = {}  # (set, op) -> (ms, backend)
     for name, v in ms.items():
         parts = name.split("/")
         if len(parts) != 4 or parts[1] not in (a, b):
             continue
         _, params, backend, op = parts
-        signer = "Rust" if backend.startswith("rust-") else "C"
-        k = (params, op, signer)
+        k = (params, op)
         if k not in best or v < best[k][0]:
             best[k] = (v, backend)
-    print(f"| operation | signer | {la} | {lb} | speed-up |")
-    print("| --- | --- | ---: | ---: | ---: |")
+    print(f"| operation | {la} | {lb} | speed-up |")
+    print("| --- | ---: | ---: | ---: |")
     rows = 0
     for op in sorted({k[1] for k in best}):
-        for signer in ("C", "Rust"):
-            x, y = best.get((a, op, signer)), best.get((b, op, signer))
-            if not (x and y):
-                continue
-            u = max(x[0], y[0])
-            print(
-                f"| {op} | {signer} | {fmt_ms(x[0], u)} ({x[1]}) | "
-                f"{fmt_ms(y[0], u)} ({y[1]}) | {x[0] / y[0]:.1f}× |"
-            )
-            rows += 1
+        x, y = best.get((a, op)), best.get((b, op))
+        if not (x and y):
+            continue
+        u = max(x[0], y[0])
+        print(
+            f"| {op} | {fmt_ms(x[0], u)} ({x[1]}) | "
+            f"{fmt_ms(y[0], u)} ({y[1]}) | {x[0] / y[0]:.1f}× |"
+        )
+        rows += 1
     if not rows:
-        print(f"| (no operation timed in both {a} and {b}) | | | | |")
+        print(f"| (no operation timed in both {a} and {b}) | | | |")
 
 
 @click.command()

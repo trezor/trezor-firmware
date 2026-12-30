@@ -46,71 +46,18 @@ static const char *const vnames[SLH_SECURE_VARIANT_COUNT] = {
     "sha2-small",
     "keccak",
     "keccak-c",
-    "rust-sha2",
-    "rust-blake2",
-    "rust-keccak-c",
-    "rust-sha2-hw",
-    "rust-keccak",
-    "rust-shake",
 #if SLH_HASH_BLAKE2S
     [SLH_SECURE_BLAKE2S] = "blake2s",
-    [SLH_SECURE_RUST_BLAKE2S] = "rust-blake2s",
 #endif
 };
 
-// The C backend of Starknet L1's BLAKE2s, or an id no build has.
+// The backend of Starknet L1's BLAKE2s, or an id no build has.
 #if SLH_HASH_BLAKE2S
 #define B_BLAKE2S SLH_SECURE_BLAKE2S
 #else
 #define B_BLAKE2S 0xffffu
 #endif
 
-// A Rust variant (SLH_RUST) as the C variant of its hash, for what a
-// variant offers.
-static uint32_t base(uint32_t v) {
-#if SLH_RUST_SHAKE
-  if (v == SLH_SECURE_RUST_SHAKE) return SLH_SECURE_SHAKE;
-#endif
-#if SLH_HASH_BLAKE2S
-  if (v >= SLH_SECURE_BLAKE2S) return SLH_SECURE_BLAKE2S;
-#endif
-  if (v >= SLH_SECURE_VARIANT_COUNT || vnames[v] == NULL) return v;
-  switch (v) {
-    case SLH_SECURE_RUST_SHA2:
-      return SLH_SECURE_SHA2_OPT;
-    case SLH_SECURE_RUST_BLAKE2:
-      return SLH_SECURE_BLAKE2;
-    case SLH_SECURE_RUST_KECCAK_C:
-      return SLH_SECURE_KECCAK_C;
-    case SLH_SECURE_RUST_SHA2_HW:
-      return SLH_SECURE_SHA2_HW_RESEED;
-    case SLH_SECURE_RUST_KECCAK:
-      return SLH_SECURE_KECCAK;
-    default:
-      return v;
-  }
-}
-
-#if SLH_RUST
-// Whether a variant is the Rust signer's.
-static bool is_rust(uint32_t v) {
-#if SLH_HASH_BLAKE2S
-  if (v == SLH_SECURE_RUST_BLAKE2S) return true;
-#endif
-  return v >= SLH_SECURE_RUST_SHA2 && v <= SLH_SECURE_RUST_SHAKE;
-}
-
-// The Rust signer's RNG (shuffles, nonces): any sequence will do here.
-void rng_fill_buffer(void *buf, size_t len) {
-  static uint32_t x = 0x2545F491u;
-  for (size_t i = 0; i < len; i++) {
-    x ^= x << 13;
-    x ^= x >> 17;
-    x ^= x << 5;
-    ((uint8_t *)buf)[i] = (uint8_t)x;
-  }
-}
-#endif
 // By slh_secure_params; a profile may leave sets out (slh_config.h).
 static const char *const pnames[] = {
     "128s",           "shrincs", "bonsai",        "leansphincs128",
@@ -185,7 +132,7 @@ int main(int argc, char **argv) {
         // Not in this profile: the set or the backend.
         // Bonsai with BLAKE2 and the leanSPHINCS sets with their Keccak
         // backends, only together (slh_backend_fits).
-        uint32_t b = base(v);
+        uint32_t b = v;
         bool unfit =
             (p == SLH_SECURE_BONSAI) != (b == SLH_SECURE_BLAKE2) ||
             (p == SLH_SECURE_LEANSPHINCS128) != (b == SLH_SECURE_KECCAK) ||
@@ -354,37 +301,10 @@ int main(int argc, char **argv) {
         ok &= slh_bench_local(SLH_SECURE_OP_CHECK, v, p, w, need) == 1;
         w[sig_off + 100] ^= 1;
         ok &= slh_bench_local(SLH_SECURE_OP_VERIFY, v, p, w, need) == 0;
-#if SLH_RUST
-        // The Rust variants say why: verify rejected, check's signature.
-        if (is_rust(v)) {
-          ok &=
-              slh_bench_local(SLH_SECURE_OP_LAST_ERROR, v, p, w, need) >> 24 ==
-              (3u << 4 | 15u);
-        }
-#endif
         ok &= slh_bench_local(SLH_SECURE_OP_CHECK, v, p, w, need) == 0;
-#if SLH_RUST
-        if (is_rust(v)) {
-          ok &=
-              slh_bench_local(SLH_SECURE_OP_LAST_ERROR, v, p, w, need) >> 24 ==
-              (10u << 4 | 13u);
-          // A zeroed signature (what a refused signing leaves) and one of
-          // all ones do not verify.
-          uint8_t *keep = malloc(need - sig_off);
-          memcpy(keep, w + sig_off, need - sig_off);
-          for (int fill = 0; fill < 2; fill++) {
-            memset(w + sig_off, fill ? 0xff : 0, need - sig_off);
-            ok &= slh_bench_local(SLH_SECURE_OP_VERIFY, v, p, w, need) == 0;
-          }
-          // A step with no session: refused, and said so.
-          ok &= slh_bench_local(SLH_SECURE_OP_SIGN_STEP, v, p, w, need) == 0;
-          memcpy(w + sig_off, keep, need - sig_off);
-          free(keep);
-        }
-#endif
         // Official vectors: NIST ACVP for SLH-DSA (SHA-2, SHAKE), the BIP
         // for SHRINCS (SHA-2); none for the drafts' cost models.
-        uint32_t b = base(v);
+        uint32_t b = v;
         bool sha2 = b != SLH_SECURE_SHAKE && b != SLH_SECURE_BLAKE2 &&
                     b != SLH_SECURE_KECCAK && b != SLH_SECURE_KECCAK_C &&
                     b != B_BLAKE2S;

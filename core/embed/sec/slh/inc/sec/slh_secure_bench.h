@@ -26,13 +26,6 @@
 #include <sec/slh_config.h>  // the sets this world builds (SLH_HAVE_128F)
 #include <sec/slh_hash.h>    // and the backends (SLH_HASH_BLAKE2S)
 
-// SLH_RUST_SHAKE=1 (SLH_DEFINES_SECURE, with the Rust signer): FIPS 205
-// SLH-DSA-SHAKE-128s on the Rust signer too, the variant rust-shake (xtask
-// builds its SHAKE256 backend: sec's slh_rust_shake). Off by default.
-#ifndef SLH_RUST_SHAKE
-#define SLH_RUST_SHAKE 0
-#endif
-
 // SLH-DSA benchmark operations, run by the signer: secmon on models with
 // one, the coreapp on the others, the emulator process. Benchmark builds
 // only (USE_SLH_BENCH).
@@ -72,11 +65,6 @@ typedef enum {
   SLH_SECURE_OP_KEYGEN_FINISH = 19,
   // What this world is built with: SLH_SECURE_FEATURE_*.
   SLH_SECURE_OP_FEATURES = 20,
-  // The Rust variants: why the last operation failed (slh_rust.h); 0 none.
-  SLH_SECURE_OP_LAST_ERROR = 21,
-  // The Rust HASH backend's counters (SLH_RUST_HW_STATS=1), counter i in
-  // bits 24..31 (0xff resets; slh_rust.h); 0 without them.
-  SLH_SECURE_OP_RUST_STATS = 22,
 } slh_secure_op;
 
 typedef enum {
@@ -119,34 +107,19 @@ typedef enum {
   SLH_SECURE_SHA2_SMALL = 5,  // FIPS 205 SHA-2 on trezor-crypto's compression
   SLH_SECURE_KECCAK = 6,      // Keccak-256 over ADRS (leanSPHINCS-128)
   SLH_SECURE_KECCAK_C = 7,    // Keccak-256 over ADRSc (leanSPHINCS-160)
-  // The Rust signer (rust/trezor-slh, SLH_RUST builds): SHA-2 (sha2-opt
-  // or sha2-small as the build), BLAKE2 (Bonsai), Keccak-256 over ADRSc
-  // (leanSPHINCS-160), the HASH peripheral (sha2-hw-reseed), Keccak-256 over
-  // ADRS (leanSPHINCS-128); each where the build has it.
-  SLH_SECURE_RUST_SHA2 = 8,
-  SLH_SECURE_RUST_BLAKE2 = 9,
-  SLH_SECURE_RUST_KECCAK_C = 10,
-  SLH_SECURE_RUST_SHA2_HW = 11,
-  SLH_SECURE_RUST_KECCAK = 12,
-  // The Rust signer on FIPS 205 SHAKE256 (an id of its own: SLH_RUST_SHAKE
-  // builds).
-  SLH_SECURE_RUST_SHAKE = 13,
 #if SLH_HASH_BLAKE2S
   // Starknet L1's BLAKE2s instantiation (SLH_HASH_BLAKE2S): SLH-BLAKE2s-128s
-  // and, in a signer with that set, SLH-BLAKE2s-128f. The C signer; the
-  // Rust signer.
-  SLH_SECURE_BLAKE2S = 14,
-  SLH_SECURE_RUST_BLAKE2S = 15,
+  // and, in a signer with that set, SLH-BLAKE2s-128f.
+  SLH_SECURE_BLAKE2S = 8,
 #endif
 #if SLH_KECCAK_RUNTIME
   // Benchmark builds that compare the Keccak-f[1600] implementations
-  // (SLH_KECCAK_RUNTIME=1): keccak, keccak-c, rust-keccak and rust-keccak-c
-  // on each, FIRST + 4 * i + those four, i: trezor-crypto (-tc),
-  // mldsa-native (-mldsa), XKCP (-xkcp), hardware-wallet-benchmark (-eth).
-  // Each where the build has the implementation (and, for the Rust signer,
-  // where it runs on the image's permutation).
-  SLH_SECURE_KECCAK_IMPL_FIRST = 16,
-  SLH_SECURE_KECCAK_IMPL_LAST = 31,
+  // (SLH_KECCAK_RUNTIME=1): keccak and keccak-c on each, FIRST + 2 * i +
+  // those two, i: trezor-crypto (-tc), mldsa-native (-mldsa), XKCP (-xkcp),
+  // hardware-wallet-benchmark (-eth). Each where the build has the
+  // implementation.
+  SLH_SECURE_KECCAK_IMPL_FIRST = 9,
+  SLH_SECURE_KECCAK_IMPL_LAST = 16,
 #endif
   SLH_SECURE_VARIANT_COUNT,
 } slh_secure_variant;
@@ -190,7 +163,7 @@ uint32_t slh_secure_bench(uint32_t op, uint32_t variant, uint32_t params,
 // reach the HASH engine or the signer's state mid-signature).
 bool slh_bench_active(void);
 
-// Ends any stepped session, C or Rust, and wipes what it kept (SK.seed, R,
+// Ends any stepped session and wipes what it kept (SK.seed, R,
 // the signature so far). The storage's lock and wipe, suspend and the idle
 // timeout (SLH_IDLE_MS) call it. While an operation runs (an interrupt into
 // it) it ends them as that operation leaves and returns false.

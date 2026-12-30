@@ -326,8 +326,8 @@ extern uint32_t slh_keccak_permutations;
 // The Keccak-f[1600] of the SHAKE and Keccak backends (trezor-crypto's;
 // ML-DSA's with SLH_KECCAK_MLDSA, set by build.rs where ML-DSA is linked;
 // XKCP's assembly with SLH_KECCAK_XKCP; hardware-wallet-benchmark's with
-// SLH_KECCAK_ETH), also for the message hashes in slh_msg.c and the Rust
-// signer's Keccak, so one permutation serves all of them.
+// SLH_KECCAK_ETH), also for the message hashes in slh_msg.c, so one
+// permutation serves all of them.
 void slh_keccak_f1600(uint64_t s[25]);
 
 #if SLH_KECCAK_RUNTIME

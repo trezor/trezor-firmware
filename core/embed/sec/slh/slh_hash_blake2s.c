@@ -41,11 +41,9 @@
 // Speed, and where more can be had. A signature with the top tree cached,
 // on a Safe 7 (T3W1 secmon, 160 MHz, measured 2026-12-23, one run each):
 //
-//   signer                  SLH-BLAKE2s-128f   SLH-BLAKE2s-128s
-//   C fast                        3.5 s              62 s
-//   C small                       5.9 s             105 s
-//   Rust ext (opt 3)              3.6 s              65 s
-//   Rust smallft (opt z)          4.0 s              71 s
+//   build                   SLH-BLAKE2s-128f   SLH-BLAKE2s-128s
+//   fast                          3.5 s              62 s
+//   small                         5.9 s             105 s
 //
 // The same sets on the HASH peripheral's SHA-256 take 0.19 s and 3.2 s. The
 // fast build spends about 5,300 cycles per BLAKE2s block (a 128f signature
@@ -61,8 +59,6 @@
 //   the chain time for 200 to 300 B in the fast build.
 // - The compression itself: an assembly BLAKE2s in place of the C
 //   compression. Not tried under this backend.
-// The Rust backend (rust/trezor-slh/src/hash/slh_blake2s.rs) has the same
-// shape and the same two openings.
 
 #define B2S_FRAME 12
 

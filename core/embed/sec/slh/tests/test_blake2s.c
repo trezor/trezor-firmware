@@ -21,7 +21,7 @@
 // instantiation, SLH_HASH_BLAKE2S) against slh_blake2s_ref.py, the
 // instantiation from hashlib's BLAKE2s:
 //
-//   ./test_blake2s <rust/trezor-slh/tests/data/blake2s_ref.txt>
+//   ./test_blake2s blake2s_ref.txt
 //
 // HASH lines: the address and F, H, T, PRF and PRF_msg on the inputs of
 // upstream's slh_blake2s_test.rs. SIG lines: key generation, the signature

@@ -24,24 +24,6 @@ fn worlds() -> (bool, bool, bool, bool) {
     (kernel_signer, in_app, in_kernel, signer)
 }
 
-/// Whether this build has the Rust signer next to the C one (`slh_rust`):
-/// in the world that runs the signer on a device (secmon, a kernel signer,
-/// the coreapp of a model with neither), unless SLH_RUST=0 in
-/// SLH_DEFINES_SECURE (the footprint's base). Every benchmark build has the
-/// feature; the worlds that only call the signer, and the emulator, leave
-/// the glue out (sec/build.rs: `slh_rust_off`).
-pub fn rust_here() -> bool {
-    let rust_off = std::env::var("SLH_DEFINES_SECURE")
-        .is_ok_and(|d| d.split_whitespace().any(|x| x == "SLH_RUST=0"));
-    cfg!(feature = "slh_rust") && worlds().3 && !cfg!(feature = "emulator") && !rust_off
-}
-
-/// Whether the C sessions and the Rust signer's share one room
-/// (SLH_SHARED_SESSIONS): an image with the Rust signer.
-pub fn rust_room() -> bool {
-    rust_here()
-}
-
 pub fn def_module(lib: &mut CLibrary) -> Result<()> {
     let (kernel_signer, in_app, in_kernel, signer) = worlds();
     if cfg!(feature = "kernel_mode") && !signer && !cfg!(feature = "secmon_layout") {
@@ -49,22 +31,6 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
     }
     lib.add_include("slh/inc");
     lib.add_define("USE_SLH_BENCH", Some("1"));
-    if rust_here() {
-        // The Rust signer's variants in this world's dispatcher.
-        lib.add_define("SLH_RUST", Some("1"));
-        if rust_room() {
-            // One room for the C sessions and the Rust signer's, defined by
-            // the glue (sec/src/slh_rust.rs) with the C sessions' size from
-            // these bindings.
-            lib.add_define("SLH_SHARED_SESSIONS", Some("1"));
-            lib.add_rust_bindings_ex("slh_sessions", |builder| {
-                Ok(builder
-                    .header("slh/bench/slh_secure_sessions.h")
-                    .allowlist_type("slh_c_sessions")
-                    .opaque_type("slh_c_sessions"))
-            })?;
-        }
-    }
     if kernel_signer {
         // Both worlds: the kernel runs the signer, the coreapp calls it.
         lib.add_define("USE_SLH_KERNEL_SIGNER", Some("1"));
@@ -156,11 +122,6 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         "bench/slh_secure_bench.c",
     ];
     lib.add_sources_in_dir_with_attrs("slh", SOURCES, Some(attrs.clone()));
-    if rust_here() {
-        // The image's primitives for the Rust signer (SLH_RUST_EXTERN=1);
-        // unreferenced otherwise, so not linked.
-        lib.add_sources_in_dir_with_attrs("slh", ["slh_rust_prims.c"], Some(attrs.clone()));
-    }
 
     // Hash code that gains from -O2 builds at -O2 (fast) or -Os
     // (SLH_SMALL=1): the BLAKE2 backend here, the HASH driver below. The

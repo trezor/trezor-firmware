@@ -1,10 +1,7 @@
 #![no_std]
 #![no_main]
 
-// The Rust SLH signer's C entry points (sec/src/slh_rust.rs), where the
-// coreapp runs the signer; benchmark builds only.
-#[cfg(feature = "benchmark")]
-use sec as _;
+// force pull in Rust generated symbols (incl. the panic handler)
 use sys as _;
 use trezor_lib as _;
 #[cfg(feature = "tracked_allocator")]

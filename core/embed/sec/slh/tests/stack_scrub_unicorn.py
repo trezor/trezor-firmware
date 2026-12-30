@@ -31,10 +31,9 @@ What is checked, per operation:
   the result   keygen, a signature, a redundant signature in steps and its
                verification succeed.
 
-Operations on 128s (0), for the C signer's SHA-2 variant and the Rust
-signer's in this image unless given (variant:params): on the HASH
-peripheral (3, 11) or in software (5 or 1, 8). Exits 1 on a residue, an
-overflow or a failed operation.
+Operations on 128s (0), for the signer's SHA-2 variant in this image unless
+given (variant:params): on the HASH peripheral (3) or in software (5 or 1).
+Exits 1 on a residue, an overflow or a failed operation.
 """
 
 import hashlib
@@ -306,14 +305,13 @@ def main():
     m = Machine(argv[0])
     pairs = [tuple(int(x) for x in a.split(":")) for a in argv[1:]]
     if not pairs:
-        # This image's SHA-2 variant of the C signer and of the Rust one: on
-        # the HASH peripheral, else in software.
-        for candidates in ((3, 5, 1), (11, 8)):
-            for v in candidates:
-                wb, _ = m.run_once((OPS["WORK_BYTES"], v, 0, 0, 0), scrub=True)
-                if 0 < wb <= WORK_SIZE:
-                    pairs.append((v, 0))
-                    break
+        # This image's SHA-2 variant: on the HASH peripheral, else in
+        # software.
+        for v in (3, 5, 1):
+            wb, _ = m.run_once((OPS["WORK_BYTES"], v, 0, 0, 0), scrub=True)
+            if 0 < wb <= WORK_SIZE:
+                pairs.append((v, 0))
+                break
     # The world, from a variant the image has (an unknown one answers 0).
     where = 0
     for v, p in pairs:

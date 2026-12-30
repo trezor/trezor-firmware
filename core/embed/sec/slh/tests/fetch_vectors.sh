@@ -17,7 +17,7 @@
 #     starknet-l1 docs/wallet_key_derivation_vectors.json: sixteen accounts
 #     of its four schemes, from the mnemonic to the public key), saved as
 #     <dir>/starknet_l1/wallet_key_derivation_vectors.json
-#     (STARKNET_L1_VECTORS of `make slip28`; the Rust tests' SLH_VECTORS)
+#     (STARKNET_L1_VECTORS of `make slip28`)
 #   - what starknet-l1 has for its signature schemes at the same commit
 #     (crates/ledger_core): the FIPS 205 known answers its SLH-DSA code is
 #     tested with (vectors/slh_dsa_shake_128{s,f}.txt, a subset of NIST

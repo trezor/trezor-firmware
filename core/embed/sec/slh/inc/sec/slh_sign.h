@@ -452,13 +452,6 @@ size_t slh_sign_finish(slh_sign_session *s);
 // (a count kept only in RAM restarts at every reset).
 uint32_t slh_fault_count(void);
 void slh_fault_detected(uint32_t count);
-// The other signer in the image (the Rust one, sec/src/slh_rust.rs) counts
-// its detections here too, so one count in RAM and one persistent store
-// lock both (hardening.md H8): slh_fault_note adds a detection (and persists
-// it, slh_fault_detected); slh_fault_detections is the count without a
-// pending refusal.
-void slh_fault_note(void);
-uint32_t slh_fault_detections(void);
 // SLH_FAULT_STORE's pending marker (weak: none; slh_fault_store_optiga.c):
 // slh_fault_store_begin before a signature computes anything (false: the
 // store refuses, signing refused), slh_fault_store_end when it ends, however

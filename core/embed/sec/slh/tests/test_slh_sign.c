@@ -2442,28 +2442,6 @@ static int params_test(void) {
   return !ok;
 }
 
-// hardening.md H8: the Rust signer's detections go through slh_fault_note: the
-// one count in RAM (its lockout reads slh_fault_detections) and the store.
-static int fault_note_test(void) {
-  slh_fault_reset();
-  STORE_WIPE();
-#if SLH_FAULT_STORE
-  uint32_t stored = g_store;
-#endif
-  slh_fault_note();
-  slh_fault_note();
-  bool ok = slh_fault_detections() == 2 && slh_fault_count() >= 2;
-#if SLH_FAULT_STORE
-  ok = ok && g_store == stored + 2;
-  g_store = stored;
-#endif
-  printf("the other signer's detections: counted%s  %s\n",
-         SLH_FAULT_STORE ? " and stored" : "", ok ? "ok" : "FAIL");
-  slh_fault_reset();
-  STORE_WIPE();
-  return !ok;
-}
-
 #if SLH_FAULT_STORE
 // A simulated persistent store: what the Optiga counter would hold.
 void slh_fault_detected(uint32_t count) {
@@ -2821,7 +2799,6 @@ int main(int argc, char **argv) {
   }
 #endif
   if (only == NULL || strcmp(only, "fault") == 0) {
-    failed += fault_note_test();
     failed += fault_test();
     failed += two_fault_test();
 #if SLH_HAVE_REDUNDANT && (SLH_WHOLE_UNIT_CHECK || SLH_REDUNDANT_PER_STEP)

@@ -271,7 +271,7 @@ test_slh_acvp_128f: $(ACVP_SRCS) ../inc/sec/slh_sign.h
 # small; the fault and step tests on the backend (FAULT_BACKEND) in each
 # redundancy mode; the dispatcher's known answers.
 B2S := -DSLH_HASH_BLAKE2S=1
-B2S_REF := $(ROOT)/rust/trezor-slh/tests/data/blake2s_ref.txt
+B2S_REF := blake2s_ref.txt
 B2S_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) \
 	test_blake2s.c
 
@@ -394,106 +394,15 @@ leansphincs160: test_leansphincs160
 test_slh_acvp: $(ACVP_SRCS) ../inc/sec/slh_sign.h
 	$(CC) $(CFLAGS) -o $@ $(ACVP_SRCS)
 
-# Known answers for the Rust port (rust/trezor-slh/tests/data/xcheck.txt,
-# compared by its tests/xcheck.rs), under the Rust crate's limits (WOTS keys
-# of up to 68 chains), every scheme built. `rust_xcheck bench` times 128s
-# and the schemes.
-RUST_XCHECK_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) rust_xcheck.c
-RUST_XCHECK_OUT := $(ROOT)/rust/trezor-slh/tests/data/xcheck.txt
-
-rust_xcheck: $(RUST_XCHECK_SRCS) ../inc/sec/slh_sign.h
-	$(CC) $(CFLAGS) -DSLH_MAX_WOTS_LEN=68 -o $@ $(RUST_XCHECK_SRCS) \
-		../slh_shrincs.c ../slh_bonsai.c ../slh_leansphincs160.c ../slh_leansphincs128.c
-	./rust_xcheck > $(RUST_XCHECK_OUT)
-
-# The same for SLH-DSA-*-128f and the port's `p128f` (tests/data/
-# xcheck_128f.txt): the C built with the set, its SHA-2 keys and signatures
-# first compared with the vendored sphincsplus (sphincs-sha2-128f).
-RUST_XCHECK_128F_OUT := $(ROOT)/rust/trezor-slh/tests/data/xcheck_128f.txt
-
-rust_xcheck_128f: $(RUST_XCHECK_SRCS) ref_sign_128f.o ../inc/sec/slh_sign.h
-	$(CC) $(CFLAGS) $(P128F) -DSLH_MAX_WOTS_LEN=68 -o $@ $(RUST_XCHECK_SRCS) \
-		../slh_shrincs.c ../slh_bonsai.c ../slh_leansphincs160.c ../slh_leansphincs128.c \
-		ref_sign_128f.o
-	./rust_xcheck_128f 128f > $(RUST_XCHECK_128F_OUT)
-
-# The same for Starknet L1's BLAKE2s instantiation and the port's `blake2s`
-# (tests/data/xcheck_blake2s.txt): both sets, the C built with the backend
-# and SLH-DSA-*-128f.
-RUST_XCHECK_BLAKE2S_OUT := $(ROOT)/rust/trezor-slh/tests/data/xcheck_blake2s.txt
-
-rust_xcheck_blake2s: $(RUST_XCHECK_SRCS) ref_sign_128f.o ../slh_hash_blake2s.c \
-		../inc/sec/slh_sign.h
-	$(CC) $(CFLAGS) $(P128F) $(B2S) -DSLH_MAX_WOTS_LEN=68 -o $@ $(RUST_XCHECK_SRCS) \
-		../slh_shrincs.c ../slh_bonsai.c ../slh_leansphincs160.c ../slh_leansphincs128.c \
-		ref_sign_128f.o
-	./rust_xcheck_blake2s blake2s > $(RUST_XCHECK_BLAKE2S_OUT)
-
-# The Rust signer's benchmark variants through the C dispatcher (SLH_RUST),
-# as secmon runs them: the glue (../../src/slh_rust.rs) built for the host
-# (rust_glue/); SLH_DEFINES_SECURE picks its configuration as in firmware
-# (SLH_SMALL=1: small).
-RUST_GLUE := rust_glue/target/release/libslh_rust_glue.a
-
-# The glue's trezor-slh selects by SLH_DEFINES_SECURE (its `defines`): the
-# schemes of this C build, then the caller's (SLH_SMALL=1,
-# SLH_HASH_SHA2_HW=0: rust-sha2 instead of rust-sha2-hw on the engine model).
-RUST_GLUE_DEFINES := SLH_HAVE_BONSAI=1 SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_LEANSPHINCS128=1 $(SLH_DEFINES_SECURE)
-rust_glue_lib:
-	cd rust_glue && SLH_PROFILE_SECURE=full SLH_DEFINES_SECURE="$(RUST_GLUE_DEFINES)" cargo build --release -q --target-dir target
-
-test_secure_bench_rust: $(SECURE_SRCS) rust_glue_lib
-	$(CC) $(CFLAGS) -DSLH_RUST=1 -o $@ $(SECURE_SRCS) ../slh_rust_prims.c $(RUST_GLUE) -lpthread -ldl -lm
-	./test_secure_bench_rust
-
-# The same with SLH-DSA-*-128f in both signers (the defines a firmware build
-# gives: the switch and the limits).
-RUST_GLUE_128F := $(RUST_GLUE_DEFINES) SLH_HAVE_128F=1 SLH_MAX_D=22 SLH_MAX_K=33
-
-test_secure_bench_rust_128f: $(SECURE_SRCS)
-	cd rust_glue && SLH_PROFILE_SECURE=full SLH_DEFINES_SECURE="$(RUST_GLUE_128F)" cargo build --release -q --target-dir target-128f
-	$(CC) $(CFLAGS) $(P128F) -DSLH_RUST=1 -o $@ $(SECURE_SRCS) ../slh_rust_prims.c rust_glue/target-128f/release/libslh_rust_glue.a -lpthread -ldl -lm
-	./test_secure_bench_rust_128f
-
-# Starknet L1's BLAKE2s in both signers through the dispatcher (the define a
-# firmware build gives, with SLH-DSA-*-128f).
-RUST_GLUE_BLAKE2S := $(RUST_GLUE_128F) SLH_HASH_BLAKE2S=1
-
-test_secure_bench_rust_blake2s: $(SECURE_SRCS)
-	cd rust_glue && SLH_PROFILE_SECURE=full SLH_DEFINES_SECURE="$(RUST_GLUE_BLAKE2S)" cargo build --release -q --target-dir target-blake2s
-	$(CC) $(CFLAGS) $(P128F) $(B2S) -DSLH_RUST=1 -o $@ $(SECURE_SRCS) ../slh_rust_prims.c rust_glue/target-blake2s/release/libslh_rust_glue.a -lpthread -ldl -lm
-	./test_secure_bench_rust_blake2s
-
-# Bonsai's and leanSPHINCS-160's trees on SHA-256 in both signers
-# (SLH_HAVE_SHA2HW_SETS): the Rust sets' known answers as the C's.
-test_secure_bench_rust_sha2hw: $(SECURE_SRCS)
-	cd rust_glue && SLH_PROFILE_SECURE=full SLH_DEFINES_SECURE="$(RUST_GLUE_DEFINES) SLH_HAVE_SHA2HW_SETS=1" cargo build --release -q --target-dir target-sha2hw
-	$(CC) $(CFLAGS) $(SHA2HW) -DSLH_RUST=1 -o $@ $(SECURE_SRCS) ../slh_rust_prims.c rust_glue/target-sha2hw/release/libslh_rust_glue.a -lpthread -ldl -lm
-	./test_secure_bench_rust_sha2hw
-
-# SLH-DSA-SHAKE-128s on the Rust signer (SLH_RUST_SHAKE=1; the glue's
-# slh_rust_shake as sec's): the variant rust-shake through the dispatcher.
-test_secure_bench_rust_shake: $(SECURE_SRCS)
-	cd rust_glue && SLH_PROFILE_SECURE=full SLH_DEFINES_SECURE="$(RUST_GLUE_DEFINES) SLH_RUST_SHAKE=1" cargo build --release -q --features slh_rust_shake --target-dir target-shake
-	$(CC) $(CFLAGS) -DSLH_RUST=1 -DSLH_RUST_SHAKE=1 -o $@ $(SECURE_SRCS) ../slh_rust_prims.c rust_glue/target-shake/release/libslh_rust_glue.a -lpthread -ldl -lm
-	./test_secure_bench_rust_shake
-
-# The Rust signer's WOTS-key routine on the HASH peripheral as a secmon has
-# it, in Unicorn (hw_wots_unicorn.py): its chain ends against the scheme, and
-# no secret word left on the stack. ELF: a T3W1 secmon with the Rust signer
-# on the HASH backend (the workflow's rust_hw_wots job builds one).
+# The secure benchmark's stack scrub against what the signer leaves on
+# secmon's stack (stack_scrub_unicorn.py): keygen, a signature, a redundant
+# one in steps and verification, the deepest stack of each, and no byte of
+# theirs left below the entry afterwards. ELF: a T3W1 secmon, or any model's
+# signer world (ELF=<its secmon.elf, kernel.elf or firmware.elf>), an
+# overflow of its stack reported (SCRUB_ARGS, e.g. --ops
+# keygen,redundant,verify).
 UV ?= uv
 ELF ?= $(ROOT)/core/build/artifacts/T3W1/secmon.elf
-hw_wots_unicorn:
-	$(UV) run --no-project --with 'unicorn>=2.1,<2.2' --with pyelftools python -I hw_wots_unicorn.py $(ELF)
-
-# The secure benchmark's stack scrub against what the C and the Rust signer
-# leave on secmon's stack (stack_scrub_unicorn.py): keygen, a signature, a
-# redundant one in steps and verification, the deepest stack of each, and
-# no byte of theirs left below the entry afterwards. ELF as above.
-# Any model's signer world (ELF=<its secmon.elf, kernel.elf or firmware.elf>):
-# both signers on that world's stack, an overflow of it reported
-# (SCRUB_ARGS, e.g. --ops keygen,redundant,verify).
 stack_scrub_unicorn:
 	$(UV) run --no-project --with 'unicorn>=2.1,<2.2' --with pyelftools python -I stack_scrub_unicorn.py $(ELF) $(SCRUB_ARGS)
 
@@ -515,7 +424,7 @@ demo_attacks:
 
 # What one redundant signature costs in the image (cost_unicorn.py):
 # instructions and HASH blocks, per variant:params. ELF as above, e.g.
-# COST_ARGS="3:0 11:0" for 128s on the C and the Rust signer.
+# COST_ARGS="3:0" for 128s on the HASH peripheral.
 cost_unicorn:
 	$(UV) run --no-project --with 'unicorn>=2.1,<2.2' --with pyelftools python -I cost_unicorn.py $(ELF) $(COST_ARGS)
 
@@ -528,8 +437,8 @@ mutants:
 	$(PYTHON) mutate.py --signer $(SIGNER) $(MUTATE_ARGS)
 
 clean:
-	rm -f test_slh_hash_blake2s test_slh_hash_blake2s_small test_blake2s_128s test_blake2s test_blake2s_small test_slh_sign_blake2s test_slh_sign_blake2s_128f test_slh_sign_blake2s_count test_slh_sign_blake2s_per_step test_slh_sign_blake2s_whole test_slh_sign_blake2s_hash1 test_slh_sign_blake2s_small test_secure_bench_blake2s test_secure_bench_blake2s_secmon test_secure_bench_blake2s_small rust_xcheck_blake2s test_secure_bench_rust_blake2s test_secure_bench_rust_sha2hw
-	rm -f test_fault_store rust_xcheck rust_xcheck_128f test_secure_bench_rust_shake test_secure_bench_rust_128f test_secure_bench_rust test_slh_production slip27_keygen slip28_vectors.json slip28_vectors.md tip899_sign tip899_vectors.json tip899_vectors.md tip899_vectors.txt test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_slh_acvp_128f test_128f ref_sign_128f.o test_slh_sign_128f test_slh_sign_128f_count test_slh_sign_128f_per_step test_slh_sign_128f_whole test_slh_sign_128f_hash1 test_secure_bench_128f test_secure_bench_128f_secmon test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_leansphincs128 test_leansphincs160 test_128_24 ref_sign_128_24.o bonsai_kat.txt leansphincs128_vectors.txt leansphincs160_vectors.txt acvp_vectors.txt starknet_l1_vectors.txt ref.o ref_sign.o
+	rm -f test_slh_hash_blake2s test_slh_hash_blake2s_small test_blake2s_128s test_blake2s test_blake2s_small test_slh_sign_blake2s test_slh_sign_blake2s_128f test_slh_sign_blake2s_count test_slh_sign_blake2s_per_step test_slh_sign_blake2s_whole test_slh_sign_blake2s_hash1 test_slh_sign_blake2s_small test_secure_bench_blake2s test_secure_bench_blake2s_secmon test_secure_bench_blake2s_small
+	rm -f test_fault_store test_slh_production slip27_keygen slip28_vectors.json slip28_vectors.md tip899_sign tip899_vectors.json tip899_vectors.md tip899_vectors.txt test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_slh_acvp_128f test_128f ref_sign_128f.o test_slh_sign_128f test_slh_sign_128f_count test_slh_sign_128f_per_step test_slh_sign_128f_whole test_slh_sign_128f_hash1 test_secure_bench_128f test_secure_bench_128f_secmon test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_leansphincs128 test_leansphincs160 test_128_24 ref_sign_128_24.o bonsai_kat.txt leansphincs128_vectors.txt leansphincs160_vectors.txt acvp_vectors.txt starknet_l1_vectors.txt ref.o ref_sign.o
 	rm -rf shuffle_fault_out
 
 # The build switches (slh_config.h, slh_hash_sha2_hw.c) on the secure
@@ -598,21 +507,6 @@ production: test_slh_production
 	  | grep -q "not for production builds" || { echo "PRODUCTION=1 with the benchmark interface: built"; exit 1; }
 	@echo "PRODUCTION=1 with the benchmark interface: refused at build time, ok"
 
-# The Rust signer's half (trezor-slh's `production`, from sec's): a
-# production build with redundancy, or require-redundant, off does not
-# compile; its tests run in switches.sh (`production`).
-PROD_RUST := cargo check --quiet --no-default-features
-production_rust:
-	@cd $(ROOT)/rust/trezor-slh && $(PROD_RUST) --features sha2,redundant,production && \
-	  echo "production with redundant: builds, ok"
-	@cd $(ROOT)/rust/trezor-slh && $(PROD_RUST) --features sha2,production 2>&1 \
-	  | grep -q "sign redundantly only" || { echo "production without redundant: built"; exit 1; }
-	@echo "production without redundant: refused at build time, ok"
-	@cd $(ROOT)/rust/trezor-slh && SLH_DEFINES_SECURE="SLH_REQUIRE_REDUNDANT=0" $(PROD_RUST) \
-	  --features sha2,redundant,defines,production 2>&1 | grep -q "sign redundantly only" \
-	  || { echo "production with SLH_REQUIRE_REDUNDANT=0: built"; exit 1; }
-	@echo "production with SLH_REQUIRE_REDUNDANT=0: refused at build time, ok"
-
 # SLIP 27 / SLIP 28 test vectors (slip28_vectors.py), public keys by this
 # framework's key generation, into slip28_vectors.json and .md;
 # SLIP27_VECTORS="<vectors.json> ..." also checks published SLIP 27 vectors.
@@ -649,9 +543,8 @@ starknet_l1: test_slh_acvp_128f
 	$(PYTHON) starknet_l1_vectors.py $(STARKNET_L1_DIR) > starknet_l1_vectors.txt
 	./test_slh_acvp_128f starknet_l1_vectors.txt
 
-.PHONY: starknet_l1 testblake2s blake2s_ref rust_xcheck_blake2s test_secure_bench_rust_blake2s \
-	test_secure_bench_rust_sha2hw
-.PHONY: test_fault_store_run mutants hw_wots_unicorn stack_scrub_unicorn cost_unicorn demo_glitch_release demo_attacks test_secure_bench_rust_shake test_secure_bench_rust_128f test test128f slip28 tip899 acvp bonsai leansphincs128 leansphincs160 official vectors profiles switches clean rust_xcheck rust_xcheck_128f rust_glue_lib test_secure_bench_rust production production_rust
+.PHONY: starknet_l1 testblake2s blake2s_ref
+.PHONY: test_fault_store_run mutants stack_scrub_unicorn cost_unicorn demo_glitch_release demo_attacks test test128f slip28 tip899 acvp bonsai leansphincs128 leansphincs160 official vectors profiles switches clean production
 
 # The shuffles against the same fault at the same pass-relative offset in
 # both redundant computations (test_slh_shuffle_fault.c): a binary per

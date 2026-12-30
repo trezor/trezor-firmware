@@ -57,28 +57,7 @@ mod trustzone;
 #[path = "unit_properties/build.rs"]
 mod unit_properties;
 
-include!("src/slh_rust_cfg.rs");
-
 fn main() -> Result<()> {
-    // The Rust SLH signer's glue (sec/src/slh_rust.rs) compiles what
-    // trezor-slh has (its build script's switches, from SLH_DEFINES_SECURE).
-    // The HASH peripheral backend where the C one is (slh/build.rs).
-    let hw = cfg!(feature = "secure_mode")
-        && cfg!(feature = "kernel_mode")
-        && cfg!(feature = "hash_processor")
-        && cfg!(feature = "mcu_stm32u5")
-        && cfg!(not(feature = "emulator"));
-    slh_rust_cfgs(hw, false);
-    // Every benchmark build has the feature; a world that does not run the
-    // signer (a secmon or kernel-signer model's coreapp, a secmon model's
-    // kernel) and the emulator build no glue, as with SLH_RUST=0.
-    let rust_feature = std::env::var_os("CARGO_FEATURE_SLH_RUST").is_some();
-    if rust_feature && !slh::rust_here() {
-        println!("cargo::rustc-cfg=slh_rust_off");
-    }
-    if rust_feature && slh::rust_here() {
-        slh_rust_generate("src/slh_rust.rs", hw, false, slh::rust_room());
-    }
     xbuild::build(|lib| {
         lib.import_lib("sys")?;
 
