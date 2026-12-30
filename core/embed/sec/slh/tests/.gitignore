@@ -1,5 +1,7 @@
 test_secure_bench
+test_secure_bench_sw
 test_secure_bench_shake
 rust_glue/target/
+rust_glue/target-sw/
 rust_glue/target-shake/
 rust_glue/Cargo.lock

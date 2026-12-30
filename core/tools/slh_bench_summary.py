@@ -19,19 +19,18 @@
 tests/device_tests/test_benchmark_slh.py), as a Markdown table: mean, fastest,
 slowest and spread of the runs, and the known-answer check of each set.
 
-With --compare A,B, two parameter sets of the same run instead (say
-leanSPHINCS-160 standard against its SHA-256 variant): per operation both
-have, the fastest C backend and the fastest Rust backend of each, and the
-speed-up (A's time over B's).
+With --flash, the footprint of the image the run timed
+(slh_rust_footprint.py --map): every row also gives the signer's flash.
 
-With --baseline, a second run (an earlier run, or the other implementation)
-is compared operation by operation; --any-backend matches the operations by
-set and operation alone (sha2-small against sha2-opt); --max-slowdown fails
-the command when an operation got slower by more than that many percent.
+With --baseline, a second run (an earlier run, or another variant of the
+signer) is compared operation by operation; --any-backend matches the
+operations by set and operation alone (rust-sha2 against rust-sha2-hw);
+--max-slowdown fails the command when an operation got slower by more than
+that many percent.
 
-    core/tools/slh_bench_summary.py slh-bench.json
-    core/tools/slh_bench_summary.py slh-bench-small.json \
-        --baseline slh-bench-fast.json --any-backend
+    core/tools/slh_bench_summary.py slh-bench.json --flash slh-footprint.json
+    core/tools/slh_bench_summary.py slh-bench-smallft.json \
+        --baseline slh-bench-ext.json --any-backend
 """
 
 from __future__ import annotations
@@ -60,61 +59,25 @@ def fmt_ms(ms: float, scale: float | None = None) -> str:
     return f"{ms / 1000:,.3f} s" if (scale or ms) >= 10_000 else f"{ms:,.1f} ms"
 
 
-def compare_sets(
-    ms: dict, a: str, b: str, la: str | None = None, lb: str | None = None
-) -> None:
-    """Set b against set a: the fastest C and Rust backend of each, per
-    operation both have (la, lb: their column names; default the sets)."""
-    la, lb = la or a, lb or b
-    best: dict = {}  # (set, op, signer) -> (ms, backend)
-    for name, v in ms.items():
-        parts = name.split("/")
-        if len(parts) != 4 or parts[1] not in (a, b):
-            continue
-        _, params, backend, op = parts
-        signer = "Rust" if backend.startswith("rust-") else "C"
-        k = (params, op, signer)
-        if k not in best or v < best[k][0]:
-            best[k] = (v, backend)
-    print(f"| operation | signer | {la} | {lb} | speed-up |")
-    print("| --- | --- | ---: | ---: | ---: |")
-    rows = 0
-    for op in sorted({k[1] for k in best}):
-        for signer in ("C", "Rust"):
-            x, y = best.get((a, op, signer)), best.get((b, op, signer))
-            if not (x and y):
-                continue
-            u = max(x[0], y[0])
-            print(
-                f"| {op} | {signer} | {fmt_ms(x[0], u)} ({x[1]}) | "
-                f"{fmt_ms(y[0], u)} ({y[1]}) | {x[0] / y[0]:.1f}× |"
-            )
-            rows += 1
-    if not rows:
-        print(f"| (no operation timed in both {a} and {b}) | | | | |")
-
-
 @click.command()
 @click.argument("results", type=click.Path(exists=True, path_type=Path))
 @click.option("--baseline", type=click.Path(exists=True, path_type=Path))
 @click.option("--any-backend", is_flag=True, help="Match by set and operation.")
 @click.option("--max-slowdown", type=float, help="Fail above this many percent.")
-@click.option("--compare", help="Two sets of this run, A,B: B against A.")
-@click.option("--labels", help="With --compare: the two columns' names, A;B.")
+@click.option(
+    "--flash",
+    type=click.Path(exists=True, path_type=Path),
+    help="slh_rust_footprint.py --map of the image: the signer's flash per row.",
+)
 def cli(
     results: Path,
     baseline: Path | None,
     any_backend: bool,
     max_slowdown: float | None,
-    compare: str | None,
-    labels: str | None,
+    flash: Path | None,
 ) -> None:
     res = load(results)
-    if compare:
-        a, b = compare.split(",")
-        la, lb = labels.split(";") if labels else (None, None)
-        compare_sets(res.get("ms", {}), a, b, la, lb)
-        return
+    signer_flash = f"{load(flash)['signer_flash']:,} B" if flash else None
     key = op_key if any_backend else (lambda name: name)
     base = {key(k): (k, v) for k, v in load(baseline)["ms"].items()} if baseline else {}
     samples = res.get("samples", {})
@@ -128,6 +91,9 @@ def cli(
         else "| operation | mean | fastest | slowest | spread | runs |"
     )
     rule = "| --- | ---: |" if single else "| --- | ---: | ---: | ---: | ---: | ---: |"
+    if signer_flash:
+        head += " signer flash |"
+        rule += " ---: |"
     if base:
         head += " baseline | change |"
         rule += " ---: | ---: |"
@@ -144,6 +110,8 @@ def cli(
             else f"| `{name.removeprefix('slh/')}` | {fmt_ms(ms, u)} | "
             f"{fmt_ms(min(s), u)} | {fmt_ms(max(s), u)} | {spread:.2f}% | {len(s)} |"
         )
+        if signer_flash:
+            row += f" {signer_flash} |"
         if base:
             if b:
                 change = (ms - b) / b * 100

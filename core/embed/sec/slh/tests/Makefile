@@ -1,8 +1,7 @@
 # Host test of the benchmark's entry point (../bench/slh_secure_bench.c) over
 # the Rust signer's glue (../../src/slh_rust.rs, built for the host in
 # rust_glue/; SLH_DEFINES_SECURE picks its configuration as in firmware
-# builds, e.g. SLH_HASH_SHA2_HW=0 for rust-sha2 instead of rust-sha2-hw on
-# the engine model):
+# builds):
 #   make -C core/embed/sec/slh/tests
 ROOT := ../../../../..
 CRYPTO := $(ROOT)/crypto
@@ -16,11 +15,18 @@ GLUE_DEFINES := SLH_HAVE_BONSAI=1 SLH_HAVE_LEANSPHINCS160=1 $(SLH_DEFINES_SECURE
 # The glue built with the defines $(1).
 GLUE = cd rust_glue && SLH_PROFILE_SECURE=full SLH_DEFINES_SECURE="$(1)" cargo build --release -q
 
-test: test_secure_bench test_secure_bench_shake production_rust
+test: test_secure_bench test_secure_bench_sw test_secure_bench_shake production_rust
 
 test_secure_bench: $(SRCS)
 	$(call GLUE,$(GLUE_DEFINES)) --target-dir target
 	$(CC) $(CFLAGS) -o $@ $(SRCS) rust_glue/target/release/libslh_rust_glue.a -lpthread -ldl -lm
+	./$@
+
+# SHA-2 in software (rust-sha2) instead of the HASH peripheral backend on
+# its engine model (rust-sha2-hw).
+test_secure_bench_sw: $(SRCS)
+	$(call GLUE,$(GLUE_DEFINES) SLH_HASH_SHA2_HW=0) --target-dir target-sw
+	$(CC) $(CFLAGS) -o $@ $(SRCS) rust_glue/target-sw/release/libslh_rust_glue.a -lpthread -ldl -lm
 	./$@
 
 # SLH-DSA-SHAKE-128s too (SLH_RUST_SHAKE=1; the glue's slh_rust_shake as
@@ -76,8 +82,8 @@ cost_unicorn:
 	$(UNICORN) cost_unicorn.py $(ELF) $(COST_ARGS)
 
 clean:
-	rm -f test_secure_bench test_secure_bench_shake
-	rm -rf rust_glue/target rust_glue/target-shake
+	rm -f test_secure_bench test_secure_bench_sw test_secure_bench_shake
+	rm -rf rust_glue/target rust_glue/target-sw rust_glue/target-shake
 
-.PHONY: test test_secure_bench test_secure_bench_shake production_rust \
+.PHONY: test test_secure_bench test_secure_bench_sw test_secure_bench_shake production_rust \
 	hw_wots_unicorn stack_scrub_unicorn cost_unicorn clean
