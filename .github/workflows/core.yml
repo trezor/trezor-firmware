@@ -765,8 +765,40 @@ jobs:
       - uses: $/.github/actions/environment
         with:
           nix-dev-shell: everything
+          # the everything shell would build trezor_tests before its cache is imported
+          pre-download: "false"
+      # The closure of trezor_tests is cached.
+      - name: Get trezor_tests store path
+        id: monero
+        run: |
+          path="$(nix eval --raw .#monero-trezor-tests.outPath)"
+          echo "path=$path" >> "$GITHUB_OUTPUT"
+          echo "name=$(basename "$path")" >> "$GITHUB_OUTPUT"
+      - name: Restore trezor_tests
+        id: monero-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ runner.temp }}/monero-nix-cache
+          key: monero-trezor-tests-${{ steps.monero.outputs.name }}
+      - name: Import trezor_tests
+        if: steps.monero-cache.outputs.cache-hit == 'true'
+        env:
+          MONERO_PATH: ${{ steps.monero.outputs.path }}
+        # unsigned, install-nix-action makes the runner a trusted user
+        run: nix copy --no-check-sigs --from "file://$RUNNER_TEMP/monero-nix-cache" "$MONERO_PATH"
       - name: Build trezor_tests
         run: nix build --print-build-logs --no-link .#monero-trezor-tests
+      - name: Export trezor_tests
+        if: steps.monero-cache.outputs.cache-hit != 'true'
+        env:
+          MONERO_PATH: ${{ steps.monero.outputs.path }}
+        run: nix copy --to "file://$RUNNER_TEMP/monero-nix-cache?compression=zstd" "$MONERO_PATH"
+      - name: Save trezor_tests
+        if: steps.monero-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ runner.temp }}/monero-nix-cache
+          key: ${{ steps.monero-cache.outputs.cache-primary-key }}
       - run: nix develop .#everything --command uv run make -C core test_emu_monero
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
         with:
