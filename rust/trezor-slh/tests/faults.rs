@@ -534,6 +534,66 @@ fn r_thrice() {
     }
 }
 
+/// The set past begin: the session's reference to it against the copy
+/// begin stored (checked at every step), and the set hashed again against
+/// the key's record before pass 2 writes a unit and in the last step. A
+/// fault on either refuses, with nothing left in the caller's buffer.
+#[test]
+fn set_reference_and_record() {
+    let p = FAULT_SET;
+    let b: &dyn Backend = &Sha2;
+    let s = seed();
+    let key = trezor_slh::keygen(p, b, &s, None).unwrap();
+    let pass = u32::from(p.k) + u32::from(p.d);
+    // (the mode, the fault, before which step, the step that refuses)
+    let mut cases = vec![];
+    if config::HAVE_REDUNDANT {
+        let m = Steps::FORS_TREES | Steps::REDUNDANT;
+        for at in [0, 5, pass, 2 * pass - 1] {
+            cases.push((m, SessionFault::SetRef, at, at));
+        }
+        // Pass 1 signed with it: refused at the switch, before pass 2
+        // writes a unit. Changed in pass 2: refused in the last step.
+        cases.push((m, SessionFault::SetRecord, 0, pass - 1));
+        cases.push((m, SessionFault::SetRecord, pass + 3, 2 * pass - 1));
+    }
+    if !config::REQUIRE_REDUNDANT {
+        cases.push((Steps::FORS_TREES, SessionFault::SetRef, 3, 3));
+        cases.push((Steps::FORS_TREES, SessionFault::SetRecord, 0, pass - 1));
+    }
+    for (mode, f, at, refused_in) in cases {
+        let mut sig = vec![0u8; p.sig_bytes() + 64];
+        let mut plat = Mock::new();
+        let mut units = false;
+        let redundant = mode.0 & Steps::REDUNDANT.0 != 0;
+        let r = stepped(
+            p,
+            b,
+            &mut plat,
+            &key,
+            MSG,
+            Some(&s[..16]),
+            None,
+            &mut sig,
+            mode,
+            |i, st, sig| {
+                // A redundant session's pass 1 writes no unit.
+                units |= redundant && i <= pass && sig[16..].iter().any(|&x| x != 0);
+                if i == at {
+                    st.test_fault(f);
+                }
+            },
+        );
+        assert_eq!(
+            (r.last, r.steps, r.len),
+            (Err(Error::Fault), refused_in + 1, 0),
+            "{f:?} before step {at}, {mode:?}"
+        );
+        assert!(sig.iter().all(|&x| x == 0), "{f:?} {mode:?}: bytes");
+        assert!(!units, "{f:?} {mode:?}: a unit written in pass 1");
+    }
+}
+
 /// The parameter set: a changed copy of a set is not admissible (keygen
 /// refuses it, a key cannot be bound to it), an exact copy is the same set;
 /// signing under a set other than the key's is refused.

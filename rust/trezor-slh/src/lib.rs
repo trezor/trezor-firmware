@@ -18,9 +18,9 @@
 //! A firmware build selects the switches and the limits (`MAX_*`) by defines
 //! (`SLH_DEFINES_SECURE`; build.rs, [`config`]).
 //!
-//! Signing runs in steps ([`SignSession`]). The fault countermeasures, each
-//! a feature, together keep any single fault from getting a faulty
-//! signature out (steps.rs describes them):
+//! Signing runs in steps ([`SignSession`]). The fault countermeasures (each
+//! a feature but the last) together keep any single fault from getting a
+//! faulty signature out (steps.rs describes them):
 //! - `redundant`: the signature is computed twice, and each unit of the
 //!   second pass (a FORS tree, a hypertree layer) is written to the caller
 //!   only if it agrees with the first pass's;
@@ -31,7 +31,10 @@
 //!   twice before pass 2 writes a unit (in a build with Bonsai or
 //!   leanSPHINCS-160);
 //! - `memory-check`: the platform's memory-error flags are cleared before
-//!   and read after each operation ([`Platform`]).
+//!   and read after each operation ([`Platform`]);
+//! - the set bound to the key (always built): only a set the build lists
+//!   ([`params`]) and the key records ([`Key::set_digest`]) is signed with,
+//!   checked at begin, at every step and again as the signature ends.
 //!
 //! A refused signature leaves nothing: the caller's buffer and the session
 //! are zeroed.

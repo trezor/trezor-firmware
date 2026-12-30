@@ -12,9 +12,9 @@
 //! the session are zeroed. So is the buffer zeroed by a `finish` that
 //! ends a session before its last step.
 //!
-//! The fault countermeasures, each a feature (Cargo.toml). Together: no
-//! single fault (a wrong result, a skipped instruction, a flipped stored
-//! bit) gets a faulty signature out.
+//! The fault countermeasures (each a feature of Cargo.toml but the last,
+//! which is always built). Together: no single fault (a wrong result, a
+//! skipped instruction, a flipped stored bit) gets a faulty signature out.
 //! - `redundant`: the signature is computed twice. A unit is a FORS tree
 //!   (its secret leaf and path) or a layer (its WOTS signature and path).
 //!   Pass 1 writes no unit to the caller: it keeps the first
@@ -35,6 +35,14 @@
 //! - `memory-check`: each operation (begin, every step) is a window of the
 //!   platform's memory-error flags ([`Platform::memory_begin`],
 //!   [`Platform::memory_end`]); an error in a window refuses.
+//! - the set bound to the key (always built): only a set the build lists
+//!   is signed with, and only the one the key records (keygen wrote its
+//!   digest into the key). Begin checks both before the set's first use;
+//!   every step holds the session's reference to the set to the copy begin
+//!   stored (`params_intact`); and the set is hashed again through that
+//!   reference, against the key's record, before pass 2 writes a unit and
+//!   in the last step (`set_intact`). A fault that swapped the table would
+//!   else give two passes that agree on it.
 //!
 //! The key's secret seed is the other value both passes share (the hash
 //! context is built once, in begin). The top layer ties it to PK.root: the
@@ -171,6 +179,12 @@ pub struct SessionData {
     done: u32,
     total: u32,
     a: Pass, // the pass under way
+    // The session's reference to the set, inverted, as begin stored it:
+    // every step holds the reference to it (`params_intact`).
+    p_inv: usize,
+    // The key's record of its set as begin copied it: the set the session
+    // signs with, hashed again, must be it (`set_intact`).
+    set_digest: [u8; 32],
     // The key's hash context. Zeroed with the rest: its own Drop never
     // runs.
     hc: ManuallyDrop<HashCtx>,
@@ -205,6 +219,8 @@ impl SessionData {
         done: 0,
         total: 0,
         a: Pass::ZERO,
+        p_inv: 0,
+        set_digest: [0; 32],
         hc: ManuallyDrop::new(HashCtx::empty()),
         pk_root: [0; MAX_N],
         r: [0; MAX_N],
@@ -371,10 +387,13 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         }
         // The parameter set: one the build admits, and the key's (keygen
         // recorded its digest in the key). A set the key was not made for,
-        // by a fault or by its caller, is refused.
+        // by a fault or by its caller, is refused. p is the session's own
+        // reference, the one every computation reads: the steps hold it to
+        // p_inv, and the set is hashed again through it (`set_intact`).
         if p.admitted() != Some(key.set_digest) {
             return Err(Error::Fault);
         }
+        self.d.set_digest = key.set_digest;
         let redundant = steps.0 & Steps::REDUNDANT.0 != 0;
         // A build that ships a signer refuses anything but redundant
         // signing.
@@ -454,6 +473,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             d.pass_steps
         };
         d.redundant = redundant;
+        d.p_inv = !(p as *const Params as usize);
         self.top_cache = top_cache;
         self.d.total = (0..self.d.steps).map(|i| self.step_units(i)).sum();
         self.d.active = true;
@@ -562,6 +582,13 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             self.clear(plat);
             return Err(Error::Inactive);
         }
+        if !self.params_intact() {
+            // Not the set begin checked: its sizes say nothing. All of the
+            // caller's buffer is zeroed.
+            wipe(sig);
+            self.clear(plat);
+            return Err(Error::Fault);
+        }
         let p = self.p;
         if sig.len() < p.sig_bytes() {
             // A caller's buffer too small for the signature: refused.
@@ -591,18 +618,15 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         }
         self.d.done += self.step_units(self.d.step);
         self.d.step += 1;
+        // The end of pass 1: the switch to pass 2.
         #[cfg(slh_redundant)]
-        if self.d.redundant {
-            // The end of a pass: the switch to pass 2, or every unit
-            // released.
-            let checked = if self.d.step == self.d.pass_steps {
-                self.switch_pass(plat, msg)
-            } else {
-                self.d.step != self.d.steps || self.all_released()
-            };
-            if !checked {
-                return Err(self.refuse(plat, sig));
-            }
+        if self.d.redundant && self.d.step == self.d.pass_steps && !self.switch_pass(plat, msg) {
+            return Err(self.refuse(plat, sig));
+        }
+        // The last step: every unit released, and the set the session
+        // signed with, hashed again, the key's.
+        if self.d.step == self.d.steps && !(self.all_released() && self.set_intact()) {
+            return Err(self.refuse(plat, sig));
         }
         let _ = msg;
         Ok(if self.d.step < self.d.steps {
@@ -624,6 +648,19 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             WHY_ROOT => Error::RootMismatch,
             _ => Error::Fault,
         }
+    }
+
+    /// Whether the session still holds the reference to the set that begin
+    /// stored (false too for a session not begun).
+    fn params_intact(&self) -> bool {
+        (self.p as *const Params as usize ^ self.d.p_inv) == usize::MAX
+    }
+
+    /// Whether the set the session signs with, hashed again now through the
+    /// session's reference, is the key's (the record begin copied): checked
+    /// where the set was used, not only where it was chosen.
+    fn set_intact(&self) -> bool {
+        self.p.digest() == self.d.set_digest
     }
 
     fn units_done(&self) -> bool {
@@ -686,10 +723,11 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     /// carries over but its unit digests: its roots, node and count are
     /// zeroed, and the digest (so the positions) is derived again from R and
     /// the message. With `r-twice` R itself is derived again and must be
-    /// the R pass 1 used. False: refused.
+    /// the R pass 1 used. The set pass 1 signed with must be the key's
+    /// (`set_intact`), before pass 2 writes a unit. False: refused.
     #[cfg(slh_redundant)]
     fn switch_pass<P: Platform + ?Sized>(&mut self, plat: &mut P, msg: Msg<'_>) -> bool {
-        if !self.units_done() {
+        if !self.units_done() || !self.set_intact() {
             return false;
         }
         self.d.a = Pass::ZERO;
@@ -759,6 +797,12 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     }
 
     fn finish_inner<P: Platform + ?Sized>(&mut self, plat: &mut P, sig: &mut [u8]) -> usize {
+        if self.d.active && !self.params_intact() {
+            // Not the set begin checked (as in a step).
+            wipe(sig);
+            self.clear(plat);
+            return 0;
+        }
         let (d, total) = (&self.d, self.p.sig_bytes());
         let active = d.active;
         let done = active && sig.len() >= total && d.step == d.steps && self.all_released();
@@ -798,6 +842,8 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             SessionFault::NodeBit => d.a.node[0] ^= 0x01,
             SessionFault::StepBack => d.step -= 1,
             SessionFault::UnitBack => d.a.unit -= 1,
+            SessionFault::SetRef => d.p_inv ^= 0x100,
+            SessionFault::SetRecord => d.set_digest[7] ^= 0x04,
         }
     }
 }
@@ -814,6 +860,12 @@ pub enum SessionFault {
     StepBack,
     /// The pass's own unit count moved back.
     UnitBack,
+    /// The session's reference to the set against its stored copy (either
+    /// word changed: here the copy).
+    SetRef,
+    /// The session's copy of the key's record of its set (as a set that
+    /// hashes to another digest than the key's).
+    SetRecord,
 }
 
 /// Host tests' faults on one derivation of R ([`r_search`]): the base not
