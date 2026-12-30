@@ -492,7 +492,6 @@ static volatile uint32_t g_busy;  // BUSY_W while an operation runs
 static volatile uint32_t g_end_pending;
 static void idle_rearm(void);
 static void end_all(void);
-static bool sessions_open(void);
 
 #if SLH_KECCAK_RUNTIME
 // A Keccak implementation's variant (SLH_SECURE_KECCAK_IMPL_*): its base
@@ -723,7 +722,9 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
 // sessions end with it: on the storage's lock and wipe, on suspend, and
 // when nobody stepped them for SLH_IDLE_MS. Each is a refusal of the next
 // step.
+#if SLH_IDLE_TIMER
 static bool sessions_open(void) { return g_steps_id != 0 || g_keygen_id != 0; }
+#endif
 
 // Ends the sessions and wipes what they kept (the caller holds the busy
 // word).
