@@ -1,6 +1,8 @@
 // Host test of slh_sign: SLH-DSA-SHA2-128s against the vendored
 // sphincsplus byte for byte, then sign / verify / tamper for every
-// parameter set with every backend (the HASH peripheral on a mock).
+// parameter set with every backend (the HASH peripheral on a mock), and
+// (`fault`) the fault countermeasures: one fault in each unit of each pass,
+// faults that repeat in both passes, R, memory errors, the top root.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -97,6 +99,56 @@ static bool stepped_released(const slh_params *p, const slh_key *key,
   *res = r;
   return released;
 }
+
+#if SLH_HAVE_REDUNDANT
+// One fault in each unit of each pass (the hash call in the middle of the
+// unit's step): the signature is refused, no earlier than that step, and
+// at no step does the caller's buffer hold a byte other than the plain
+// signature's, so the faulted unit is never written.
+static int unit_fault_test(void) {
+  const slh_params *p = &FAULT_SET;
+  fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
+  fault_vt.msg_family = FAULT_BACKEND.msg_family;
+  uint8_t seed[3 * SLH_MAX_N];
+  for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 13 + 5);
+  const uint8_t msg[] = "SPHINCS-family benchmark message";
+  static uint8_t good[SLH_MAX_SIG_BYTES], sig[SLH_MAX_SIG_BYTES];
+  slh_key key;
+  slh_keygen(p, &fault_vt, &key, seed, NULL);
+  g_fault_at = UINT64_MAX;
+  size_t len = slh_sign(p, &fault_vt, &key, msg, sizeof(msg), seed, NULL, good);
+  // The hash calls made up to each step of a redundant signature.
+  unsigned units = p->k + p->d, n = 0;
+  static uint64_t at[2 * (SLH_MAX_K + SLH_MAX_D) + 1];
+  slh_sign_session st;
+  g_calls = 0;
+  int r = slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed, NULL,
+                         sig, SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT)
+              ? 1
+              : -1;
+  at[0] = g_calls;
+  while (r == 1 && n < 2 * units) {
+    r = slh_sign_step(&st);
+    at[++n] = g_calls;
+  }
+  bool ok = r == 0 && n == 2 * units && slh_sign_finish(&st) == len &&
+            memcmp(sig, good, len) == 0;
+  unsigned refused = 0;
+  for (unsigned s = 0; ok && s < 2 * units; s++) {
+    uint64_t fired = g_fired;
+    unsigned steps;
+    bool released = stepped_released(p, &key, msg, sizeof(msg), seed, good, len,
+                                     (at[s] + at[s + 1]) / 2, sig, &r, &steps);
+    refused += !released && r == -1 && steps > s && g_fired == fired + 1;
+  }
+  ok = ok && refused == 2 * units;
+  printf(
+      "one fault in each unit of each pass: %u of %u refused, nothing "
+      "faulty in the caller's buffer  %s\n",
+      refused, 2 * units, ok ? "ok" : "FAIL");
+  return !ok;
+}
+#endif
 
 // One fault per signature at fractions of its hash calls: the fast path
 // releases a faulty signature that, off the signing path, still verifies;
@@ -399,8 +451,8 @@ static size_t windowed(const slh_params *p, const slh_key *key,
   return slh_sign_finish(&st);
 }
 
-// SLH_MEMORY_CHECK: each operation is a window: an error in the begin's,
-// a step's (either pass) or the last step's window refuses the signature
+// SLH_MEMORY_CHECK: each operation is a window: an error in any one of
+// them (the begin's, each step's of either pass) refuses the signature
 // there, and a one-shot signature (whose windows clear the flags) run
 // between the steps changes nothing; flags raised between the operations
 // are not the signer's and change nothing; no window is left open.
@@ -421,12 +473,11 @@ static int memory_window_test(void) {
   bool clean = len == slh_sig_bytes(p);
   // The begin is window 0, then a window a step.
   uint32_t steps = 2u * (p->k + p->d);
-  const uint32_t at[] = {0, 1, 5, steps / 2, steps / 2 + 1, steps - 1, steps};
   bool caught = true;
-  for (size_t i = 0; i < sizeof(at) / sizeof(at[0]); i++) {
+  for (uint32_t at = 0; at <= steps; at++) {
     memset(sig, 0, sizeof(sig));
-    caught &= windowed(p, &key, msg, sizeof(msg), seed, sig, other, at[i],
-                       false, false) == 0;
+    caught &= windowed(p, &key, msg, sizeof(msg), seed, sig, other, at, false,
+                       false) == 0;
     for (size_t j = 0; j < len; j++) caught &= sig[j] == 0;
   }
   bool kept = windowed(p, &key, msg, sizeof(msg), seed, sig, other, 5, false,
@@ -435,8 +486,8 @@ static int memory_window_test(void) {
                           UINT32_MAX, true, false) == len;
   bool ok = clean && caught && kept && outside && !g_ecc_open;
   printf(
-      "memory windows: an error in the begin's or a step's %s, %s across a "
-      "one-shot signature; flags between the steps %s  %s\n",
+      "memory windows: an error in any window %s, %s across a one-shot "
+      "signature; flags between the steps %s  %s\n",
       caught ? "refused" : "NOT CAUGHT", kept ? "still caught" : "LOST",
       outside ? "ignored" : "REFUSED", ok ? "ok" : "FAIL");
   return !ok;
@@ -446,8 +497,9 @@ static int memory_window_test(void) {
 
 #if SLH_HAVE_REDUNDANT && SLH_HAVE_VERIFY
 // The first derivation of R skipped (R a constant). With SLH_R_TWICE pass
-// 2's derivation differs: refused. Without it the signature is valid and
-// released: the gap.
+// 2's derivation differs: refused at the switch to the second pass, before
+// it writes anything. Without it the signature is valid and released: the
+// gap.
 static int r_twice_test(void) {
   const slh_params *p = &FAULT_SET;
   fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
@@ -462,13 +514,23 @@ static int r_twice_test(void) {
   g_fault_at = UINT64_MAX;
   slh_test_skip = 128;
   slh_test_hits = 0;
-  size_t len = slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, &key, msg,
-                                sizeof(msg), seed, NULL, sig);
+  slh_sign_session st;
+  int r = slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed, NULL,
+                         sig, SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT)
+              ? 1
+              : -1;
+  unsigned steps = 0;
+  while (r == 1) {
+    r = slh_sign_step(&st);
+    steps++;
+  }
+  size_t len = slh_sign_finish(&st);
   bool hit = (slh_test_hits & 128) != 0;
   slh_test_skip = 0;
   bool verifies = len != 0 && slh_verify(p, &fault_vt, key.pk_seed, key.pk_root,
                                          msg, sizeof(msg), sig, len);
-  bool ok = hit && (SLH_R_TWICE ? len == 0 : len != 0 && verifies);
+  bool ok = hit && (SLH_R_TWICE ? len == 0 && steps == p->k + p->d
+                                : len != 0 && verifies);
   printf("R derived once and skipped: %s  %s\n",
          len == 0 ? "refused"
                   : (verifies ? "a valid signature released (no SLH_R_TWICE)"
@@ -504,12 +566,12 @@ static size_t r_run(const slh_params *p, const slh_hash_vt *vt,
 // Each case a redundant signature:
 //   a. the message's absorption skipped in the first two derivations of R,
 //      the same skip at begin and at the switch to pass 2: they agree on an
-//      R that does not depend on the message. With SLH_R_THRICE the final
-//      check's derivation differs: refused. Without it the signature is
+//      R that does not depend on the message. With SLH_R_THRICE the last
+//      step's derivation differs: refused. Without it the signature is
 //      released and verifies: the gap;
 //   b. Bonsai: pass 1's search passes over its first acceptable candidate,
-//      one fault. Pass 2's derivation and the final check's each replay the
-//      search: refused (they took pass 1's candidate before: a valid
+//      one fault. Pass 2's derivation and the last step's each replay the
+//      search: refused (taking pass 1's candidate would give a valid
 //      signature under the next one).
 static int r_thrice_test(void) {
   fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
@@ -931,6 +993,9 @@ int main(int argc, char **argv) {
   }
   if (only == NULL || strcmp(only, "fault") == 0) {
     failed += fault_test();
+#if SLH_HAVE_REDUNDANT
+    failed += unit_fault_test();
+#endif
 #if SLH_HAVE_REDUNDANT && SLH_DECODE_TWICE
     failed += repeat_fault_test();
 #endif
