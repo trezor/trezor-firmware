@@ -734,7 +734,9 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
 // (storage_lock wipes its cached keys), so the sessions end with it: on the
 // storage's lock and wipe, on suspend, and when nobody stepped them for
 // SLH_IDLE_MS. Each is a refusal of the next step.
+#if SLH_IDLE_TIMER
 static bool sessions_open(void) { return g_steps_id != 0 || g_keygen_id != 0; }
+#endif
 
 // Ends the sessions and wipes what they kept (the caller holds the busy
 // word).
