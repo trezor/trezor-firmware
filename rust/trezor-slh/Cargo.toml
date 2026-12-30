@@ -90,9 +90,11 @@ require-redundant = []
 # it off (SLH_REQUIRE_REDUNDANT=0 with `defines`) or has no `redundant`
 # stops (compile_error!). Development builds may leave it off.
 production = []
-# R derived again at the switch to pass 2, its search replayed: in a build
-# that has a set it matters for (Bonsai, leanSPHINCS-160), there for every
-# set.
+# R derived again at the switch to pass 2, its search replayed, before a
+# redundant signature writes R to the caller. For every set: a fault in the
+# first derivation can make R show SK.prf (one skipped Keccak permutation
+# leaves PRF_msg's output equal to its input; an HMAC key copy cut short is
+# found by search), whatever the hypertree's size.
 r-twice = []
 # R derived a third time as pass 2's first step starts, with r-twice.
 r-thrice = []

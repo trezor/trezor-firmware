@@ -337,8 +337,8 @@ fn wrong_top_cache() {
 /// With a top cache nothing of the seed is in the cached leaves, and with
 /// every leaf read from it the top root was PK.root whatever the seed: the
 /// signature was released. The signing key pair's leaf is computed from the
-/// seed, so the top root differs: refused at pass 1's top unit, nothing but
-/// R in the caller's buffer. Every scheme, either mode.
+/// seed, so the top root differs: refused at pass 1's top unit, nothing in
+/// the caller's buffer. Every scheme, either mode.
 #[test]
 fn damaged_seed_with_cache() {
     let sets: Vec<(&Params, &dyn Backend)> = vec![
@@ -379,7 +379,7 @@ fn damaged_seed_with_cache() {
             assert_eq!(r, Ok(sig.len()), "{} {mode:?}", p.name);
         }
         // One bit of the seed flipped, the cache right. In steps: refused at
-        // pass 1's top unit, the caller's buffer never held a unit.
+        // pass 1's top unit, the caller's buffer never held a byte.
         key.sk_seed[3] ^= 0x20;
         if config::HAVE_REDUNDANT {
             let mut sig = vec![0u8; p.sig_bytes()];
@@ -395,7 +395,7 @@ fn damaged_seed_with_cache() {
                 Some(&cache),
                 &mut sig,
                 Steps::FORS_TREES | Steps::REDUNDANT,
-                |_, _, sig| units |= sig[n..].iter().any(|&x| x != 0),
+                |_, _, sig| units |= sig.iter().any(|&x| x != 0),
             );
             let pass = u32::from(p.k) + u32::from(p.d);
             assert_eq!(
@@ -404,7 +404,7 @@ fn damaged_seed_with_cache() {
                 "{}: a flipped seed bit",
                 p.name
             );
-            assert!(!units, "{}: a unit under a wrong seed", p.name);
+            assert!(!units, "{}: a byte under a wrong seed", p.name);
             assert!(sig.iter().all(|&x| x == 0), "{}: bytes", p.name);
         }
         // All but the first 4 bytes of the seed lost. One call, either mode.
@@ -462,26 +462,77 @@ fn hooked(p: &Params, b: &dyn Backend, key: &Key, opt: &[u8], skip: u32) -> (boo
     }
 }
 
-/// The first derivation of R skipped (hook 128: R a constant). Both passes
-/// sign with it and agree. With `r-twice` the derivation at the switch to
-/// pass 2 differs: refused. Without it the signature is released and
-/// verifies: what the switch is for.
+/// The first derivation of R faulted: skipped (hook 128: R a constant), or
+/// the message not absorbed in it (hook 16384). Both passes sign with it
+/// and agree. With `r-twice` the derivation at the switch to pass 2
+/// differs: refused, and the caller's buffer never held a byte, the faulted
+/// R neither (it could be SK.prf itself). Without it the signature is
+/// released and verifies: what the switch is for. An unpruned set and the
+/// pruned ones.
 #[test]
 fn r_twice() {
     if !config::HAVE_REDUNDANT {
         return;
     }
-    let p = FAULT_SET;
-    let b: &dyn Backend = &Sha2;
-    let s = seed();
-    let key = trezor_slh::keygen(p, b, &s, None).unwrap();
-    let (released, hits) = hooked(p, b, &key, &s[..16], 128);
-    assert_ne!(hits & 128, 0, "the derivation was not skipped");
-    assert_eq!(
-        released,
-        !config::R_TWICE,
-        "a constant R: released {released}"
-    );
+    let sets: Vec<(&Params, &dyn Backend)> = vec![
+        (FAULT_SET, &Sha2),
+        #[cfg(feature = "bonsai")]
+        (&trezor_slh::PARAMS_BONSAI, &trezor_slh::Blake2),
+        #[cfg(feature = "leansphincs160")]
+        (&trezor_slh::PARAMS_LEANSPHINCS160, &trezor_slh::KeccakC),
+    ];
+    for (p, b) in sets {
+        let n = usize::from(p.n);
+        let ks: Vec<u8> = (0..2 * p.sk_bytes() + n)
+            .map(|i| (i * 13 + 5) as u8)
+            .collect();
+        let key = trezor_slh::keygen(p, b, &ks, None).unwrap();
+        let pass = u32::from(p.k) + u32::from(p.d);
+        for skip in [128, 16384] {
+            let (released, hits) = hooked(p, b, &key, &ks[..n], skip);
+            assert_ne!(hits & skip, 0, "{}: hook {skip} did not act", p.name);
+            assert_eq!(
+                released,
+                !config::R_TWICE,
+                "{}: a faulted R (hook {skip})",
+                p.name
+            );
+        }
+        // In steps: nothing in the caller's buffer through pass 1, R
+        // neither; a faulted R (the message not absorbed: not zeros) is
+        // refused at the switch and was never written.
+        for skip in [0, 16384] {
+            let mut sig = vec![0u8; p.sig_bytes()];
+            let mut plat = Mock::new();
+            plat.hooks.skip = skip;
+            let mut early = false;
+            let r = stepped(
+                p,
+                b,
+                &mut plat,
+                &key,
+                MSG,
+                Some(&ks[..n]),
+                None,
+                &mut sig,
+                Steps::FORS_TREES | Steps::REDUNDANT,
+                |i, _, sig| early |= i <= pass && sig.iter().any(|&x| x != 0),
+            );
+            assert!(!early, "{}: a byte before pass 2 (hook {skip})", p.name);
+            if skip == 0 || !config::R_TWICE {
+                assert_eq!((r.last, r.len), (Ok(Step::Done), p.sig_bytes()));
+                assert!(sig[..n].iter().any(|&x| x != 0), "{}: no R", p.name);
+            } else {
+                assert_eq!(
+                    (r.last, r.steps, r.len),
+                    (Err(Error::Fault), pass, 0),
+                    "{}: refused at the switch",
+                    p.name
+                );
+                assert!(sig.iter().all(|&x| x == 0), "{}: bytes", p.name);
+            }
+        }
+    }
 }
 
 /// With `r-twice`, each case a redundant signature:
@@ -532,7 +583,7 @@ fn r_thrice() {
         );
         if config::R_THRICE {
             // In steps: refused in pass 2's first step, before the pass
-            // writes a unit (the buffer never held one).
+            // writes anything (the buffer never held a byte, R neither).
             let mut sig = vec![0u8; p.sig_bytes()];
             let mut plat = Mock::new();
             plat.hooks.skip = TWO;
@@ -547,11 +598,11 @@ fn r_thrice() {
                 None,
                 &mut sig,
                 Steps::FORS_TREES | Steps::REDUNDANT,
-                |_, _, sig| units |= sig[n..].iter().any(|&x| x != 0),
+                |_, _, sig| units |= sig.iter().any(|&x| x != 0),
             );
             let pass = u32::from(p.k) + u32::from(p.d);
             assert_eq!((r.last, r.steps), (Err(Error::Fault), pass + 1), "{name}");
-            assert!(!units, "{name}: a unit under an R without the message");
+            assert!(!units, "{name}: a byte under an R without the message");
         }
         if p.msg_mode != MsgMode::Default {
             // A pruned set: R is searched for.
@@ -609,8 +660,8 @@ fn set_reference_and_record() {
             &mut sig,
             mode,
             |i, st, sig| {
-                // A redundant session's pass 1 writes no unit.
-                units |= redundant && i <= pass && sig[16..].iter().any(|&x| x != 0);
+                // A redundant session's pass 1 writes nothing, R neither.
+                units |= redundant && i <= pass && sig.iter().any(|&x| x != 0);
                 if i == at {
                     st.test_fault(f);
                 }
@@ -622,7 +673,7 @@ fn set_reference_and_record() {
             "{f:?} before step {at}, {mode:?}"
         );
         assert!(sig.iter().all(|&x| x == 0), "{f:?} {mode:?}: bytes");
-        assert!(!units, "{f:?} {mode:?}: a unit written in pass 1");
+        assert!(!units, "{f:?} {mode:?}: a byte written in pass 1");
     }
 }
 

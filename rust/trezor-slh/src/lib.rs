@@ -28,8 +28,8 @@
 //!   indices, which both passes derive alike, are decoded a second,
 //!   different way;
 //! - `r-twice`, `r-thrice`: R, which both passes share, is derived again
-//!   twice before pass 2 writes a unit (in a build with Bonsai or
-//!   leanSPHINCS-160);
+//!   twice before a redundant signature writes anything to the caller, R
+//!   included;
 //! - `memory-check`: the platform's memory-error flags are cleared before
 //!   and read after each operation ([`Platform`]);
 //! - the set and the hash bound to the key (always built): only a set the

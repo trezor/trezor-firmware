@@ -17,7 +17,7 @@
 //! skipped instruction, a flipped stored bit) gets a faulty signature out.
 //! - `redundant`: the signature is computed twice. A unit is a FORS tree
 //!   (its secret leaf and path) or a layer (its WOTS signature and path).
-//!   Pass 1 writes no unit to the caller: it keeps the first
+//!   Pass 1 writes nothing to the caller: it keeps the first
 //!   [`UNIT_SHA_LEN`] bytes of each unit's SHA-256. Pass 2 starts again
 //!   from R (nothing else of pass 1 is kept), recomputes each unit and
 //!   writes it to the caller only if its digest is pass 1's
@@ -29,9 +29,9 @@
 //!   `wots_digits`). A difference refuses.
 //! - `r-twice`, `r-thrice`: R, which both passes share, is derived again at
 //!   the switch to pass 2 and a third time as pass 2's first step starts,
-//!   its search replayed each time (`r_replay`): both before pass 2 writes
-//!   a unit. A difference refuses. In a build with Bonsai or
-//!   leanSPHINCS-160 (`r_replay` says why those).
+//!   its search replayed each time (`r_replay`). A redundant signature's R
+//!   stays in the session until then: begin writes nothing to the caller,
+//!   and R is the first thing pass 2 writes. A difference refuses.
 //! - `memory-check`: each operation (begin, every step) is a window of the
 //!   platform's memory-error flags ([`Platform::memory_begin`],
 //!   [`Platform::memory_end`]); an error in a window refuses.
@@ -305,9 +305,11 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         plat.wipe_session(&mut self.d);
     }
 
-    /// Starts a signature: R and the digest (R written to sig), the pass's
-    /// state. `opt_rand`: n bytes, or None for deterministic signing
-    /// (PK.seed). `top_cache`: keygen's.
+    /// Starts a signature: R and the digest, the pass's state. A
+    /// single-pass signature's R is written to sig; a redundant one's with
+    /// pass 2's first step, after it was derived again. `opt_rand`: n
+    /// bytes, or None for deterministic signing (PK.seed). `top_cache`:
+    /// keygen's.
     #[allow(clippy::too_many_arguments)]
     pub fn begin(
         &mut self,
@@ -362,11 +364,15 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             r = Err(Error::Fault);
         }
         match r {
-            // R to the caller (the buffer's length was checked).
-            Ok(()) => {
+            // A single-pass signature's R goes to the caller now (the
+            // buffer's length was checked). A redundant one's stays in the
+            // session until it was derived again (`step_body`): begin
+            // writes nothing.
+            Ok(()) if !self.d.redundant => {
                 let n = self.p.n();
                 sig[..n].copy_from_slice(&self.d.r[..n]);
             }
+            Ok(()) => {}
             Err(_) => self.clear(plat),
         }
         r
@@ -621,15 +627,23 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         } else {
             1
         };
-        // Pass 2's first step: R derived a third time (`r-thrice`), before
-        // the pass writes a unit. (Host tests, bit 65536: the message's
-        // absorption skipped.)
-        #[cfg(slh_r_thrice)]
+        // Pass 2's first step. R, which begin kept in the session, is the
+        // first thing a redundant signature writes to the caller: here,
+        // after it was derived again at the switch (`r-twice`) and, now, a
+        // third time (`r-thrice`), so a derivation that went wrong never
+        // shows its R. (Host tests, bit 65536: the message's absorption
+        // skipped.)
+        #[cfg(slh_redundant)]
         if self.d.redundant && self.d.step == self.d.pass_steps {
-            let faults = RFaults::of(plat, &[(65536, RFaults::NO_MSG)]);
-            if !self.r_replay(msg, faults) {
-                return Err(self.refuse(plat, sig));
+            #[cfg(slh_r_thrice)]
+            {
+                let faults = RFaults::of(plat, &[(65536, RFaults::NO_MSG)]);
+                if !self.r_replay(msg, faults) {
+                    return Err(self.refuse(plat, sig));
+                }
             }
+            let n = p.n();
+            sig[..n].copy_from_slice(&self.d.r[..n]);
         }
         for _ in 0..units {
             if !self.run_unit(plat, sig) {
@@ -772,19 +786,29 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     /// if the search ends at the candidate pass 1 took, with the R both
     /// passes sign with and the digest pass 2 signs with.
     ///
-    /// Why: R and the digest are the one input both passes share. One fault
-    /// that made R a constant (a skipped PRF, a skipped absorption of the
-    /// message) would give two agreeing passes and a valid signature under
-    /// an R the attacker knows; with R known, messages can be ground offline
-    /// to steer signatures onto one FORS instance (practical for the small
-    /// hypertrees: Bonsai, leanSPHINCS-160). The first two derivations are
-    /// the same instructions at two moments the request fixes; the third
-    /// (`r-thrice`, in pass 2's first step, a call of its own) answers the
-    /// same skip repeated in both. Every replay runs before pass 2 writes a
-    /// unit: a signature under a faulted R is refused with nothing of it
-    /// in the caller's buffer but R. Each replays the whole search, so a
-    /// fault that made pass 1 pass over its first acceptable candidate is
-    /// refused too.
+    /// Why: R and the digest are the one input both passes share, so one
+    /// fault in R's derivation gives two agreeing passes. Two harms, the
+    /// first for every set:
+    /// - R can show SK.prf. One skipped call of the Keccak permutation in
+    ///   PRF_msg (SHAKE's squeeze, leanSPHINCS-160's sponge) leaves the
+    ///   output equal to the input, whose first bytes are SK.prf; a key
+    ///   copy cut short keys the SHA-2 sets' HMAC with a few bytes of
+    ///   SK.prf, which a search over R gives away. So a redundant
+    ///   signature's R is not written to the caller before it was derived
+    ///   again and agreed.
+    /// - R made a constant (a skipped PRF, a skipped absorption of the
+    ///   message) gives a valid signature under an R the attacker knows:
+    ///   messages can then be ground offline to steer signatures onto one
+    ///   FORS instance (practical for the small hypertrees: Bonsai,
+    ///   leanSPHINCS-160; not for 128s and SHRINCS).
+    ///
+    /// The first two derivations are the same instructions at two moments
+    /// the request fixes; the third (`r-thrice`, in pass 2's first step, a
+    /// call of its own) answers the same skip repeated in both. Every
+    /// replay runs before pass 2 writes anything: a signature under a
+    /// faulted R is refused with nothing in the caller's buffer, R
+    /// neither. Each replays the whole search, so a fault that made pass 1
+    /// pass over its first acceptable candidate is refused too.
     #[cfg(slh_r_twice)]
     #[inline(never)]
     fn r_replay(&self, msg: Msg<'_>, faults: RFaults) -> bool {

@@ -159,9 +159,9 @@ fn main() {
             }
     };
     let redundant = cm("redundant");
-    // R derived again where a set it matters for is built (a small
-    // hypertree: Bonsai, leanSPHINCS-160).
-    let r_twice = redundant && cm("r-twice") && (bonsai || leansphincs160);
+    // R derived again before a redundant signature writes it, for every
+    // set (steps.rs, r_replay, says why).
+    let r_twice = redundant && cm("r-twice");
     let cfgs = [
         ("slh_small", small),
         ("slh_verify", cm("verify")),

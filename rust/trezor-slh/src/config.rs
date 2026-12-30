@@ -32,8 +32,8 @@
 //! come from a variant, `smallft` unless `SLH_RUST_VARIANT` names another,
 //! and the model's row (variants.txt).
 //!
-//! `r-twice` and `r-thrice` act where a set they matter for is built
-//! (Bonsai, leanSPHINCS-160: steps.rs says why), and only with `redundant`.
+//! `r-twice` and `r-thrice` act with `redundant`, for every set (steps.rs,
+//! `r_replay`, says why).
 
 /// `small`: minimum flash.
 pub const SMALL: bool = cfg!(slh_small);
@@ -43,7 +43,7 @@ pub const HAVE_VERIFY: bool = cfg!(slh_verify);
 pub const HAVE_REDUNDANT: bool = cfg!(slh_redundant);
 /// `require-redundant`: single-pass signing is refused.
 pub const REQUIRE_REDUNDANT: bool = cfg!(slh_require_redundant);
-/// `r-twice` (effective).
+/// `r-twice` (effective: with `HAVE_REDUNDANT`).
 pub const R_TWICE: bool = cfg!(slh_r_twice);
 /// `r-thrice` (effective: with `R_TWICE`).
 pub const R_THRICE: bool = cfg!(slh_r_thrice);
