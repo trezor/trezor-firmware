@@ -132,10 +132,10 @@ rust | released = false; | update removed | the copy check's refusal: the final 
 # line checks too.
 c | e |= lockout_word(true); | update removed | the lockout is read at begin and at every step too (lockout_test holds those); this is a third read
 rust | e |= lockout_word(plat, true); | update removed | the lockout is read at begin and at every step too (lockout_read_again holds those); this is a third read
-c | e |= vw ^ vr; | update removed | two checks of one thing: ok also needs vw2 == vr2, and the token takes vw2 ^ vr2
+c | e |= vw ^ vr; | update removed | two checks of one thing: ok also needs *vw2 == *vr2 (the session's words), and the token takes them
 rust | e |= vw ^ vr; | update removed | two checks of one thing: ok also needs the folds equal again, and the token takes their difference
-c | ok = ok && vw2 == vr2; | update removed | two checks of one thing: the error word holds vw ^ vr
-rust | ok = ok && *black_box(&vw) == *black_box(&vr); | update removed | two checks of one thing: the error word holds vw ^ vr
+c | ok = ok && *vw2 == *vr2; | update removed | two checks of one thing: the error word holds vw ^ vr
+rust | ok = ok && self.folds_from_memory().0 == self.folds_from_memory().1; | update removed | two checks of one thing: the error word holds vw ^ vr
 c | if (ok) {  // the token, gated by value as well | condition forced 1 | the token's parts are ORed: a refused check leaves it other than CHECKED_W whatever the branch
 c | if (positions_diff(p, ps->digest, &pos) != 0) { | condition forced 0 | two checks of one thing: the final verification decodes the positions a second way too and counts
 c | if (TEST_SKIP(2)) { | condition forced 1 | host-test hook: forced on, every verdict reads agree, and the copy check (its own digest against pass 1's) still refuses each faulty unit
