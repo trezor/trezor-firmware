@@ -1,18 +1,22 @@
 # SLH signing framework
 
-One signer for four schemes on pluggable hash backends: FIPS 205
+One signer, in C, for four schemes on pluggable hash backends: FIPS 205
 SLH-DSA-128s (SHA-2 and SHAKE), the SHRINCS stateless fallback (BIP 363),
-Bonsai (ZIP 274) and leanSPHINCS-160 (EIP-8141). A parameter set is a table
-entry, not new code. Built into `--benchmark` firmware only; see
-[docs/tests/slh-benchmarks.md](../../../../docs/tests/slh-benchmarks.md).
+Bonsai (ZIP 274) and leanSPHINCS-160. A parameter set is a table entry,
+not new code. Built into `--benchmark` firmware only; see
+[docs/core/misc/slh-signing-framework.md](../../../../docs/core/misc/slh-signing-framework.md)
+for the design, [docs/core/misc/slh-countermeasures](../../../../docs/core/misc/slh-countermeasures/index.md)
+for the fault countermeasures and
+[docs/tests/slh-benchmarks.md](../../../../docs/tests/slh-benchmarks.md) for
+running it.
 
 ## Layers
 
 | Layer | Files | Role |
 |---|---|---|
 | entry | `bench/slh_secure_bench.c` | one operation per call: keygen, sign (whole or in steps), verify, known answers |
-| steps | `slh_steps.c` | signing and keygen in steps: the one signing engine, the redundant computation |
-| core | `slh_sign.c`, `slh_msg.c`, `slh_params.c`, `slh_core.h` | trees, WOTS, FORS, positions, one-call keygen / sign / verify; message hashing (FIPS 205, ZIP 274, leanSPHINCS-160); parameter sets |
+| steps | `slh_steps.c` | signing and keygen in steps: the one signing engine, the two passes and their checks |
+| core | `slh_sign.c`, `slh_msg.c`, `slh_params.c`, `slh_core.h` | trees, WOTS, FORS, positions, one-call keygen / sign / verify; message hashing (FIPS 205, ZIP 274, leanSPHINCS-160); parameter sets and the tables a key is bound to |
 | schemes | `slh_shrincs.c`, `slh_bonsai.c`, `slh_leansphincs160.c` | SHRINCS, Bonsai (ZIP 274) and leanSPHINCS-160 on the core |
 | WOTS | `slh_wots.c` | chains, keys, WOTS+C |
 | hash interface | `inc/sec/slh_hash.h`, `slh_hash.c` | `slh_hash_vt`: the backend slots |
@@ -22,7 +26,8 @@ The steps and core modules build as one translation unit, `slh_signer.c`,
 so their shared internals stay static and inline across modules.
 
 The signer runs in one world: secmon on models that have it (T3W1, T3T2;
-the HASH peripheral is secure-only), else the coreapp (software SHA-2), and
+the HASH peripheral is secure-only), the kernel of a model that opts in
+(`slh_kernel_signer`: T3B1, T3T1), else the coreapp (software SHA-2), and
 the emulator. The benchmark app reaches it through a syscall, forwarded to
 secmon as an smcall.
 
@@ -50,7 +55,7 @@ H_msg and PRF_msg run once per signature, in the scheme layer.
 | `sha2` | SHA-256, plain | host tests' reference |
 | `shake` | SHAKE256 (on ML-DSA's sponge where ML-DSA is linked) | where built |
 | `blake2` | BLAKE2s / BLAKE2b | Bonsai (ZIP 274) |
-| `keccak-c` | Keccak-256 over ADRSc | leanSPHINCS-160 (EIP-8141) |
+| `keccak-c` | Keccak-256 over ADRSc | leanSPHINCS-160 |
 
 Every SHA-2 backend gives the same keys and signatures.
 
@@ -67,16 +72,19 @@ Every SHA-2 backend gives the same keys and signatures.
   driver and the BLAKE2 backend at -O2, BLAKE2s as one compression per
   hash), `1` small (least flash: the HASH driver at -Os with one shared PRF
   digest and without its FORS walk, BLAKE2s through trezor-crypto,
-  `sha2-small`, progress by steps). Results and the trade-offs in
-  [docs/tests/slh-benchmarks.md](../../../../docs/tests/slh-benchmarks.md).
-- **Fault countermeasures**: per-root recomputation
-  (`SLH_HAVE_REDUNDANT`; production builds refuse anything else,
-  `SLH_REQUIRE_REDUNDANT`), WOTS digits and leaf positions decoded a
-  second way (`SLH_DECODE_TWICE`), R derived again in the second pass and
-  in the last step (`SLH_R_TWICE`, `SLH_R_THRICE`: on where Bonsai or
-  leanSPHINCS-160 is built), the memory-error check (`SLH_MEMORY_CHECK`),
-  and only the build's parameter sets and hash backends, each key bound to
-  the set and the function family it was made for (no switch).
+  `sha2-small`, progress by steps). Flash and time of each are measured
+  by CI (`.github/workflows/core-slh-bench.yml`).
+- **Fault countermeasures**, against one fault per signature
+  ([docs](../../../../docs/core/misc/slh-countermeasures/index.md)):
+  per-root recomputation (`SLH_HAVE_REDUNDANT`; production builds refuse
+  anything else, `SLH_REQUIRE_REDUNDANT`); the values both passes share
+  confirmed a second way: WOTS digits, leaf positions and FORS indices
+  decoded again (`SLH_DECODE_TWICE`), R derived again at the switch and as
+  the second pass starts and written only then (`SLH_R_TWICE`,
+  `SLH_R_THRICE`, for every set), the signing leaf of a cached top tree
+  computed from the key; the memory-error check (`SLH_MEMORY_CHECK`); and
+  only the build's parameter sets and hash backends, each key bound to the
+  set and the function family it was made for (no switch).
 
 Set any of these for a build with `SLH_DEFINES` (every world) or
 `SLH_DEFINES_SECURE` (the signer's world), e.g.
@@ -95,4 +103,4 @@ HASH peripheral on a model, `tests/slh_hw_mock.h`):
 - official vectors: `fetch_vectors.sh <dir>`, then
   `make acvp ACVP_DIR=<dir>` (NIST ACVP, 128s),
   `make bonsai BONSAI_KAT=<dir>/bonsai_kat.json` (ZIP 274) and
-  `make leansphincs160 LEANSPHINCS160_DIR=<dir>/leansphincs160` (EIP-8141).
+  `make leansphincs160 LEANSPHINCS160_DIR=<dir>/leansphincs160`.
