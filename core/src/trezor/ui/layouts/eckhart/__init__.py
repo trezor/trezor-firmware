@@ -2459,7 +2459,8 @@ def confirm_metadata(
     hold: bool = False,
     verb: str | None = None,
 ) -> Awaitable[None]:
-    verb = verb or TR.buttons__continue  # def_arg
+    # def_arg
+    verb = verb or (TR.buttons__hold_to_confirm if hold else TR.buttons__continue)
     return confirm_action(
         br_name,
         title=title,
@@ -2657,7 +2658,9 @@ async def confirm_signverify(
                 br_code=BR_CODE_OTHER,
                 hold=not verify,
                 ask_pagination=True,
-                verb_skip_pagination=TR.buttons__confirm,
+                verb_skip_pagination=(
+                    TR.buttons__confirm if verify else TR.buttons__hold_to_confirm
+                ),
             )
 
 
