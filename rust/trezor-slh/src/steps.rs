@@ -535,8 +535,11 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         let j = usize::from(step - d.fors_steps);
         let cached = j + 1 == p.d() && self.top_cache.is_some();
         let sign = u32::from(p.wots.len) * (u32::from(p.wots.w) - 1) / 2;
-        let leaf = if cached { 0 } else { wots_leaf_units(p) };
-        sign + tree_units(u32::from(p.live(j)), p.h(j), leaf)
+        if cached {
+            // The leaves from the cache, but the signing key pair's own.
+            return sign + wots_leaf_units(p) + tree_units(u32::from(p.live(j)), p.h(j), 0);
+        }
+        sign + tree_units(u32::from(p.live(j)), p.h(j), wots_leaf_units(p))
     }
 
     /// One step. On a refusal (`Err`) the session and sig are zeroed.

@@ -331,11 +331,14 @@ fn wrong_top_cache() {
     }
 }
 
-/// The key's seed is loaded once and both passes sign with it, so a seed
-/// damaged on the way (the copy cut short: here, the key's own bytes) would
-/// give two agreeing passes. With a top cache nothing of the seed is in the
-/// cached leaves: the signing key pair's leaf is computed from the seed, so
-/// the top root differs and nothing is released. Every scheme, either mode.
+/// The key's seed is loaded once (the hash context, at begin) and both
+/// passes sign with it, so a seed damaged on the way (a bit flipped, the
+/// copy cut short: here, the key's own bytes) gives two agreeing passes.
+/// With a top cache nothing of the seed is in the cached leaves, and with
+/// every leaf read from it the top root was PK.root whatever the seed: the
+/// signature was released. The signing key pair's leaf is computed from the
+/// seed, so the top root differs: refused at pass 1's top unit, nothing but
+/// R in the caller's buffer. Every scheme, either mode.
 #[test]
 fn damaged_seed_with_cache() {
     let sets: Vec<(&Params, &dyn Backend)> = vec![
@@ -375,7 +378,36 @@ fn damaged_seed_with_cache() {
             );
             assert_eq!(r, Ok(sig.len()), "{} {mode:?}", p.name);
         }
-        // All but the first 4 bytes of the seed lost.
+        // One bit of the seed flipped, the cache right. In steps: refused at
+        // pass 1's top unit, the caller's buffer never held a unit.
+        key.sk_seed[3] ^= 0x20;
+        if config::HAVE_REDUNDANT {
+            let mut sig = vec![0u8; p.sig_bytes()];
+            let mut plat = Mock::new();
+            let mut units = false;
+            let r = stepped(
+                p,
+                b,
+                &mut plat,
+                &key,
+                MSG,
+                None,
+                Some(&cache),
+                &mut sig,
+                Steps::FORS_TREES | Steps::REDUNDANT,
+                |_, _, sig| units |= sig[n..].iter().any(|&x| x != 0),
+            );
+            let pass = u32::from(p.k) + u32::from(p.d);
+            assert_eq!(
+                (r.last, r.steps, r.len),
+                (Err(Error::RootMismatch), pass, 0),
+                "{}: a flipped seed bit",
+                p.name
+            );
+            assert!(!units, "{}: a unit under a wrong seed", p.name);
+            assert!(sig.iter().all(|&x| x == 0), "{}: bytes", p.name);
+        }
+        // All but the first 4 bytes of the seed lost. One call, either mode.
         key.sk_seed[4..p.sk_bytes()].fill(0);
         for &mode in modes {
             let mut sig = vec![0xaau8; p.sig_bytes()];
