@@ -71,34 +71,16 @@ static uint32_t step_units(const slh_sign_session *s, unsigned step) {
 #endif
 
 // ---------------------------------------------------------------------------
-// Fault detection and hardening of the redundant computation
+// The redundant computation
 // ---------------------------------------------------------------------------
-
-// The session's mode and release token as words: a flipped bit makes none
-// of them.
-#define REDUNDANT_W 0xA53C5AC3u
-#define SINGLE_W 0x3CA5C35Au
-#define CHECKED_W 0xC35AA53Cu
 
 __attribute__((weak)) void slh_memory_begin(void) {}
 
-__attribute__((weak)) uint32_t slh_memory_errors(void) { return 0; }
-
 __attribute__((weak)) uint32_t slh_memory_end(void) { return 0; }
 
-// The memory errors of the signature so far (SLH_MEMORY_CHECK), 0 without
-// the check: the windows of its earlier operations (begin, the steps),
-// which the session keeps, and the current one's.
-#if SLH_MEMORY_CHECK
-#define MEMORY_ERRORS(s) ((s)->mem_err | slh_memory_errors())
-#else
-#define MEMORY_ERRORS(s) 0u
-#endif
-
 // Host tests: faults the hash wrapper cannot inject: bit 128 pass 1's
-// derivation of R, bit 512 the store of pass 2's derivation of R, bit 2048
-// the top unit's root (computed wrong), bit 32768 the second pass's draw of
-// the FORS order.
+// derivation of R, bit 2048 the top unit's root (computed wrong), bit 32768
+// the second pass's draw of the FORS order.
 // slh_test_hits: the bits whose hooks acted (a test checks its fault was
 // injected).
 #ifdef SLH_TEST_HOOKS
@@ -109,86 +91,6 @@ uint32_t slh_test_skip, slh_test_hits;
 #define TEST_SKIP(bit) 0
 #define TEST_HIT(bit) ((void)0)
 #endif
-
-#if SLH_HAVE_REDUNDANT
-// The verdict on two digests as a word: OK_WORD only if they agree. A
-// difference turns it into another value arithmetically, not by a branch,
-// and a compare loop cut short does too, so one skipped instruction or
-// flipped flag does not make "differ" read as "agree".
-#define OK_WORD 0x5AC3A53Cu
-// The bytes of a digest the passes are compared by, its first: as many as
-// the table keeps of a unit's (SLH_UNIT_SHA_LEN, slh_config.h). The
-// comparison's bound and the infection's input are constants in the code,
-// not a count in a register that a fault could shorten.
-#define DIGEST_LEN SLH_UNIT_SHA_LEN
-static uint32_t agree_word(const uint8_t x[DIGEST_LEN],
-                           const uint8_t y[DIGEST_LEN]) {
-  uint32_t d = 0;
-  volatile uint32_t i;
-  for (i = 0; i < DIGEST_LEN; i++) d |= (uint32_t)(x[i] ^ y[i]);
-  d |= i ^ (uint32_t)DIGEST_LEN;  // the loop ran to its end
-  return OK_WORD + d * 0x01000193u;
-}
-
-// The release token from the final check, encoded positively: CHECKED_W
-// only when w2, the error word read again from memory, is OK_WORD, and the
-// folds agree and no late memory error was read. Its history (hardening.md
-// H19): XORed as CHECKED_W ^ w2 ^ ok_word ^ vw2 ^ vr2, the agreement word's
-// offset (OK_WORD + D) ^ OK_WORD equalled the folds' difference D whenever
-// the addition carried nowhere, and one skipped `if (ok)` set it; ORed as
-// CHECKED_W ^ (differences), it was CHECKED_W whenever the differences were
-// not computed, and one glitch over `if (ok)` and the seven instructions
-// after it left their register at 0 (the fault simulation's final step, the
-// Bonsai, leanSPHINCS-160 and SHRINCS builds). Now w2 goes in itself, so
-// the token is right only where the word is (w2 holds every term of the
-// check, the verification's difference included), and the folds' difference
-// and the late memory errors are added after an odd multiplication, never
-// XORed, and rotated (an odd multiple keeps the top bit alone, and adding
-// the top bit flips it as XOR does: D = 0x80000000 cancelled for every odd
-// constant): no carry pattern cancels them against w2's offset (checked for
-// every carry-free D and every memory-error value below 2^16), a skipped
-// addend leaves the w2 term to decide, and a skipped `e |= vw ^ vr` with a
-// skipped `if (ok)` still leaves the product.
-static inline uint32_t token_word(uint32_t w2, uint32_t va, uint32_t vb,
-                                  uint32_t me) {
-  uint32_t x = ((va ^ vb) | me) * 0x9E3779B1u;
-  return ((CHECKED_W ^ OK_WORD) ^ w2) + ((x << 13) | (x >> 19));
-}
-
-#if SLH_HARDEN_INFECT
-// Randomized infective computation (Gierlichs, Schmidt, Tunstall 2012; the
-// nonce answers the breaks of deterministic infection, Lomne, Roche,
-// Thillard 2012 and Battistello, Giraud 2013).
-// Infects buf with the difference of the two digests: buf ^= K(x) ^ K(y),
-// K keyed with SK.seed and the signature's nonce. Agreeing digests leave
-// buf as it is; differing ones turn it into noise nobody without the key can
-// remove, so a release that skips the comparison releases nothing of a faulty
-// computation. Of the digests it takes the bytes the comparison does: the
-// mask is nothing exactly where the comparison agrees.
-static void infect(const slh_hash_ctx *hc, const uint8_t nonce[32],
-                   const uint8_t x[DIGEST_LEN], const uint8_t y[DIGEST_LEN],
-                   uint8_t *buf, size_t len) {
-  for (uint32_t blk = 0; blk * 32 < len; blk++) {
-    uint8_t in[32 + DIGEST_LEN + 4], kx[32], ky[32];
-    memcpy(in, nonce, 32);
-    slh_store32(in + 32 + DIGEST_LEN, blk);
-    memcpy(in + 32, x, DIGEST_LEN);
-    hmac_sha256(hc->sk_seed, hc->n, in, sizeof(in), kx);
-    memcpy(in + 32, y, DIGEST_LEN);
-    hmac_sha256(hc->sk_seed, hc->n, in, sizeof(in), ky);
-    size_t take = len - blk * 32 < 32 ? len - blk * 32 : 32;
-    for (size_t j = 0; j < take; j++) buf[blk * 32 + j] ^= kx[j] ^ ky[j];
-    memzero(kx, sizeof(kx));
-    memzero(ky, sizeof(ky));
-  }
-}
-
-// What the second computation finds where a skipped first one would leave
-// its bytes: never a computation's output.
-#define POISON 0x5C
-#endif  // SLH_HARDEN_INFECT
-
-#endif  // SLH_HAVE_REDUNDANT
 
 // R for candidate c (grinding: the pruned sets try candidates until the
 // digest's leaves are kept), from SK.prf, opt_rand and the message: the
@@ -335,9 +237,6 @@ static bool steps_digest(slh_sign_session *s, const slh_params *p,
 }
 
 #if SLH_R_TWICE
-// What r_diff holds until pass 2 derives R again: a difference.
-#define R_UNSET 0xA55AC33Cu
-
 // R derived again, from fresh state: its search replayed from candidate 0
 // through the routine begin searched with (r_search). 0 only if the search
 // ends at the candidate pass 1 took (r_cand), with the R both passes sign
@@ -369,9 +268,8 @@ __attribute__((noinline)) static uint32_t r_replay(const slh_sign_session *s,
   uint32_t c = 0;
   // "Differ" unless the search ends at an acceptable candidate.
   uint32_t d =
-      r_search(p, &s->hc, &k, s->r_opt, &s->mv, poison, false, rc, dg, &c)
-          ? 0
-          : R_UNSET;
+      r_search(p, &s->hc, &k, s->r_opt, &s->mv, poison, false, rc, dg, &c) ? 0
+                                                                           : 1;
   d |= c ^ s->r_cand;  // the first acceptable candidate is the one taken
   volatile size_t i;
   for (i = 0; i < n; i++) d |= (uint32_t)(rc[i] ^ r1[i]);
@@ -381,7 +279,7 @@ __attribute__((noinline)) static uint32_t r_replay(const slh_sign_session *s,
   memzero(&k, sizeof(k));
   memzero(rc, sizeof(rc));
   memzero(dg, sizeof(dg));
-  return d * 0x01010101u;  // odd: nonzero for any difference
+  return d;
 }
 #endif
 
@@ -420,8 +318,8 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
                        slh_sign_steps steps);
 
 // Each operation of a session is a window of the memory check (slh_sign.h,
-// slh_memory_begin): what it saw goes into the session, which the final
-// check reads; nothing between the operations is seen.
+// slh_memory_begin): an error in it refuses the signature as the operation
+// ends; nothing between the operations is seen.
 bool slh_sign_begin_pre(slh_sign_session *s, const slh_params *p,
                         const slh_hash_vt *vt, const slh_key *key,
                         const uint8_t *pre, size_t pre_len, const uint8_t *msg,
@@ -434,8 +332,11 @@ bool slh_sign_begin_pre(slh_sign_session *s, const slh_params *p,
   bool ok = begin_body(s, p, vt, key, pre, pre_len, msg, msg_len, opt_rand,
                        top_cache, sig, steps);
 #if SLH_MEMORY_CHECK
-  uint32_t e = slh_memory_end();
-  if (ok) s->mem_err |= e;
+  if (slh_memory_end() != 0 && ok) {
+    memzero(sig, p->n);  // R, written by steps_digest
+    memzero(s, sizeof(*s));
+    ok = false;
+  }
 #endif
   return ok;
 }
@@ -450,23 +351,21 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
   const slh_msgv mv = msgv(pre, pre_len, msg, msg_len);
   // The parameter set (hardening.md H24): stored first, then checked as
   // stored, and only the stored pointer used from here on, so that what is
-  // checked is what every computation reads (a fault between a check of the
-  // argument and its store went unseen: the store's own pointer then made
-  // p_inv). Admissible (one of the build's sets, with its digest) and the
-  // key's (the digest keygen recorded): a set the key was not made for is
-  // refused. The final check hashes it again.
+  // checked is what both passes read (a fault between a check of the
+  // argument and its store would go unseen, and the passes agree on a set
+  // nobody checked). Admissible (one of the build's sets, with its digest)
+  // and the key's (the digest keygen recorded): a set the key was not made
+  // for is refused.
   s->p = p;
   p = *(const slh_params *const volatile *)&s->p;
   if (!slh_params_valid(p)) return false;
   {
     uint8_t dg[32];
-    uint32_t bad = slh_params_inadmissible(p, dg);
-    for (size_t i = 0; i < sizeof(dg); i++) bad |= dg[i] ^ key->set_digest[i];
-    if (bad != 0) {
+    if (!slh_params_admissible(p, dg) ||
+        memcmp(dg, key->set_digest, sizeof(dg)) != 0) {
       memzero(s, sizeof(*s));
       return false;
     }
-    memcpy(s->set_digest, key->set_digest, sizeof(s->set_digest));
   }
   // A build that ships a signer can refuse anything but redundant signing.
   if (SLH_REQUIRE_REDUNDANT && !(steps & SLH_STEPS_REDUNDANT)) return false;
@@ -498,22 +397,11 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
     // What pass 2 derives R again from.
     memcpy(s->r_sk_prf, key->sk_prf, sizeof(s->r_sk_prf));
     if (opt_rand != NULL) memcpy(s->r_opt, opt_rand, n);
-    // "Differ" until pass 2's derivation says otherwise: a skipped
-    // derivation or store of its result leaves a difference, never "agree"
-    // (0 was "agree": one skipped store voided the check).
-    s->r_diff = R_UNSET;
 #endif
     memcpy(s->r, r, n);
   }
 #endif
 #ifdef SLH_NEED_RNG
-#if SLH_HAVE_REDUNDANT && SLH_HARDEN_INFECT
-  if (s->redundant) {
-    for (size_t i = 0; i < sizeof(s->nonce); i += 4) {
-      slh_store32(s->nonce + i, slh_rand32());
-    }
-  }
-#endif
 #endif
 #if SLH_SHUFFLE_FORS
   // No order until one is drawn: see the switch to pass 2.
@@ -525,12 +413,6 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
   }
   TEST_ORDER(1, s->fors_perm, p->k);
 #endif
-  s->mode_w = s->redundant ? REDUNDANT_W : SINGLE_W;
-  // From the stored pointers, read back (a pointer faulted on its way to
-  // the store is then caught by the digest above, not agreed with here).
-  s->p_inv = ~(uintptr_t)*(const slh_params *const volatile *)&s->p;
-  s->vt_inv = ~(uintptr_t)*(const slh_hash_vt *const volatile *)&s->hc.vt;
-  s->sig_inv = ~(uintptr_t)sig;
   for (unsigned i = 0; i < s->steps; i++) s->total += step_units(s, i);
   s->active = true;
   return true;
@@ -743,70 +625,28 @@ static bool units_done(const slh_sign_session *s, const slh_sign_pass *ps) {
 }
 
 #if SLH_HAVE_REDUNDANT
-// What a digest's count of bytes absorbed is before the digest sets it: a
-// skipped call leaves it, and it is never 0.
-#define MISS_UNSET 0xA5C3A55Au
+// The bytes of a unit's digest the passes are compared by, its first
+// (SLH_UNIT_SHA_LEN, slh_config.h).
+#define DIGEST_LEN SLH_UNIT_SHA_LEN
 
-// SHA-256 of a part's unit, index and bytes: passes that computed
-// different parts differ even where the bytes would not. *miss becomes 0
-// if the hash took all of them (the index and len bytes), else nonzero: a
-// skipped update leaves the digest computed over fewer bytes, the same in
-// every digest so skipped, and the comparisons alone would agree on it
-// (fault campaign call_skips.py: the update of the unit's bytes skipped in
-// all three digests of a unit). The callers add *miss to the verdict.
-static void unit_digest(uint16_t u, uint16_t i, const uint8_t *out, size_t len,
-                        uint8_t digest[32], uint32_t *miss) {
+// SHA-256 of a unit's index and bytes: passes that computed different
+// units differ even where the bytes would not.
+static void unit_digest(uint16_t u, const uint8_t *out, size_t len,
+                        uint8_t digest[32]) {
   SHA256_CTX c;
-  uint8_t ub[4] = {(uint8_t)(u >> 8), (uint8_t)u, (uint8_t)(i >> 8),
-                   (uint8_t)i};
+  uint8_t ub[2] = {(uint8_t)(u >> 8), (uint8_t)u};
   sha256_Init(&c);
   sha256_Update(&c, ub, sizeof(ub));
   sha256_Update(&c, out, len);
-  // Read before the final step, which wipes the context.
-  *miss = (uint32_t)(c.bitcount >> 3) ^ (uint32_t)(sizeof(ub) + len);
   sha256_Final(&c, digest);
 }
-#endif
-
-// The session's mode and parameter pointer as begin set them: a flipped
-// bool, word or pointer stops signing instead of changing what it checks.
-static bool session_intact(const slh_sign_session *s) {
-  bool mode = s->mode_w == REDUNDANT_W ? s->redundant
-              : s->mode_w == SINGLE_W  ? !s->redundant
-                                       : false;
-  return mode && ((uintptr_t)s->p ^ s->p_inv) == UINTPTR_MAX &&
-         ((uintptr_t)s->hc.vt ^ s->vt_inv) == UINTPTR_MAX &&
-         ((uintptr_t)s->sig ^ s->sig_inv) == UINTPTR_MAX;
-}
-
-#if SLH_HAVE_REDUNDANT
-// Whether the session is single-pass, read again from memory. Only this lets
-// run_unit take its unchecked path, so a fault on the dispatch's load or
-// compare ends in the checked path or a refusal, not there. The constant is
-// read from memory: as a literal the optimizer compares the second read with
-// the register the dispatch compared (equal on that path), which a skipped
-// compare leaves holding the other mode.
-static bool single_confirmed(const slh_sign_session *s) {
-  static const volatile uint32_t single = SINGLE_W;
-  volatile const uint32_t *mode = &s->mode_w;
-  volatile const bool *redundant = &s->redundant;
-  return *mode == single && !*redundant;
-}
-#endif
-
-#if SLH_HAVE_REDUNDANT
-// What a unit's digest holds before it is computed, per place it is taken.
-#define UNSET_PASS1 0xA5
-#define UNSET_PASS2 0x5A
-#define UNSET_COPY 0xC3
 
 // Recomputation with per-root comparison: Genet's two passes (TCHES 2023),
 // each unit's root compared before release (Castelnovi, Martinelli, Prest
 // 2018; BIP 363).
 // A unit of either pass through the unit buffer. The first pass keeps its
-// digest; the second compares its own with it (the verdict a word, checked
-// twice; the bytes infected by any difference) and only then writes the
-// unit to sig, checking the copy.
+// digest; the second compares its own with it and only then writes the unit
+// to sig. Nothing of a unit that differs leaves the session.
 static bool run_unit_checked(slh_sign_session *s, size_t room) {
   const slh_params *p = s->p;
   bool second = s->step >= s->pass_steps;
@@ -822,74 +662,23 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
     return false;
   }
   size_t l = 0;
-  bool ok;
   JITTER(&s->hc, SLH_JITTER_UNIT_BITS);
-  ok = unit(s, &s->a, s->unit_buf, sizeof(s->unit_buf), &l);
-  ok = ok && l <= room && l <= sizeof(s->unit_buf) && l <= total - place;
-  // A unit's digest is taken in three places: for the table, for the
-  // verdict and for the copy check. Each starts from its own pattern, and a
-  // table entry never written is zero: a digest that a fault left
-  // uncomputed (its call skipped, or the hash's last step) agrees with none
-  // of the others left so, where zeros everywhere would all agree.
-  uint8_t h[32];
-  if (!second) {
-    if (ok) {
-      uint32_t miss = MISS_UNSET;
-      memset(h, UNSET_PASS1, sizeof(h));
-      unit_digest(id, 0, s->unit_buf, l, h, &miss);
-      // A digest over fewer bytes than the unit's is not kept: the unit is
-      // refused, and as a fault.
-      ok = ok && miss == 0;
-      if (ok) {
-        memcpy(s->unit_sha[id], h, DIGEST_LEN);  // its first bytes are kept
-        s->off += l;
-      }
-      memzero(h, sizeof(h));
+  bool ok = unit(s, &s->a, s->unit_buf, sizeof(s->unit_buf), &l) && l <= room &&
+            l <= total - place;
+  if (ok) {
+    uint8_t h[32];
+    unit_digest(id, s->unit_buf, l, h);
+    if (!second) {
+      memcpy(s->unit_sha[id], h, DIGEST_LEN);
+    } else if (memcmp(h, s->unit_sha[id], DIGEST_LEN) == 0) {
+      memcpy(s->sig + place, s->unit_buf, l);
+    } else {
+      ok = false;  // the passes differ: a fault
     }
-    memzero(s->unit_buf, sizeof(s->unit_buf));
-    return ok;
+    memzero(h, sizeof(h));
   }
-  uint32_t miss = MISS_UNSET;
-  memset(h, UNSET_PASS2, sizeof(h));
-  unit_digest(id, 0, s->unit_buf, l, h, &miss);
-  // Equal to the first pass's, and over all of the unit's bytes.
-  uint32_t w = agree_word(h, s->unit_sha[id]) + miss;
-#if SLH_HARDEN_COUNTS
-  // The pass moved by exactly one unit, of the unit's length.
-  w += (uint32_t)(s->a.unit ^ (uint16_t)(u + 1)) +
-       (uint32_t)(l ^ unit_bytes(p, u));
-#endif
-#if SLH_HARDEN_INFECT
-  infect(&s->hc, s->nonce, s->unit_sha[id], h, s->unit_buf, l);
-#endif
-  // The second verdict and the copy check compare with OK_WORD read from
-  // memory. As a literal the optimizer compares them with the register the
-  // first check used (equal on that path), so one skipped branch, or a skipped
-  // load of the literal, made all three agree on a faulty unit.
-  static const volatile uint32_t ok_word = OK_WORD;
-  volatile uint32_t w2 = w;  // checked again, from memory
-  ok = ok && w == OK_WORD;
-  if (ok && w2 == ok_word) {
-    uint8_t *dst = s->sig + place;
-    memcpy(dst, s->unit_buf, l);
-#if SLH_HARDEN_COPY
-    // The bytes released are the ones compared.
-    uint8_t hc2[32];
-    uint32_t miss_c = MISS_UNSET;
-    memset(hc2, UNSET_COPY, sizeof(hc2));
-    unit_digest(id, 0, dst, l, hc2, &miss_c);
-    if (agree_word(hc2, s->unit_sha[id]) + miss_c != ok_word) {
-      memzero(dst, l);
-      ok = false;
-    }
-    memzero(hc2, sizeof(hc2));
-#endif
-    if (ok) s->off += l;
-  } else {
-    ok = false;
-  }
+  if (ok) s->off += l;
   memzero(s->unit_buf, sizeof(s->unit_buf));
-  memzero(h, sizeof(h));
   return ok;
 }
 #endif
@@ -899,16 +688,10 @@ static bool run_unit(slh_sign_session *s) {
   if (s->off > total) return false;
   size_t l = 0;
 #if SLH_HAVE_REDUNDANT
-  // Anything but a confirmed single-pass session goes the checked way, a
-  // faulted load or compare of the mode included: the old test (redundant
-  // checked, everything else unchecked) let one skipped load of mode_w
-  // release a pass-2 unit unchecked. A signer that requires redundancy has no
-  // unchecked path at all.
-  if (s->mode_w != SINGLE_W) return run_unit_checked(s, total - s->off);
-  if (SLH_REQUIRE_REDUNDANT || !single_confirmed(s)) {
-    return false;
-  }
+  if (s->redundant) return run_unit_checked(s, total - s->off);
 #endif
+  // A signer that requires redundancy has no unchecked path.
+  if (SLH_REQUIRE_REDUNDANT) return false;
   // The single pass: the unit straight into the caller's buffer.
   // A shuffled FORS tree goes to its place: the room is counted from there.
   size_t place = unit_place(s, s->a.unit);
@@ -922,56 +705,12 @@ static bool run_unit(slh_sign_session *s) {
   return true;
 }
 
-#if SLH_HAVE_REDUNDANT
-// 0 when the set the session signed with, hashed again now through the
-// session's pointer, is the key's (the digest begin copied from the key),
-// else nonzero (hardening.md H24): checked where the set was used, not only
-// where it was chosen, into the error word and the release key.
-static uint32_t set_word(const slh_sign_session *s) {
-  uint8_t dg[32];
-  slh_params_digest(s->p, dg);
-  uint32_t d = 0;
-  for (size_t i = 0; i < sizeof(dg); i++) d |= dg[i] ^ s->set_digest[i];
-  return d;
+// Ends a session that refuses: the signature so far and the session zeroed.
+static int refuse(slh_sign_session *s) {
+  memzero(s->sig, slh_sig_bytes(s->p));
+  memzero(s, sizeof(*s));
+  return -1;
 }
-
-// The final check, run by the step that completes the second pass (no step
-// of its own a caller could leave out). Sets the token finish needs.
-static bool final_check(slh_sign_session *s) {
-  const slh_params *p = s->p;
-  (void)p;
-  // The set, hashed again (set_word); a difference is a fault.
-  uint32_t sw = set_word(s);
-  // The verdict's terms are ORed into one error word, then added to
-  // OK_WORD once: summed, two of them cancelled (a corrected memory error,
-  // 1, plus R's difference, all ones, is 0), and a signature under a
-  // faulted R was released. An error word is 0 only if every term is.
-  // The second pass's count and length, a memory error, R as derived twice.
-  uint32_t me = MEMORY_ERRORS(s);
-  uint32_t e = (uint32_t)(s->a.unit ^ (uint16_t)(p->k + p->d)) |
-               (uint32_t)(s->off ^ slh_sig_bytes(p)) | me | sw;
-#if SLH_R_TWICE
-  e |= s->r_diff;  // R as derived twice
-#endif
-#if SLH_R_THRICE
-  // R derived a third time, its search replayed (r_replay).
-  e |= r_replay(s, s->r, 0x63B49Cu);
-#endif
-  // The memory errors again, after the slow part.
-  e |= MEMORY_ERRORS(s);
-  uint32_t w = OK_WORD + e;
-  // The second check compares with OK_WORD read from memory (as in
-  // run_unit_checked: as a literal the optimizer compared it with the
-  // register of the first check).
-  static const volatile uint32_t ok_word = OK_WORD;
-  volatile uint32_t w2 = w;
-  bool ok = w == OK_WORD && units_done(s, &s->a) && w2 == ok_word;
-  if (ok) {  // the token, gated by value as well
-    s->checked_w = token_word(w2, 0, 0, MEMORY_ERRORS(s));
-  }
-  return ok;
-}
-#endif
 
 static int step_body(slh_sign_session *s);
 
@@ -981,31 +720,20 @@ int slh_sign_step(slh_sign_session *s) {
 #endif
   int r = step_body(s);
 #if SLH_MEMORY_CHECK
-  uint32_t e = slh_memory_end();
-  if (s->active) s->mem_err |= e;
+  // A memory error while the step ran: what it computed, wrote or kept may
+  // be wrong.
+  if (slh_memory_end() != 0 && r >= 0) r = refuse(s);
 #endif
   return r;
 }
 
 static int step_body(slh_sign_session *s) {
   if (!s->active) return -1;
-  if (!session_intact(s)) {
-    // Wiped only through pointers that are still the ones begin set: a
-    // flipped sig would zero memory elsewhere.
-    if (s->sig != NULL && ((uintptr_t)s->p ^ s->p_inv) == UINTPTR_MAX &&
-        ((uintptr_t)s->sig ^ s->sig_inv) == UINTPTR_MAX) {
-      memzero(s->sig, slh_sig_bytes(s->p));
-    }
-    memzero(s, sizeof(*s));
-    return -1;
-  }
   const slh_params *p = s->p;
   unsigned step = s->step;
   bool ok = true;
 #if SLH_HAVE_REDUNDANT
-  if (s->mode_w == REDUNDANT_W) {
-    step %= s->pass_steps;  // the second pass repeats the first
-  }
+  if (s->redundant) step %= s->pass_steps;  // the second pass repeats the first
 #endif
   // The step says how many units; each pass's count says which.
   if (step < s->fors_steps && s->fors_steps == 1) {
@@ -1013,34 +741,20 @@ static int step_body(slh_sign_session *s) {
   } else {
     ok = run_unit(s);
   }
-  if (!ok) {
-    memzero(s->sig, slh_sig_bytes(p));
-    memzero(s, sizeof(*s));
-    return -1;
-  }
+  if (!ok) return refuse(s);
   s->done += step_units(s, s->step);
   s->step++;
 #if SLH_HAVE_REDUNDANT
-  if (s->mode_w == REDUNDANT_W && s->step == s->steps && !final_check(s)) {
-    memzero(s->sig, slh_sig_bytes(p));
-    memzero(s, sizeof(*s));
-    return -1;
-  }
-  if (s->mode_w == REDUNDANT_W && s->step == s->pass_steps) {
-    // First pass done: keep its digest, sign again into the same buffer,
-    // from the message digest and the positions derived again (a message
-    // changed in between fails the comparison).
+  if (s->redundant && s->step == s->pass_steps) {
+    // First pass done, every unit of it: only its unit digests carry over.
+    // The second pass signs again into the unit buffer, from the message
+    // digest and the positions derived again from R and the message.
     bool first_done = units_done(s, &s->a);
-    // The first pass left only its unit digests; R comes from the session.
-    const uint8_t *r = s->r;
     // A random pause: the second pass starts at no fixed offset from the
     // first.
     JITTER(&s->hc, SLH_JITTER_PASS_BITS);
-    // Nothing of the first pass carries over: roots and node too.
     memzero(s->a.roots, sizeof(s->a.roots));
     memzero(s->a.node, sizeof(s->a.node));
-    // The digest too: a skipped redigest must not leave pass 1's, which
-    // would pass in_kept and give pass 2 the same positions unchecked.
     memzero(s->a.digest, sizeof(s->a.digest));
     s->a.unit = 0;
     s->a.fors_done = 0;
@@ -1050,7 +764,7 @@ static int step_body(slh_sign_session *s) {
     // one: a skipped draw here had pass 2 build its trees in pass 1's
     // order, and the same fault at the same moment of both passes landed on
     // the same tree every time, not 1 time in k. Left undrawn it now names
-    // no tree, refused and counted at the first FORS unit.
+    // no tree, refused at the first FORS unit.
     memset(s->fors_perm, 0xFF, sizeof(s->fors_perm));
 #ifdef SLH_TEST_HOOKS
     if (TEST_SKIP(32768)) {  // host tests: the second pass's draw skipped
@@ -1060,51 +774,38 @@ static int step_body(slh_sign_session *s) {
       drawn = shuffle(s->fors_perm, p->k);  // the second pass's own order
     TEST_ORDER(1, s->fors_perm, p->k);
 #endif
-    bool again =
-        drawn && first_done && steps_redigest(s, &s->a, r, s->pk_root, &s->mv);
-    if (!again) {
-      memzero(s->sig, slh_sig_bytes(p));
-      memzero(s, sizeof(*s));
-      return -1;
+    if (!drawn || !first_done ||
+        !steps_redigest(s, &s->a, s->r, s->pk_root, &s->mv)) {
+      return refuse(s);
     }
 #if SLH_R_TWICE
-    // R derived again (SLH_R_TWICE), against the R pass 1 used.
-    s->r_diff = TEST_SKIP(512) ? s->r_diff : r_replay(s, r, 0xC32D59u);
-#ifdef SLH_TEST_HOOKS
-    if (TEST_SKIP(512)) TEST_HIT(512);  // host tests: the store skipped
-#endif
+    // R derived again, against the R pass 1 used: a difference refuses
+    // before the second pass releases anything.
+    if (r_replay(s, s->r, 0xC32D59u) != 0) return refuse(s);
 #endif
     s->off = p->n;
+  }
+  if (s->redundant && s->step == s->steps) {
+    // Second pass done (no step of its own a caller could leave out):
+    // every unit once and the whole signature.
+    bool whole = units_done(s, &s->a) && s->off == slh_sig_bytes(p);
+#if SLH_R_THRICE
+    // R derived a third time, its search replayed.
+    whole = whole && r_replay(s, s->r, 0x63B49Cu) == 0;
+#endif
+    if (!whole) return refuse(s);
   }
 #endif
   return s->step < s->steps ? 1 : 0;
 }
 
 size_t slh_sign_finish(slh_sign_session *s) {
-  // Every unit signed once (in both passes), the whole signature.
-  bool done = s->active && session_intact(s) && s->step == s->steps &&
-              units_done(s, &s->a) && s->off == slh_sig_bytes(s->p);
-#if SLH_HAVE_REDUNDANT
-  // The final comparison passed: its token, not the step count, read twice
-  // from memory.
-  volatile const uint32_t *tok = &s->checked_w;
-  done = done && (s->mode_w != REDUNDANT_W || *tok == CHECKED_W);
-#endif
-  // The caller's buffer holds only what the steps released, and its
-  // pointer may be stale by now: an unfinished signature is not wiped here.
-#if SLH_MEMORY_CHECK
-  // Done, with a memory error raised after the final check (the last
-  // window closed later): refused, as the released bytes may be wrong. A
-  // flag present at the final check already refused there.
-  if (done && s->active && s->mem_err != 0) {
-    done = false;
-    memzero(s->sig, slh_sig_bytes(s->p));
-  }
-#endif
+  // Every unit signed once (in both passes), the whole signature. The
+  // caller's buffer holds only what the steps released, and its pointer may
+  // be stale by now: an unfinished signature is not wiped here.
+  bool done = s->active && s->step == s->steps && units_done(s, &s->a) &&
+              s->off == slh_sig_bytes(s->p);
   size_t len = done ? s->off : 0;
-#if SLH_HAVE_REDUNDANT
-  if (s->mode_w == REDUNDANT_W && *tok != CHECKED_W) len = 0;
-#endif
   memzero(s, sizeof(*s));
   return len;
 }
@@ -1114,7 +815,6 @@ void slh_sign_abort(slh_sign_session *s) { memzero(s, sizeof(*s)); }
 bool slh_sign_set_output(slh_sign_session *s, uint8_t *sig) {
   if (!s->active) return false;
   s->sig = sig;
-  s->sig_inv = ~(uintptr_t)sig;
   return true;
 }
 

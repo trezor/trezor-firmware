@@ -481,27 +481,14 @@ static int layer_order_test(void) {
 // operation of a session; g_ecc_in: the window, counted from the first,
 // whose flags rise (UINT32_MAX: none).
 static uint32_t g_ecc, g_windows, g_ecc_in = UINT32_MAX;
-// The flags that rise: 2 as RAMCFG's DED, 1 as a corrected error (SEDC).
-static uint32_t g_ecc_val = 2;
-// A window whose flags rise late, at its second read (UINT32_MAX: none).
-static uint32_t g_ecc_late = UINT32_MAX, g_ecc_reads;
-// A window whose flags rise only as it closes, after every read
-// (UINT32_MAX: none).
-static uint32_t g_ecc_end = UINT32_MAX;
 static bool g_ecc_open;
 void slh_memory_begin(void) {
   g_ecc = 0;
   g_ecc_open = true;
-  g_ecc_reads = 0;
-  if (g_windows++ == g_ecc_in) g_ecc = g_ecc_val;
-}
-uint32_t slh_memory_errors(void) {
-  if (g_windows - 1 == g_ecc_late && ++g_ecc_reads >= 2) g_ecc = g_ecc_val;
-  return g_ecc;
+  if (g_windows++ == g_ecc_in) g_ecc = 2;  // as RAMCFG's DED
 }
 uint32_t slh_memory_end(void) {
   uint32_t e = g_ecc;
-  if (g_windows - 1 == g_ecc_end) e |= g_ecc_val;
   g_ecc = 0;
   g_ecc_open = false;
   return e;
@@ -542,11 +529,10 @@ static size_t windowed(const slh_params *p, const slh_key *key,
 }
 
 // SLH_MEMORY_CHECK: each operation is a window: an error in the begin's,
-// a step's (either pass) or the last step's window refuses the signature,
-// even with a one-shot signature (whose windows clear the flags) run
-// between the steps, and an error that rises as the last window closes
-// refuses at finish; flags raised between the operations are not the
-// signer's and change nothing; no window is left open.
+// a step's (either pass) or the last step's window refuses the signature
+// there, and a one-shot signature (whose windows clear the flags) run
+// between the steps changes nothing; flags raised between the operations
+// are not the signer's and change nothing; no window is left open.
 static int memory_window_test(void) {
   const slh_params *p = &FAULT_SET;
   fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
@@ -572,38 +558,16 @@ static int memory_window_test(void) {
                        false, false) == 0;
     for (size_t j = 0; j < len; j++) caught &= sig[j] == 0;
   }
-  bool kept = windowed(p, &key, msg, sizeof(msg), seed, sig, other, 2, false,
+  bool kept = windowed(p, &key, msg, sizeof(msg), seed, sig, other, 5, false,
                        true) == 0;
   bool outside = windowed(p, &key, msg, sizeof(msg), seed, sig, other,
                           UINT32_MAX, true, false) == len;
-  // An error that rises in the last step's window after the final check
-  // (the window closes later): finish refuses, instead of releasing.
-  bool late;
-  {
-    static slh_sign_session st;
-    g_windows = 0;
-    bool b =
-        slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed, NULL,
-                       sig, SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT);
-    int r = b ? 1 : -1;
-    while (r == 1) {
-      // Only the last step's window (the final check runs in it).
-      g_ecc_end = st.step + 1 == st.steps ? g_windows : UINT32_MAX;
-      r = slh_sign_step(&st);
-    }
-    g_ecc_end = UINT32_MAX;
-    size_t lf = slh_sign_finish(&st);
-    late = b && lf == 0;
-    for (size_t j = 0; j < len; j++) late &= sig[j] == 0;
-  }
-  bool ok = clean && caught && kept && outside && late && !g_ecc_open;
+  bool ok = clean && caught && kept && outside && !g_ecc_open;
   printf(
       "memory windows: an error in the begin's or a step's %s, %s across a "
-      "one-shot signature; flags between the steps %s; an error as the last "
-      "window closes %s  %s\n",
+      "one-shot signature; flags between the steps %s  %s\n",
       caught ? "refused" : "NOT CAUGHT", kept ? "still caught" : "LOST",
-      outside ? "ignored" : "REFUSED", late ? "refused" : "RELEASED",
-      ok ? "ok" : "FAIL");
+      outside ? "ignored" : "REFUSED", ok ? "ok" : "FAIL");
   return !ok;
 }
 #endif
@@ -749,15 +713,69 @@ static int r_thrice_test(void) {
 }
 #endif
 
+#if SLH_HAVE_REDUNDANT
+// The top layer's path is released only if it leads to PK.root: a top root
+// computed wrong (hook 2048), or a top cache with a wrong leaf (which both
+// passes would read alike), is refused at the first pass's top unit, before
+// the second pass writes anything.
+static int top_root_test(void) {
+  const slh_params *p = &FAULT_SET;
+  fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
+  fault_vt.msg_family = FAULT_BACKEND.msg_family;
+  uint8_t seed[3 * SLH_MAX_N];
+  for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 11 + 2);
+  const uint8_t msg[] = "SPHINCS-family benchmark message";
+  static uint8_t cache[1u << 16], sig[SLH_MAX_SIG_BYTES];
+  if (slh_top_cache_bytes(p) > sizeof(cache)) return 1;
+  slh_key key;
+  slh_keygen(p, &fault_vt, &key, seed, cache);
+  g_fault_at = UINT64_MAX;
+  bool ok = true;
+  for (int what = 0; what < 3; what++) {
+    // 0: the cache as generated; 1: the root computed wrong; 2: a wrong leaf.
+    memset(sig, 0, sizeof(sig));
+    slh_test_hits = 0;
+    if (what == 1) slh_test_skip = 2048;
+    if (what == 2) cache[0] ^= 1;
+    slh_sign_session st;
+    int r = slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed,
+                           what == 1 ? NULL : cache, sig,
+                           SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT)
+                ? 1
+                : -1;
+    unsigned steps = 0;
+    bool written = false;
+    while (r == 1) {
+      r = slh_sign_step(&st);
+      steps++;
+      // Only R is in the caller's buffer before the second pass.
+      for (size_t j = p->n; j < slh_sig_bytes(p); j++) {
+        written |= steps <= st.pass_steps && sig[j] != 0;
+      }
+    }
+    size_t l = slh_sign_finish(&st);
+    slh_test_skip = 0;
+    if (what == 2) cache[0] ^= 1;
+    bool good = what == 0 ? r == 0 && l == slh_sig_bytes(p)
+                          : r == -1 && l == 0 && steps == p->k + p->d;
+    good = good && !written && (what != 1 || (slh_test_hits & 2048) != 0);
+    ok &= good;
+  }
+  printf(
+      "top unit: a wrong root or a wrong cached leaf refused in the first "
+      "pass  %s\n",
+      ok ? "ok" : "FAIL");
+  return !ok;
+}
+#endif
+
 // hardening.md H24, the parameter set:
 //   - each built set's digest is the table's (a mismatch prints the line to
 //     put in slh_params.c);
 //   - a copy of a set, exact or with wotsc_sum lower, is not admissible (the
 //     pointer; the digest), and a key's set digest binds it: keygen and
 //     signing under the copy are refused, signing under another built set
-//     than the key's is refused;
-//   - a set changed after begin's checks, with its inverse kept (a fault
-//     past begin's checks): the final check's digest refuses it.
+//     than the key's is refused.
 const slh_params *slh_test_admissible_set(size_t i);
 
 static int params_test(void) {
@@ -766,7 +784,7 @@ static int params_test(void) {
   for (size_t i = 0; slh_test_admissible_set(i) != NULL; i++, count++) {
     const slh_params *p = slh_test_admissible_set(i);
     uint8_t dg[32];
-    bool adm = slh_params_inadmissible(p, dg) == 0;
+    bool adm = slh_params_admissible(p, dg);
     if (!adm) {
       printf("#define DIGEST_%s", p->name);
       for (int b = 0; b < 32; b++) printf("%s0x%02x", b ? ", " : " ", dg[b]);
@@ -780,8 +798,8 @@ static int params_test(void) {
   slh_params copy = *p, lower = *p;
   lower.k = (uint8_t)(p->k - 1);
   uint8_t dg[32];
-  bool c1 = slh_params_inadmissible(&copy, dg) != 0 &&
-            slh_params_inadmissible(&lower, dg) != 0;
+  bool c1 =
+      !slh_params_admissible(&copy, dg) && !slh_params_admissible(&lower, dg);
   uint8_t seed[3 * SLH_MAX_N];
   for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 5 + 1);
   slh_key key, bad;
@@ -803,29 +821,6 @@ static int params_test(void) {
       c1 ? "not admissible" : "ADMITTED", c2 ? "refused" : "NOT REFUSED",
       c3 ? "refused" : "NOT REFUSED", c1 && c2 && c3 ? "ok" : "FAIL");
   ok &= c1 && c2 && c3;
-#if SLH_HAVE_REDUNDANT && SLH_HAVE_VERIFY
-  // Past begin's checks: the session's set swapped for one differing in
-  // a field PK.root does not depend on (k), its inverse kept. The passes
-  // and the verifier then agree; the final check's digest is what refuses.
-  slh_sign_session st;
-  bool c4 = false;
-  if (slh_sign_begin(&st, p, &slh_hash_sha2, &key, msg, sizeof(msg), seed, NULL,
-                     sig, SLH_STEPS_REDUNDANT)) {
-    lower = *p;
-    lower.wots.start = 1;  // only the chain order: the same keys, digest
-                           // changed
-    st.p = &lower;
-    st.p_inv = ~(uintptr_t)&lower;
-    int r;
-    while ((r = slh_sign_step(&st)) > 0) {
-    }
-    size_t lf = r < 0 ? 0 : slh_sign_finish(&st);
-    c4 = lf == 0;
-    printf("the set changed past begin's checks: %s  %s\n",
-           lf ? "RELEASED" : "refused", c4 ? "ok" : "FAIL");
-  }
-  ok &= c4;
-#endif
   return !ok;
 }
 
@@ -1076,6 +1071,9 @@ int main(int argc, char **argv) {
 #endif
 #if SLH_R_TWICE && SLH_HAVE_VERIFY
     failed += r_thrice_test();
+#endif
+#if SLH_HAVE_REDUNDANT
+    failed += top_root_test();
 #endif
     failed += params_test();
 #if SLH_SHUFFLE_LEAVES || SLH_SHUFFLE_CHAINS

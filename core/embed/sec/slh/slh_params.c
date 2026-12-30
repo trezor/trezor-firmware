@@ -211,28 +211,18 @@ const slh_params *slh_test_admissible_set(size_t i) {
 }
 #endif
 
-// 0 when entry (set, digest) is p with digest d, else nonzero.
-static uint32_t entry_differs(const slh_params *p, const uint8_t d[32],
-                              const slh_params *set, const uint8_t want[32]) {
-  uintptr_t x = (uintptr_t)p ^ (uintptr_t)set;
-  uint32_t r = (uint32_t)x | (uint32_t)(x >> 16 >> 16);
-  for (size_t b = 0; b < 32; b++) r |= d[b] ^ want[b];
-  return r;
-}
-
-uint32_t slh_params_inadmissible(const slh_params *p, uint8_t digest[32]) {
+bool slh_params_admissible(const slh_params *p, uint8_t digest[32]) {
   slh_params_digest(p, digest);
-  // Each entry: the pointer and the digest both; no early exit.
-  uint32_t miss = 1;
   for (size_t i = 0; i < ADMISSIBLE_COUNT; i++) {
-    miss &= (uint32_t)(entry_differs(p, digest, ADMISSIBLE[i].p,
-                                     ADMISSIBLE[i].digest) != 0);
+    if (p == ADMISSIBLE[i].p && memcmp(digest, ADMISSIBLE[i].digest, 32) == 0) {
+      return true;
+    }
   }
-  return miss;
+  return false;
 }
 
 bool slh_key_bind(const slh_params *p, slh_key *key) {
-  if (slh_params_inadmissible(p, key->set_digest) != 0) {
+  if (!slh_params_admissible(p, key->set_digest)) {
     memset(key->set_digest, 0, sizeof(key->set_digest));
     return false;
   }

@@ -11,7 +11,7 @@ entry, not new code. Built into `--benchmark` firmware only; see
 | Layer | Files | Role |
 |---|---|---|
 | entry | `bench/slh_secure_bench.c` | one operation per call: keygen, sign (whole or in steps), verify, known answers |
-| steps | `slh_steps.c` | signing and keygen in steps: the one signing engine, the redundant computation and its hardening |
+| steps | `slh_steps.c` | signing and keygen in steps: the one signing engine, the redundant computation |
 | core | `slh_sign.c`, `slh_msg.c`, `slh_params.c`, `slh_core.h` | trees, WOTS, FORS, positions, one-call keygen / sign / verify; message hashing (FIPS 205, ZIP 274, leanSPHINCS-160); parameter sets |
 | schemes | `slh_shrincs.c`, `slh_bonsai.c`, `slh_leansphincs160.c` | SHRINCS, Bonsai (ZIP 274) and leanSPHINCS-160 on the core |
 | WOTS | `slh_wots.c` | chains, keys, WOTS+C |

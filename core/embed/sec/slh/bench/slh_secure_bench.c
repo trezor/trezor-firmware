@@ -716,7 +716,7 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
 }
 
 // An open session keeps SK.seed (in its hash context; SK.prf too for
-// Bonsai), R, the nonce and the checked signature so far in this world's
+// Bonsai), R and the first pass's unit digests in this world's
 // RAM until the next begin or finish. Nothing else in the firmware keeps a
 // key past the storage's lock (storage_lock wipes its cached keys), so the
 // sessions end with it: on the storage's lock and wipe, on suspend, and

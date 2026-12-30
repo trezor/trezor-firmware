@@ -18,7 +18,7 @@
  */
 
 // SRAM2's ECC flags over each of the signer's operations (slh_memory_begin,
-// slh_memory_errors, slh_memory_end in slh_sign.h). The signer's session and
+// slh_memory_end in slh_sign.h). The signer's session and
 // stack live in SRAM2 in each world that signs on the STM32U5 (T3W1 and D002
 // secmon at 0x300C0000, the T3B1, T3T1 and D003 kernels), and the option
 // bytes keep SRAM2's ECC on (SECDED per 32-bit word). The hardware corrects
@@ -35,12 +35,12 @@
 // cleared when an operation of the signer starts, read when it ends, IER,
 // the vector's pending bit and RAMCFG's clock left as found (ECCNMI is not
 // used: it holds until reset). Between the signer's operations nothing is
-// seen, and nothing there can clear what a window saw (the session keeps
-// it). Inside a window only the signer and secure code run on SRAM2 (the
-// non-secure world cannot reach it), so a corrected single error refuses
-// too: its natural rate is far below one in a window. Not covered: T3T2's
-// secmon (its RAM is SRAM3, ECC off), three or more bits in one word, and
-// registers. (docs/core/misc/slh-countermeasures/hardening.md, H5.)
+// seen (an operation refuses on what its own window saw). Inside a window only
+// the signer and secure code run on SRAM2 (the non-secure world cannot reach
+// it), so a corrected single error refuses too: its natural rate is far below
+// one in a window. Not covered: T3T2's secmon (its RAM is SRAM3, ECC off),
+// three or more bits in one word, and registers.
+// (docs/core/misc/slh-countermeasures/hardening.md, H5.)
 
 #include <trezor_bsp.h>
 
@@ -62,8 +62,6 @@ void slh_memory_begin(void) {
   RAMCFG_SRAM2->IER = g_ier | RAMCFG_IER_SEIE | RAMCFG_IER_DEIE;
   RAMCFG_SRAM2->ICR = RAMCFG_ICR_CSEDC | RAMCFG_ICR_CDED;
 }
-
-uint32_t slh_memory_errors(void) { return RAMCFG_SRAM2->ISR & FLAGS; }
 
 uint32_t slh_memory_end(void) {
   uint32_t e = RAMCFG_SRAM2->ISR & FLAGS;

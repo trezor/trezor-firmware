@@ -155,13 +155,12 @@
 // messages offline and steers every signature onto one FORS instance (a
 // forgery for leanSPHINCS-160 and Bonsai, about 2,000 glitched
 // signatures). Pass 2 derives R again from SK.prf, opt_rand and the
-// message, through its own call, and the difference from the R pass 1 used
-// and from the R in the signature enters the final check's verdict and the
-// release token. Cost: one PRF_msg (4 SHA-256 compressions for a 32-byte
-// message) and, for the pruned sets, R's search once more (see
-// SLH_R_THRICE); SK.prf and opt_rand kept in the session. On by default only
-// where a set it matters for is built: steering a signature onto a chosen
-// FORS instance is practical only for a small hypertree (Bonsai and
+// message, through its own call, and a difference from the R pass 1 used
+// refuses before pass 2 releases anything. Cost: one PRF_msg (4 SHA-256
+// compressions for a 32-byte message) and, for the pruned sets, R's search once
+// more (see SLH_R_THRICE); SK.prf and opt_rand kept in the session. On by
+// default only where a set it matters for is built: steering a signature onto a
+// chosen FORS instance is practical only for a small hypertree (Bonsai and
 // leanSPHINCS-160, 2^20-2^23 kept leaves); 128s and SHRINCS take 2^45 to
 // 2^63.
 #ifndef SLH_R_TWICE
@@ -177,12 +176,12 @@
 // absorption, one block's compression, the peripheral's word load) makes
 // them agree on an R that no longer depends on the message, and the
 // signature verifies (two faults a signature; gaps.md G33).
-// The final check derives R once more, from fresh state, and replays its
+// The last step derives R once more, from fresh state, and replays its
 // search from candidate 0: the first acceptable candidate must be the one
 // pass 1 took, its R the one both passes signed with, and its digest the
 // one pass 2 signed. All three derivations must agree (two of three would
-// let the two faulted ones outvote the third), and the difference enters
-// the verdict and the release key by value. A wrong R then takes three
+// let the two faulted ones outvote the third); a difference refuses. A
+// wrong R then takes three
 // faults whatever instruction is skipped, with no second implementation of
 // the hash (no flash for one, and SHA-2 stays on the peripheral). Pass 2's
 // derivation replays the search too (one routine for both, r_replay), which
@@ -235,31 +234,6 @@
 #error "production builds keep 8 bytes or more of each unit's SHA-256"
 #endif
 
-// Comparison hardening against a second fault that skips a computation or
-// the comparison: poison, unit counts, the verdict as a word checked twice,
-// release through an infective computation keyed with a per-signature nonce
-// (Gierlichs, Schmidt, Tunstall 2012), copy check, release token.
-#ifndef SLH_FAULT_HARDENING
-#define SLH_FAULT_HARDENING 1
-#endif
-// Its parts, each on with it; a build can leave one out:
-//   SLH_HARDEN_INFECT   release through the infective computation (nonce)
-//   SLH_HARDEN_COUNTS   unit counts and lengths folded into the verdict word
-//   SLH_HARDEN_COPY     the released bytes hashed again after the copy
-//   SLH_HARDEN_POISON   the buffer poisoned before the second computation
-// The verdict as a word read twice and the release token are always on.
-#ifndef SLH_HARDEN_INFECT
-#define SLH_HARDEN_INFECT SLH_FAULT_HARDENING
-#endif
-#ifndef SLH_HARDEN_COUNTS
-#define SLH_HARDEN_COUNTS SLH_FAULT_HARDENING
-#endif
-#ifndef SLH_HARDEN_COPY
-#define SLH_HARDEN_COPY SLH_FAULT_HARDENING
-#endif
-#ifndef SLH_HARDEN_POISON
-#define SLH_HARDEN_POISON SLH_FAULT_HARDENING
-#endif
 // The WOTS digits and the leaf positions decoded a second, different way
 // in the signer (digits_diff, positions_diff, in slh_sign.c); a difference
 // refuses. They are derived at a fixed point of each unit in
@@ -271,9 +245,9 @@
 #ifndef SLH_DECODE_TWICE
 #define SLH_DECODE_TWICE 1
 #endif
-// The platform's memory-error flags read over each redundant signature
-// (slh_memory_begin, slh_memory_errors: SRAM2's ECC on the STM32U5); an
-// error refuses. A double-bit laser flip that ECC detects but
+// The platform's memory-error flags read over each operation of a
+// signature (slh_memory_begin, slh_memory_end: SRAM2's ECC on the STM32U5);
+// an error refuses. A double-bit laser flip that ECC detects but
 // nothing reported went into the signature.
 #ifndef SLH_MEMORY_CHECK
 #define SLH_MEMORY_CHECK 1

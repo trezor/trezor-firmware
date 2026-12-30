@@ -1374,7 +1374,7 @@ static bool keygen_body(const slh_params *p, const slh_hash_vt *vt,
   slh_hash_ctx hc;
   // Only an admissible set (hardening.md H24); the key records its digest.
   uint8_t dg[32];
-  if (slh_params_inadmissible(p, dg) != 0) return false;
+  if (!slh_params_admissible(p, dg)) return false;
   if (!keygen_key(p, vt, key, &hc, seed)) return false;
   // False: a pruned level's surrogate derived two ways differed (counted).
   bool ok = layer_root(p, &hc, p->d - 1, 0, 0, NULL, key->pk_root, top_cache,

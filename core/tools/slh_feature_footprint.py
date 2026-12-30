@@ -195,8 +195,8 @@ def table(res: dict, variants: list[tuple[str, str, str]]) -> str:
         "feature links that the default does not (ZIP 274: BLAKE2b). A "
         "built-in feature's cost is the default build's flash minus the "
         "build without it. The rows overlap: leaving out the redundant "
-        "computation also drops the parts of the hardening and shuffles that "
-        "act on it. Measured in T3W1 secmon (Cortex-M33); a kernel signer "
+        "computation also drops the parts of the shuffles that act on it. "
+        "Measured in T3W1 secmon (Cortex-M33); a kernel signer "
         "builds the same code, the Cortex-M4 coreapps (T2T1, T2B1) differ "
         "by their compiler target."
     )

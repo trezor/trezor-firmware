@@ -153,10 +153,10 @@ typedef struct {
 // The parameter set as data (hardening.md H24): SHA-256 of a canonical
 // encoding of every field but the name. A set is admissible when it is one
 // of the sets this build has (the pointer) and its digest is that set's in
-// the build's table of admissible sets (slh_params.c): 0, else nonzero;
-// digest gets the set's digest either way.
+// the build's table of admissible sets (slh_params.c); digest gets the
+// set's digest either way.
 void slh_params_digest(const slh_params *p, uint8_t digest[32]);
-uint32_t slh_params_inadmissible(const slh_params *p, uint8_t digest[32]);
+bool slh_params_admissible(const slh_params *p, uint8_t digest[32]);
 // Binds a key put together from its parts (stored, from test vectors) to
 // set p: false, and the key's digest cleared, for a set not admissible.
 bool slh_key_bind(const slh_params *p, slh_key *key);
@@ -267,28 +267,11 @@ typedef struct {
   uint16_t fors_steps;  // steps FORS takes: k, or 1
   uint16_t pass_steps;  // steps of one signature: fors_steps + d
   bool redundant;       // SLH_STEPS_REDUNDANT
-  // The same as words (fault hardening): a flipped bool or step count
-  // cannot turn the checks off or skip the final comparison.
-  uint32_t mode_w;     // REDUNDANT_W or SINGLE_W
-  uint32_t checked_w;  // CHECKED_W once the final comparison passed
-  uint32_t mem_err;    // memory errors in the operations so far
-  uintptr_t p_inv;     // ~(uintptr_t)p, from the stored pointer
-  uintptr_t vt_inv;    // ~(uintptr_t)hc.vt, the same
-  uintptr_t sig_inv;   // ~(uintptr_t)sig
-  // The key's set digest as begin copied it: the final check compares the
-  // set it signed with, hashed again, against it (hardening.md H24).
-  uint8_t set_digest[32];
   // The top layer's root must equal it before its auth path is released
   // (cached nodes are checked: ZIP 274, "Signing").
   uint8_t pk_root[SLH_MAX_N];
 #if SLH_SHUFFLE_FORS
   uint8_t fors_perm[SLH_MAX_K];  // the pass's order of the FORS trees
-#endif
-#if SLH_HAVE_REDUNDANT && SLH_HARDEN_INFECT
-  // Fresh from the RNG per signature, in every infection mask and
-  // keystream, never released: no mask repeats across signatures, so two
-  // releases cannot cancel one.
-  uint8_t nonce[32];
 #endif
 #if SLH_HAVE_REDUNDANT
   // SLH_STEPS_REDUNDANT: the second pass derives the message digest and
@@ -301,12 +284,11 @@ typedef struct {
   uint8_t unit_buf[SLH_SIGN_UNIT_MAX];  // a unit, until compared
   uint8_t r[SLH_MAX_N];  // R, kept: the caller's buffer is theirs
 #if SLH_R_TWICE
-  // R derived again in pass 2 (slh_config.h): what it takes, the candidate
-  // pass 1 found (grinding), and the difference, 0 when they agree.
+  // R derived again in pass 2 (slh_config.h): what it takes, and the
+  // candidate pass 1 found (grinding).
   uint8_t r_sk_prf[SLH_MAX_SK];
   uint8_t r_opt[SLH_MAX_N];
   uint32_t r_cand;
-  uint32_t r_diff;
 #endif
 #endif
   uint32_t done, total;  // progress, hash units
@@ -336,12 +318,10 @@ size_t slh_sign_finish(slh_sign_session *s);
 // Memory errors during a signature (weak: none). Each operation of a
 // session (slh_sign_begin, every slh_sign_step) is a window:
 // slh_memory_begin opens it, slh_memory_end closes it and returns what it
-// saw, which the session keeps; the final check (a redundant session) reads
-// the session's and the current window's (slh_memory_errors) twice, into
-// its verdict and into the release token, and anything but 0 refuses the
-// signature. On the STM32U5: SRAM2's ECC flags (stm32u5/slh_memory_ecc.c).
+// saw, and anything but 0 refuses the signature there: the operation fails
+// and the session ends. On the STM32U5: SRAM2's ECC flags
+// (stm32u5/slh_memory_ecc.c).
 void slh_memory_begin(void);
-uint32_t slh_memory_errors(void);
 uint32_t slh_memory_end(void);
 
 void slh_sign_abort(slh_sign_session *s);

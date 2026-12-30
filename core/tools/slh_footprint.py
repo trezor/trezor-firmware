@@ -122,22 +122,6 @@ BUILT_IN = (
         "SLH_PROGRESS_BY_WORK=0",
     ),
     (
-        "hardening",
-        "comparison hardening, all its parts",
-        "SLH_FAULT_HARDENING=0",
-    ),
-    (
-        "infect",
-        "  infective release (keyed with a per-signature nonce)",
-        "SLH_HARDEN_INFECT=0",
-    ),
-    (
-        "counts",
-        "  unit counts and lengths in the verdict word",
-        "SLH_HARDEN_COUNTS=0",
-    ),
-    ("copy", "  copy check (the released bytes hashed again)", "SLH_HARDEN_COPY=0"),
-    (
         "shuffles",
         "shuffles per pass, all of them",
         "SLH_SHUFFLE_FORS=0 SLH_SHUFFLE_WOTS=0 SLH_SHUFFLE_LEAVES=0 "
@@ -541,7 +525,7 @@ def parts_table(
         + "; SHA-512 "
         "and the boot-header SPHINCS+ verifier, in the same objects, are not "
         "counted. The signer hashes its small digests (unit checks, "
-        "infection, H_msg) in software also where the HASH peripheral runs "
+        "H_msg) in software also where the HASH peripheral runs "
         "F, H and T. Software SHA-2 signs in the coreapp; where the HASH "
         "peripheral signs it is benchmark code."
     )
@@ -564,8 +548,8 @@ def parts_table(
             "The signer's sub-rows come from builds of T3W1 secmon that leave "
             "each feature out (or, for a scheme, add it alone): what that "
             "feature adds to the signer. They overlap (the redundant "
-            "computation's includes part of the hardening and shuffles), so "
-            "the rest is approximate."
+            "computation's includes part of the shuffles), so the rest is "
+            "approximate."
         )
     return "\n".join(rows)
 
