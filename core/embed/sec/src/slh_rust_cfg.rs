@@ -11,12 +11,6 @@ fn slh_rust_cfgs(hw: bool, model: bool) {
         ("slh_rust_shrincs", on("slh_shrincs")),
         ("slh_rust_bonsai", on("slh_bonsai")),
         ("slh_rust_leansphincs160", on("slh_leansphincs160")),
-        ("slh_rust_leansphincs128", on("slh_leansphincs128")),
-        ("slh_rust_p128f", on("slh_p128f")),
-        // Bonsai's and leanSPHINCS-160's trees on SHA-256 (SLH_HAVE_SHA2HW_SETS=1).
-        ("slh_rust_sha2hw_sets", on("slh_sha2hw_sets")),
-        // Starknet L1's BLAKE2s (SLH_HASH_BLAKE2S=1 in the defines).
-        ("slh_rust_blake2s", on("slh_hash_blake2s")),
         // SLH-DSA-SHAKE-128s (trezor-slh's `shake`, a cargo feature: this
         // package's slh_rust_shake turns it on).
         ("slh_rust_shake", cfg!(feature = "slh_rust_shake")),
@@ -99,11 +93,6 @@ fn slh_rust_generate(template: &str, hw: bool, model: bool, room: bool) {
         ("slh_rust_shrincs", on("slh_shrincs")),
         ("slh_rust_bonsai", on("slh_bonsai")),
         ("slh_rust_leansphincs160", on("slh_leansphincs160")),
-        ("slh_rust_leansphincs128", on("slh_leansphincs128")),
-        ("slh_rust_p128f", on("slh_p128f")),
-        // Bonsai's and leanSPHINCS-160's trees on SHA-256 (SLH_HAVE_SHA2HW_SETS=1).
-        ("slh_rust_sha2hw_sets", on("slh_sha2hw_sets")),
-        ("slh_rust_blake2s", on("slh_hash_blake2s")),
         ("slh_rust_shake", cfg!(feature = "slh_rust_shake")),
         ("slh_rust_have_verify", on("slh_verify")),
         ("slh_rust_ecc", slh_rust_ecc()),

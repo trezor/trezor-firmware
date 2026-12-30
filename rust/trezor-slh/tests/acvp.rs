@@ -1,5 +1,4 @@
-//! NIST ACVP SLH-DSA-SHA2-128s and SLH-DSA-SHAKE-128s vectors, and with
-//! `p128f` SLH-DSA-SHA2-128f's and SLH-DSA-SHAKE-128f's
+//! NIST ACVP SLH-DSA-SHA2-128s and SLH-DSA-SHAKE-128s vectors
 //! (usnistgov/ACVP-Server, gen-val/json-files/SLH-DSA-*-FIPS205/
 //! internalProjection.json): keyGen, sigGen and sigVer, the internal
 //! interface and the external interface's pure mode (M' framed here). The
@@ -13,8 +12,8 @@ use common::{Json, parse_json, unhex};
 use std::path::PathBuf;
 use trezor_slh::{Backend, Key, PARAMS_128S, Params, Sha2, Shake};
 
-/// The parameter sets tested: 128s, and 128f where built.
-const SETS: usize = if cfg!(feature = "p128f") { 2 } else { 1 };
+/// The parameter sets tested: 128s.
+const SETS: usize = 1;
 
 fn load(name: &str) -> Option<Json> {
     let Some(dir) = std::env::var_os("SLH_VECTORS") else {
@@ -37,10 +36,6 @@ fn groups(j: &Json) -> Vec<(&'static Params, &'static dyn Backend, &Json)> {
                 match g.get("parameterSet").unwrap().str() {
                     "SLH-DSA-SHA2-128s" => (&PARAMS_128S, &Sha2),
                     "SLH-DSA-SHAKE-128s" => (&PARAMS_128S, &Shake),
-                    #[cfg(feature = "p128f")]
-                    "SLH-DSA-SHA2-128f" => (&trezor_slh::PARAMS_128F, &Sha2),
-                    #[cfg(feature = "p128f")]
-                    "SLH-DSA-SHAKE-128f" => (&trezor_slh::PARAMS_128F, &Shake),
                     _ => return None,
                 };
             Some((p, b, g))

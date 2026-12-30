@@ -477,31 +477,20 @@ pub fn stepped<'a>(
     out
 }
 
-/// The set the fault tests sign: SLH-DSA-*-128s, or SLH-DSA-*-128f in a
-/// build with it (`p128f`: 33 FORS trees, so the 64-bit set of trees done;
-/// 22 layers).
-#[cfg(not(feature = "p128f"))]
+/// The set the fault tests sign: SLH-DSA-*-128s.
 #[allow(dead_code)]
 pub const FAULT_SET: &Params = &trezor_slh::PARAMS_128S;
-#[cfg(feature = "p128f")]
-#[allow(dead_code)]
-pub const FAULT_SET: &Params = &trezor_slh::PARAMS_128F;
 
-/// The backend behind the fault tests' wrapper: SHA-2, or Starknet L1's
-/// BLAKE2s in a build with it (`blake2s`), as the C's FAULT_BACKEND.
-#[cfg(not(slh_hash_blake2s))]
+/// The backend behind the fault tests' wrapper: SHA-2.
 #[allow(dead_code)]
 pub const FAULT_INNER: &dyn Backend = &trezor_slh::Sha2;
-#[cfg(slh_hash_blake2s)]
-#[allow(dead_code)]
-pub const FAULT_INNER: &dyn Backend = &trezor_slh::SlhBlake2s;
 
 /// Whether the build's limits are the crate's own. A firmware profile's
 /// (SLH_MAX_* in SLH_DEFINES_SECURE; switches.sh: fw-limits) are narrower:
 /// the tests then check the sets within them, on the paths such a build
 /// has (n a constant, no generic WOTS behind the HASH backend's slots).
 #[allow(dead_code)]
-pub const FULL_LIMITS: bool = trezor_slh::MAX_N >= 32
-    && trezor_slh::MAX_K >= 24
-    && trezor_slh::MAX_TREE_H >= 24
-    && trezor_slh::MAX_WOTS_LEN >= 68;
+pub const FULL_LIMITS: bool = trezor_slh::MAX_N >= 20
+    && trezor_slh::MAX_K >= 18
+    && trezor_slh::MAX_TREE_H >= 20
+    && trezor_slh::MAX_WOTS_LEN >= 53;

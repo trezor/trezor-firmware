@@ -3,27 +3,22 @@
 //!
 //! # Signature limits
 //!
-//! Every set but 128s and 128f is designed for a limited number of
+//! Every set but 128s is designed for a limited number of
 //! signatures per key. The limit holds over every copy of the key (each
 //! device restored from the same seed), and no verifier can enforce it:
 //!
 //! | set | limit per key | source |
 //! |---|---|---|
 //! | `PARAMS_128S` | 2^64 signatures | FIPS 205 |
-//! | `PARAMS_128F` | 2^64 signatures | FIPS 205 |
-//! | `PARAMS_128S`, `PARAMS_128F` on `SlhBlake2s` | 2^64 signatures | the sets are FIPS 205's; SLH-BLAKE2s-128s and -128f are Starknet L1's own construction, not FIPS 205 |
-//! | `PARAMS_128_24` | 2^24 signatures ("strict") | SP 800-230 (draft) |
 //! | `PARAMS_SHRINCS` | 2^40 signatures | BIP 363, stateless path |
 //! | `PARAMS_BONSAI` | 2^21 signatures | ZIP 274, regular key |
 //! | `PARAMS_BONSAI_CUSTODY` | 2^28 signatures | ZIP 274, high-volume key |
 //! | `PARAMS_LEANSPHINCS160` | 130,687 signing requests | leanSPHINCS-160 (EIP-8141), standard profile |
-//! | `PARAMS_LEANSPHINCS128` | 2^30 signatures | leanSPHINCS (EthLib) |
 //!
 //! For leanSPHINCS every request counts, repeats and requests that return
 //! no signature included, and signers must track the total across all
-//! devices and rotate the key before the limit. ZIP 274 and SP 800-230 put
-//! the same duty on the signer or its user (the C's `slh_sign.h`,
-//! "Signature limits", has their wording).
+//! devices and rotate the key before the limit. ZIP 274 puts the same duty
+//! on the signer or its user.
 //!
 //! Not covered: this crate counts nothing. No signing request is recorded
 //! per key, none is refused at a limit, and a key restored from its seed
@@ -49,8 +44,6 @@ pub enum MsgMode {
     /// By hash family: FIPS 205 SHA-2 / SHAKE (raw message, no context
     /// framing), else the backend's T.
     Default,
-    /// leanSPHINCS-128 (EIP-8504) framing (Keccak-256; feature `leansphincs128`).
-    LeanSphincs128,
     /// ZIP 274 Bonsai (BLAKE2; feature `bonsai`, else such sets are
     /// invalid): the randomizer, digest, positions, digit hash and derived
     /// siblings of the ZIP; opt_rand is ignored, signing is deterministic.
@@ -136,36 +129,6 @@ pub const PARAMS_128S: Params = Params {
     ..BASE
 };
 
-#[cfg(slh_p128f)]
-/// FIPS 205 SLH-DSA-*-128f: 22 layers of height 3, FORS 33 x 2^6; up to
-/// 2^64 signatures per key.
-pub const PARAMS_128F: Params = Params {
-    name: "128f",
-    n: 16,
-    d: 22,
-    height: heights([3; 22]),
-    live: heights([3; 22]),
-    wots: wots(35, 16, false),
-    k: 33,
-    a: 6,
-    ..BASE
-};
-
-#[cfg(slh_p128_24)]
-/// NIST SP 800-230 (initial public draft) SLH-DSA-*-128-24: one tree of
-/// height 22, FORS 6 x 2^24, w 4; at most 2^24 signatures per key.
-pub const PARAMS_128_24: Params = Params {
-    name: "128-24",
-    n: 16,
-    d: 1,
-    height: heights([22]),
-    live: heights([22]),
-    wots: wots(68, 4, false),
-    k: 6,
-    a: 24,
-    ..BASE
-};
-
 #[cfg(slh_shrincs)]
 /// SHRINCS (BIP 5a6878a) stateless fallback: h 45, d 5, k 10, a 13; a
 /// budget of 2^40 signatures per key.
@@ -230,65 +193,15 @@ pub const PARAMS_LEANSPHINCS160: Params = Params {
     ..BASE
 };
 
-#[cfg(slh_leansphincs128)]
-/// leanSPHINCS-128 (EIP-8504; ethereum/EthLib c4474ed): layers 8/8/10, WOTS+C
-/// with 64 2-bit digits summing to 128, FORS 24 x 2^10, 32-byte SK.seed and
-/// SK.prf, on the Keccak-256 backend. At most 2^30 signatures per key.
-pub const PARAMS_LEANSPHINCS128: Params = Params {
-    name: "leansphincs128",
-    n: 16,
-    d: 3,
-    height: heights([8, 8, 10]),
-    live: heights([8, 8, 10]),
-    wots: wots(64, 4, false),
-    wotsc_sum: 128,
-    k: 24,
-    a: 10,
-    sk_len: 32,
-    msg_mode: MsgMode::LeanSphincs128,
-    ..BASE
-};
-
-#[cfg(slh_sha2hw_sets)]
-/// Bonsai's trees on SHA-256 (benchmark only, as the C's
-/// slh_params_bonsai_sha2hw): FIPS 205's SHA-2 instantiation at n 20,
-/// SK.seed and SK.prf of n bytes, a pruned level's sibling from the PRF.
-/// Not ZIP 274: its verifiers take none of it.
-pub const PARAMS_BONSAI_SHA2HW: Params = Params {
-    name: "bonsai-sha2hw",
-    msg_mode: MsgMode::Default,
-    ..PARAMS_BONSAI
-};
-
-#[cfg(slh_sha2hw_sets)]
-/// leanSPHINCS-160's trees on SHA-256 (benchmark only, as the C's
-/// slh_params_leansphincs160_sha2hw): as [`PARAMS_BONSAI_SHA2HW`]; its
-/// secrets one PRF each (the SHA-2 backends have no stream). Not EIP-8141.
-pub const PARAMS_LEANSPHINCS160_SHA2HW: Params = Params {
-    name: "leansphincs160-sha2hw",
-    sk_len: 0,
-    msg_mode: MsgMode::Default,
-    ..PARAMS_LEANSPHINCS160
-};
-
-/// The sets of the C's `slh_params_all` that the build has (all but the
-/// custody key and leanSPHINCS-128).
+/// The sets the build has (all but Bonsai's custody key).
 pub const PARAMS_ALL: &[&Params] = &[
     &PARAMS_128S,
-    #[cfg(slh_p128f)]
-    &PARAMS_128F,
-    #[cfg(slh_p128_24)]
-    &PARAMS_128_24,
     #[cfg(slh_shrincs)]
     &PARAMS_SHRINCS,
     #[cfg(slh_bonsai)]
     &PARAMS_BONSAI,
     #[cfg(slh_leansphincs160)]
     &PARAMS_LEANSPHINCS160,
-    #[cfg(slh_sha2hw_sets)]
-    &PARAMS_BONSAI_SHA2HW,
-    #[cfg(slh_sha2hw_sets)]
-    &PARAMS_LEANSPHINCS160_SHA2HW,
 ];
 
 /// The admissible sets (hardening.md H24): every set this build has, each
@@ -303,24 +216,6 @@ pub(crate) const ADMISSIBLE: &[(&Params, [u8; 32])] = &[
             0xdd, 0xbe, 0xae, 0x54, 0xb6, 0x09, 0x63, 0x11, 0xa9, 0x79, 0xc8, 0xbf, 0x6d, 0xf1,
             0x35, 0x2f, 0x5d, 0xc9, 0xcf, 0x8f, 0xc5, 0x9e, 0x43, 0x80, 0xc5, 0x1f, 0x48, 0x12,
             0x75, 0x1a, 0xcc, 0x80,
-        ],
-    ),
-    #[cfg(slh_p128f)]
-    (
-        &PARAMS_128F,
-        [
-            0xa5, 0x15, 0x73, 0x95, 0x38, 0x3a, 0xb0, 0xa0, 0xbd, 0xf6, 0x88, 0xe7, 0xa4, 0xa0,
-            0x16, 0xb3, 0x2b, 0xec, 0xfb, 0x64, 0x59, 0xeb, 0x4b, 0xdd, 0xc5, 0x43, 0x82, 0x22,
-            0xb0, 0x6f, 0xd3, 0xaf,
-        ],
-    ),
-    #[cfg(slh_p128_24)]
-    (
-        &PARAMS_128_24,
-        [
-            0xb7, 0x05, 0xa9, 0x85, 0xa5, 0xb4, 0x73, 0xa9, 0x06, 0x4c, 0x44, 0x6c, 0x77, 0x78,
-            0x79, 0x48, 0x9f, 0xe6, 0x03, 0xbf, 0x3e, 0x31, 0x42, 0x53, 0x10, 0x96, 0x08, 0xb3,
-            0x3a, 0x26, 0xa5, 0x14,
         ],
     ),
     #[cfg(slh_shrincs)]
@@ -359,33 +254,6 @@ pub(crate) const ADMISSIBLE: &[(&Params, [u8; 32])] = &[
             0x2a, 0x3c, 0xa3, 0xea,
         ],
     ),
-    #[cfg(slh_sha2hw_sets)]
-    (
-        &PARAMS_BONSAI_SHA2HW,
-        [
-            0x02, 0x0a, 0x22, 0xc2, 0x60, 0x8e, 0x2c, 0x21, 0x08, 0x52, 0x74, 0x9e, 0x6c, 0xda,
-            0x5b, 0x39, 0xfe, 0xd3, 0x15, 0xcc, 0xcd, 0xb4, 0xc8, 0x4e, 0x74, 0x1f, 0xc1, 0xa3,
-            0xff, 0xa7, 0x04, 0xbb,
-        ],
-    ),
-    #[cfg(slh_sha2hw_sets)]
-    (
-        &PARAMS_LEANSPHINCS160_SHA2HW,
-        [
-            0x89, 0x13, 0x0c, 0x93, 0xa8, 0xb0, 0xca, 0x59, 0xa1, 0xd7, 0x52, 0x18, 0x52, 0x64,
-            0x90, 0x9c, 0xc4, 0xc5, 0xbe, 0x33, 0x89, 0x6c, 0x61, 0x2f, 0xe9, 0x7e, 0xd7, 0x0d,
-            0x9d, 0xa1, 0xec, 0x3d,
-        ],
-    ),
-    #[cfg(slh_leansphincs128)]
-    (
-        &PARAMS_LEANSPHINCS128,
-        [
-            0xf7, 0xe4, 0xd7, 0x93, 0x74, 0x44, 0x1f, 0xfe, 0x23, 0x62, 0x59, 0xa7, 0x2a, 0x34,
-            0xd2, 0x2c, 0xdb, 0x75, 0x95, 0xca, 0x44, 0xc9, 0x33, 0xbb, 0x1d, 0x10, 0x95, 0x13,
-            0x4f, 0xd6, 0x3a, 0x54,
-        ],
-    ),
 ];
 
 impl Params {
@@ -399,8 +267,8 @@ impl Params {
         h.update(&self.height[..d]);
         h.update(&self.live[..d]);
         let mode = match self.msg_mode {
+            // (1 was a mode since removed: the digests are as reviewed.)
             MsgMode::Default => 0u8,
-            MsgMode::LeanSphincs128 => 1,
             MsgMode::Zip274 => 2,
             MsgMode::LeanSphincs160 => 3,
         };
@@ -524,7 +392,6 @@ impl Params {
     #[inline]
     pub(crate) fn log2_w(&self) -> usize {
         match self.wots.w {
-            4 => 2,
             8 => 3,
             _ => 4,
         }
@@ -599,7 +466,7 @@ impl Params {
     /// Whether the core implements this set and its buffers hold it (the
     /// C's `slh_params_valid`): n 16..MAX_N; 1..MAX_D layers of height
     /// 1..MAX_TREE_H with kept heights 1..height and at most 64 tree-index
-    /// bits; WOTS with w 4, 8 or 16, the FIPS 205 chain count for plain WOTS,
+    /// bits; WOTS with w 8 or 16, the FIPS 205 chain count for plain WOTS,
     /// and for WOTS+C an encoding that fits n bytes and a reachable target
     /// sum; k 1..MAX_K and a 1..MAX_TREE_H; a digest of at most MAX_DIGEST
     /// bytes. Keygen, signing and verification refuse any other set.
@@ -625,7 +492,7 @@ impl Params {
             return false;
         }
         let (w, len) = (usize::from(self.wots.w), self.wots_len());
-        if w != 4 && w != 8 && w != 16 {
+        if w != 8 && w != 16 {
             return false;
         }
         let lw = self.log2_w();
@@ -713,12 +580,6 @@ impl Params {
         }
         // The SHA-256 sets: their trees are measured on the SHA-2 backends
         // only (as the C's slh_backend_fits).
-        #[cfg(slh_sha2hw_sets)]
-        if (*self == PARAMS_BONSAI_SHA2HW || *self == PARAMS_LEANSPHINCS160_SHA2HW)
-            && backend.msg_family() != crate::hash::MsgFamily::Sha2
-        {
-            return false;
-        }
         match backend.dedicated_mode() {
             Some(m) => self.msg_mode == m,
             None => self.msg_mode == MsgMode::Default,

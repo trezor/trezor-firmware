@@ -31,21 +31,14 @@
 //! | `SLH_HAVE_SHRINCS`        | 1                                | `shrincs`            | on      |
 //! | `SLH_HAVE_BONSAI`         | 0                                | `bonsai`             | off     |
 //! | `SLH_HAVE_LEANSPHINCS160`        | 1 (0 in secmon's profile)        | `leansphincs160`            | off     |
-//! | `SLH_HAVE_LEANSPHINCS128`        | 0                                | `leansphincs128`            | off     |
-//! | `SLH_HAVE_128_24`         | 0                                | `p128-24`            | off     |
-//! | `SLH_HAVE_128F`           | 0                                | `p128f`              | off     |
 //! | `SLH_HASH_SHA2_HW`        | 1 in privileged STM32U5 code     | `stm32-hash`         | off     |
 //! | (`SLH_DEFINES_SECURE`)    |                                  | `defines`            | off     |
 //!
 //! The schemes bring their backends: `bonsai` the BLAKE2 one, `leansphincs160`
-//! Keccak-256 over ADRSc, `leansphincs128` Keccak-256; `shake` also SHAKE128. The
-//! crate's limits (`MAX_*`) cover every set whatever the features, but
-//! SLH-DSA-*-128f's 22 layers and 33 FORS trees, which come with `p128f`
-//! (without it the limits stay 7 and 24, and a pass's set of FORS trees
-//! done 32 bits); the firmware's SLH_MAX_* in SLH_DEFINES_SECURE set them,
-//! as `SLH_SMALL` there selects `small`, and a
-//! firmware build with SLH_HAVE_128F=1 states SLH_MAX_D=22 SLH_MAX_K=33
-//! (it does not compile otherwise, as the C). `SLH_UNIT_SHA_LEN` there (8;
+//! Keccak-256 over ADRSc. The
+//! crate's limits (`MAX_*`) cover every set whatever the features; the
+//! firmware's SLH_MAX_* in SLH_DEFINES_SECURE set them, as `SLH_SMALL`
+//! there selects `small`. `SLH_UNIT_SHA_LEN` there (8;
 //! 4 to 32) is `UNIT_SHA_LEN`, the bytes kept of each unit's SHA-256
 //! (lib.rs). With `defines` the
 //! schemes and `stm32-hash` also follow those defines (the C's defaults),

@@ -200,22 +200,6 @@
     "provisional": true
   },
   {
-    "description": "SLH-BLAKE2s-128f",
-    "path": [
-      "SLIP-9999",
-      "0",
-      "SLH-BLAKE2s-128f"
-    ],
-    "scheme": "SLH-BLAKE2s-128f",
-    "input_values": {
-      "SK.seed": "59da16e68439b10e662c8517e22090c3",
-      "SK.prf": "2a55f72168f347bc266eb18328f71076",
-      "PK.seed": "e13e2c6f4b93ddcb75d446f7595dd9a0"
-    },
-    "public_key_hash": "45081498591feda52d3c6f9a52bfed248d586727f65c705e12cbad9bfbb61b25",
-    "provisional": true
-  },
-  {
     "description": "ZPQ-B2SB-160-HIGH-VOLUME",
     "path": [
       "SLIP-9999",
@@ -243,20 +227,6 @@
       "S": "c7cc0d23067c0d92d4a5e70aee1d9d09cf85103b"
     },
     "public_key_hash": "7f9ec8a79e69da4073f6b47541614404358117925106dab9aa6f471b6b8ed7a1",
-    "provisional": true
-  },
-  {
-    "description": "leanSPHINCS-128",
-    "path": [
-      "SLIP-9999",
-      "0",
-      "leanSPHINCS-128"
-    ],
-    "scheme": "leanSPHINCS-128",
-    "input_values": {
-      "seed": "fd3be510a5733ac03a0d6b5c1052e89ac08a3bbe9433229c79d84dfd81e89305"
-    },
-    "public_key_hash": "ee07b0adecea8e39aedbbec6e2989213d69c62f7bfd2e7b2c1f07a1dec3033d2",
     "provisional": true
   },
   {
@@ -366,23 +336,6 @@
       "seed": "0ded0f54a797dfefacbde97900618c2635b3a933065701dbff3f26228c3d4d77"
     },
     "public_key_hash": "ab86315150334ae0465d50b2a82d33253d214cd9358afade6554999491213617",
-    "provisional": true
-  },
-  {
-    "description": "EIP-8504: Ether, account 0, default script type, key index 0",
-    "path": [
-      "SLIP-0028",
-      "60",
-      "0",
-      "default",
-      "leanSPHINCS-128",
-      "0"
-    ],
-    "scheme": "leanSPHINCS-128",
-    "input_values": {
-      "seed": "362df8ec1c1e31c14cc75b48e0911bbf1927bc87a241ab7081e31cd33a80743e"
-    },
-    "public_key_hash": "c1c8ab44f4216b6e424c497b4a040474e44cce49cd0ebdbbdf9d7f74f5528a8d",
     "provisional": true
   }
 ]

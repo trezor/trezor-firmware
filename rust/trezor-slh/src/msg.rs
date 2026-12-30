@@ -1,8 +1,8 @@
 //! Message hashing (`slh_msg.c`): R = PRF_msg(SK.prf, opt_rand, M) and the
 //! digest H_msg(R, PK.seed, PK.root, M). FIPS 205 SHA-2 or SHAKE by the
 //! backend's family, else its T; and the schemes' own message modes:
-//! ZIP 274 (randomizer, digest, digit hash, derived siblings on BLAKE2),
-//! leanSPHINCS-128 and leanSPHINCS-160 (Keccak-256).
+//! ZIP 274 (randomizer, digest, digit hash, derived siblings on BLAKE2)
+//! and leanSPHINCS-160 (Keccak-256).
 
 // Items some configurations leave unused (the default one uses them all).
 #![cfg_attr(
@@ -11,28 +11,22 @@
 )]
 
 use crate::Error;
-#[cfg(any(slh_bonsai, slh_leansphincs160, slh_leansphincs128))]
+#[cfg(any(slh_bonsai, slh_leansphincs160))]
 use crate::adrs::{Adrs, types};
-#[cfg(any(slh_bonsai, slh_leansphincs160, slh_leansphincs128))]
+#[cfg(any(slh_bonsai, slh_leansphincs160))]
 use crate::hash::Stream;
 #[cfg(slh_bonsai)]
 use crate::hash::blake2::{Blake2b, Blake2s};
 #[cfg(feature = "shake")]
 use crate::hash::keccak::Sponge;
-#[cfg(any(slh_leansphincs160, slh_leansphincs128))]
+#[cfg(slh_leansphincs160)]
 use crate::hash::keccak::keccak256;
 #[cfg(feature = "sha2")]
 use crate::hash::sha256::{Sha256, hmac_sha256};
-#[cfg(slh_hash_blake2s)]
-use crate::hash::slh_blake2s;
 use crate::hash::{Backend, HashCtx, MsgFamily};
 use crate::params::{MsgMode, Params};
 #[allow(unused_imports)]
 use crate::util::wipe;
-
-/// leanSPHINCS-128: M' = 0x00 || 0x0b || "leanSPHINCS" || M (Digest.lean).
-#[cfg(slh_leansphincs128)]
-const LEANSPHINCS128_TAG: [u8; 13] = *b"\x00\x0bleanSPHINCS";
 
 /// leanSPHINCS-160: FIPS 205's framing of M under the context "leanSPHINCS:160-v1".
 #[cfg(slh_leansphincs160)]
@@ -76,6 +70,8 @@ impl<'a> Msg<'a> {
 }
 
 /// The randomizer R and its candidates while grinding (pruned sets).
+// One value on the stack of a search: nothing to gain from a smaller enum.
+#[allow(clippy::large_enum_variant)]
 pub(crate) enum RBase {
     /// R0, a candidate R0 with the counter folded in.
     Plain([u8; crate::MAX_N]),
@@ -273,13 +269,7 @@ impl ZipDigits {
 /// R into `r` (n bytes).
 // (Without any backend's feature, every family's arm is left out.)
 #[cfg_attr(
-    not(any(
-        feature = "sha2",
-        feature = "shake",
-        slh_bonsai,
-        slh_leansphincs160,
-        slh_leansphincs128
-    )),
+    not(any(feature = "sha2", feature = "shake", slh_bonsai, slh_leansphincs160)),
     allow(unreachable_code)
 )]
 pub(crate) fn prf_msg<B: Backend + ?Sized>(
@@ -308,18 +298,6 @@ pub(crate) fn prf_msg<B: Backend + ?Sized>(
                     msg.pre,
                     msg.body,
                 ],
-                &mut out,
-            );
-            r.copy_from_slice(&out[..n]);
-            wipe(&mut out);
-            return Ok(());
-        }
-        #[cfg(slh_leansphincs128)]
-        MsgMode::LeanSphincs128 => {
-            // R = Keccak-256(SK.prf[32] || PK.seed || M')[:n], deterministic.
-            let mut out = [0u8; 32];
-            keccak256(
-                &[sk_prf, hc.pk_seed(), &LEANSPHINCS128_TAG, msg.pre, msg.body],
                 &mut out,
             );
             r.copy_from_slice(&out[..n]);
@@ -356,12 +334,7 @@ pub(crate) fn prf_msg<B: Backend + ?Sized>(
             k.squeeze(r);
             k.wipe(); // invertible: SK.prf would come back
         }
-        #[cfg(slh_hash_blake2s)]
-        MsgFamily::Blake2s => {
-            // R = BLAKE2s-256(frame "SLH-R/v0" || SK.prf || opt_rand || M)[:n].
-            slh_blake2s::hash(b'R', &[sk_prf, opt_rand, msg.pre, msg.body], r);
-        }
-        #[cfg(any(slh_bonsai, slh_leansphincs160, slh_leansphincs128))]
+        #[cfg(any(slh_bonsai, slh_leansphincs160))]
         MsgFamily::T => {
             let mut a = Adrs::of(b);
             a.set_type(types::MSG_RANDOM);
@@ -382,13 +355,7 @@ pub(crate) fn prf_msg<B: Backend + ?Sized>(
 
 /// The digest H_msg(R, PK.seed, PK.root, M), `out.len()` bytes.
 #[cfg_attr(
-    not(any(
-        feature = "sha2",
-        feature = "shake",
-        slh_bonsai,
-        slh_leansphincs160,
-        slh_leansphincs128
-    )),
+    not(any(feature = "sha2", feature = "shake", slh_bonsai, slh_leansphincs160)),
     allow(unreachable_code)
 )]
 pub(crate) fn h_msg<B: Backend + ?Sized>(
@@ -426,20 +393,6 @@ pub(crate) fn h_msg<B: Backend + ?Sized>(
             let mut d = [0u8; 64];
             zip_digest(hc, r, pk_root, msg, &mut d);
             out.copy_from_slice(&d[..out.len()]);
-            return Ok(());
-        }
-        #[cfg(slh_leansphincs128)]
-        MsgMode::LeanSphincs128 => {
-            // Keccak-256(R || PK.seed || PK.root || M || BE32(i)), i = 0, ..
-            for (i, chunk) in out.chunks_mut(32).enumerate() {
-                let mut block = [0u8; 32];
-                let ib = (i as u32).to_be_bytes();
-                keccak256(
-                    &[r, hc.pk_seed(), pk_root, msg.pre, msg.body, &ib],
-                    &mut block,
-                );
-                chunk.copy_from_slice(&block[..chunk.len()]);
-            }
             return Ok(());
         }
         #[allow(unreachable_patterns)]
@@ -487,26 +440,7 @@ pub(crate) fn h_msg<B: Backend + ?Sized>(
             k.finalize();
             k.squeeze(out);
         }
-        #[cfg(slh_hash_blake2s)]
-        MsgFamily::Blake2s => {
-            // D = BLAKE2s-256(frame "SLH-D/v0" || R || PK.seed || PK.root || M):
-            // its first m bytes for m <= 32 (128s); else (128f, m = 34) the
-            // blocks BLAKE2s-256(frame "SLH-M/v0" || R || PK.seed || D ||
-            // BE32(i)), i = 0, 1, .., cut to m.
-            let mut d = [0u8; 32];
-            slh_blake2s::hash(b'D', &[r, hc.pk_seed(), pk_root, msg.pre, msg.body], &mut d);
-            if let Some(first) = d.get(..out.len()) {
-                out.copy_from_slice(first);
-            } else {
-                for (i, chunk) in out.chunks_mut(32).enumerate() {
-                    let mut block = [0u8; 32];
-                    let ib = (i as u32).to_be_bytes();
-                    slh_blake2s::hash(b'M', &[r, hc.pk_seed(), &d, &ib], &mut block);
-                    chunk.copy_from_slice(&block[..chunk.len()]);
-                }
-            }
-        }
-        #[cfg(any(slh_bonsai, slh_leansphincs160, slh_leansphincs128))]
+        #[cfg(any(slh_bonsai, slh_leansphincs160))]
         MsgFamily::T => {
             let n = r.len();
             for (i, chunk) in out.chunks_mut(n).enumerate() {

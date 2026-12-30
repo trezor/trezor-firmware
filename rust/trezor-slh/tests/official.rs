@@ -1,9 +1,7 @@
-//! The schemes' official vectors: BIP 363 (SHRINCS, the vectors
-//! test_shrincs.c checks), ZIP 274 KATs (Bonsai), EthLib's leanSPHINCS-128 and
-//! lean-sphincs's leanSPHINCS-160 vectors. The last three read SLH_VECTORS
-//! (fetch_vectors.sh) through the C tests' converters
-//! (core/embed/sec/slh/tests/*_vectors.py); without it, or without
-//! python3, they skip.
+//! The schemes' official vectors: BIP 363 (SHRINCS), ZIP 274 KATs (Bonsai)
+//! and lean-sphincs's leanSPHINCS-160 vectors. The last two read SLH_VECTORS
+//! (fetch_vectors.sh) through the converters in core/embed/sec/slh/tests
+//! (*_vectors.py); without it, or without python3, they skip.
 
 #![allow(unused_imports, dead_code)]
 
@@ -207,48 +205,6 @@ fn bonsai_kat() {
     }
     eprintln!("ZIP 274: {cases} cases");
     assert!(cases > 10);
-}
-
-/// leanSPHINCS-128 (EthLib at c4474ed via leansphincs128_vectors.py).
-#[cfg(feature = "leansphincs128")]
-#[test]
-fn leansphincs128_vectors() {
-    use trezor_slh::leansphincs128;
-    let Some(text) = converted("leansphincs128_vectors.py", "leansphincs128") else {
-        return;
-    };
-    let mut cases = 0;
-    let mut sig = vec![0u8; leansphincs128::SIG_BYTES];
-    for line in text.lines() {
-        let f: Vec<&str> = line.split_whitespace().collect();
-        let ok = match f[0] {
-            "KEYGEN" => match leansphincs128::keygen(&h(f[2]), None) {
-                Ok(k) => f[3] != "null" && hex(&leansphincs128::pubkey(&k)) == f[3],
-                Err(_) => f[3] == "null",
-            },
-            "SIGN" => {
-                let len = leansphincs128::keygen(&h(f[2]), None).and_then(|k| {
-                    leansphincs128::sign(
-                        &mut *Mock::new(),
-                        &k,
-                        &h(f[3]),
-                        None,
-                        modes()[0],
-                        &mut sig,
-                    )
-                });
-                match len {
-                    Ok(l) => f[4] != "null" && hex(&sig[..l]) == f[4],
-                    Err(_) => f[4] == "null",
-                }
-            }
-            _ => leansphincs128::verify(&h(f[2]), &h(f[3]), &h(f[4])) == (f[5] == "true"),
-        };
-        assert!(ok, "{} {}", f[0], f[1]);
-        cases += 1;
-    }
-    eprintln!("leanSPHINCS-128: {cases} cases");
-    assert!(cases > 5);
 }
 
 /// leanSPHINCS-160 (lean-sphincs at 27c690a via leansphincs160_vectors.py), the

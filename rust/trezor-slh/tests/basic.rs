@@ -6,8 +6,8 @@ use trezor_slh::{
     WotsParams,
 };
 
-/// The leanSPHINCS sets (as the crate's, whatever the features).
-fn eip_sets() -> [Params; 2] {
+/// leanSPHINCS-160's set (as the crate's, whatever the features).
+fn eip_sets() -> [Params; 1] {
     let mut h = [0; MAX_D];
     let mut l = [0; MAX_D];
     h[..3].copy_from_slice(&[5, 5, 20]);
@@ -33,22 +33,9 @@ fn eip_sets() -> [Params; 2] {
         sk_len: 32,
         msg_mode: MsgMode::LeanSphincs160,
     };
-    h[..3].copy_from_slice(&[8, 8, 10]);
-    let e8504 = Params {
-        name: "leansphincs128",
-        n: 16,
-        height: h,
-        live: h,
-        wots: w(64, 4, false),
-        wotsc_sum: 128,
-        k: 24,
-        msg_mode: MsgMode::LeanSphincs128,
-        ..e8141
-    };
-    // The tests' own sets (hardening.md H24).
+    // The test's own set.
     trezor_slh::test_admit(&e8141);
-    trezor_slh::test_admit(&e8504);
-    [e8141, e8504]
+    [e8141]
 }
 
 /// A small pruned WOTS+C set with bulk secrets (as rust_xcheck.c's).
@@ -104,24 +91,10 @@ fn table_sizes() {
     if !common::FULL_LIMITS {
         return; // the other sets are beyond a firmware profile's limits
     }
-    let [e8141, e8504] = eip_sets();
+    let [e8141] = eip_sets();
     assert_eq!(trezor_slh::sig_bytes(&e8141), 6772);
-    assert_eq!(trezor_slh::sig_bytes(&e8504), 7740);
     #[cfg(feature = "leansphincs160")]
     assert_eq!(e8141, trezor_slh::PARAMS_LEANSPHINCS160);
-    #[cfg(feature = "leansphincs128")]
-    assert_eq!(e8504, trezor_slh::PARAMS_LEANSPHINCS128);
-    #[cfg(feature = "p128-24")]
-    assert_eq!(trezor_slh::sig_bytes(&trezor_slh::PARAMS_128_24), 3856);
-    #[cfg(feature = "p128f")]
-    {
-        // FIPS 205, Table 2: 17,088-byte signatures; 2^3 top leaves.
-        let p = &trezor_slh::PARAMS_128F;
-        assert_eq!(trezor_slh::sig_bytes(p), 17088);
-        assert_eq!(trezor_slh::top_cache_bytes(p), 8 * 16);
-        assert_eq!(trezor_slh::MAX_SIG_BYTES, 17088);
-        assert!(PARAMS_ALL.iter().any(|q| q.name == "128f"));
-    }
     assert_eq!(trezor_slh::top_cache_bytes(&PARAMS_128S), 512 * 16);
     assert!(
         PARAMS_ALL
@@ -209,15 +182,6 @@ fn tamper_128s() {
     }
 }
 
-#[cfg(feature = "p128f")]
-#[test]
-fn tamper_128f() {
-    for b in backends() {
-        tamper(&trezor_slh::PARAMS_128F, b, true);
-        tamper(&trezor_slh::PARAMS_128F, b, false);
-    }
-}
-
 #[test]
 fn tamper_wotsc_pruned_bulk() {
     for b in backends() {
@@ -277,8 +241,7 @@ fn invalid_params_refused() {
         Params { n: 15, ..base },
         Params { n: 33, ..base },
         Params { d: 0, ..base },
-        // One more than the build's limits (7 and 24; 22 and 33 with
-        // `p128f`).
+        // One more than the build's limits.
         Params {
             d: (MAX_D + 1) as u8,
             ..base

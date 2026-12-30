@@ -221,27 +221,4 @@ fn schemes(iters: u32) {
         });
         row("leansphincs160", k, s, r);
     }
-    #[cfg(feature = "leansphincs128")]
-    {
-        use trezor_slh::leansphincs128;
-        let mut key = None;
-        let k = per(iters, || {
-            key = Some(leansphincs128::keygen(&seed[..32], Some(&mut cache)).unwrap())
-        });
-        let key = key.unwrap();
-        let s = per(iters, || {
-            leansphincs128::sign(&mut plat, &key, &msg[..32], Some(&cache), Fast, &mut sig)
-        });
-        let r = per(iters, || {
-            leansphincs128::sign(
-                &mut plat,
-                &key,
-                &msg[..32],
-                Some(&cache),
-                Redundant,
-                &mut sig,
-            )
-        });
-        row("leansphincs128", k, s, r);
-    }
 }

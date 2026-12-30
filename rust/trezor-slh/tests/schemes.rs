@@ -1,5 +1,5 @@
-//! The schemes against the C byte for byte (tests/data/xcheck.txt's
-//! SHRINCS, BONSAI, E8141 and E8504 lines from rust_xcheck.c): keys, and
+//! The schemes against the C framework byte for byte (tests/data/xcheck.txt's
+//! SHRINCS, BONSAI and E8141 lines): keys, and
 //! the signatures through each scheme's API (fast and redundant), in steps
 //! (redundant) through a SignSession, and verified; and SLIP-0028's
 //! vectors (tests/data/slip28_vectors.json, from `make slip28`).
@@ -313,7 +313,7 @@ fn bonsai_xcheck() {
 }
 
 /// One leanSPHINCS scheme's API.
-#[cfg(any(feature = "leansphincs160", feature = "leansphincs128"))]
+#[cfg(feature = "leansphincs160")]
 #[allow(clippy::type_complexity)]
 struct Eip {
     tag: &'static str,
@@ -333,7 +333,7 @@ struct Eip {
     verify: fn(&[u8], &[u8], &[u8]) -> bool,
 }
 
-#[cfg(any(feature = "leansphincs160", feature = "leansphincs128"))]
+#[cfg(feature = "leansphincs160")]
 fn eip_xcheck(e: Eip) {
     let keys = lines(e.tag);
     assert_eq!(keys.len(), 2);
@@ -381,22 +381,6 @@ fn leansphincs160_xcheck() {
     });
 }
 
-#[cfg(feature = "leansphincs128")]
-#[test]
-fn leansphincs128_xcheck() {
-    use trezor_slh::leansphincs128 as e;
-    eip_xcheck(Eip {
-        tag: "E8504",
-        p: &trezor_slh::PARAMS_LEANSPHINCS128,
-        b: &trezor_slh::Keccak,
-        ml: 32,
-        keygen: e::keygen,
-        pubkey: |k| e::pubkey(k).to_vec(),
-        sign: |pl, k, m, t, s, sig| e::sign(pl, k, m, t, s, sig),
-        verify: e::verify,
-    });
-}
-
 /// SLIP-0028's vectors: SHA-256 of each scheme's public key from SLIP-0027's
 /// input values (keys of the schemes this build has).
 #[test]
@@ -418,22 +402,6 @@ fn slip28() {
                     &trezor_slh::Sha2
                 };
                 let k = trezor_slh::keygen(&trezor_slh::PARAMS_128S, b, &seed, None).unwrap();
-                Some([&k.pk_seed[..16], &k.pk_root[..16]].concat())
-            }
-            // Starknet L1's BLAKE2s instantiation with the 128f parameters,
-            // as satoshilabs/slips#2147 adds it to SLIP 27's registry.
-            #[cfg(all(slh_hash_blake2s, feature = "p128f"))]
-            "SLH-BLAKE2s-128f" => {
-                let mut seed = input("SK.seed");
-                seed.extend(input("SK.prf"));
-                seed.extend(input("PK.seed"));
-                let k = trezor_slh::keygen(
-                    &trezor_slh::PARAMS_128F,
-                    &trezor_slh::SlhBlake2s,
-                    &seed,
-                    None,
-                )
-                .unwrap();
                 Some([&k.pk_seed[..16], &k.pk_root[..16]].concat())
             }
             #[cfg(feature = "shrincs")]
@@ -466,11 +434,6 @@ fn slip28() {
                 let key = trezor_slh::leansphincs160::keygen(&input("seed"), None).unwrap();
                 Some(trezor_slh::leansphincs160::pubkey(&key).to_vec())
             }
-            #[cfg(feature = "leansphincs128")]
-            "leanSPHINCS-128" => {
-                let key = trezor_slh::leansphincs128::keygen(&input("seed"), None).unwrap();
-                Some(trezor_slh::leansphincs128::pubkey(&key).to_vec())
-            }
             _ => None,
         };
         match pk {
@@ -482,7 +445,7 @@ fn slip28() {
         }
     }
     eprintln!("SLIP-0028: {checked} vectors reproduced, {skipped} of schemes not built");
-    assert_eq!(checked + skipped, 22);
+    assert_eq!(checked + skipped, 19);
 }
 
 /// One fault in a redundant signature of each scheme's set (on its own
@@ -518,13 +481,6 @@ fn scheme_faults_caught() {
         let mut c = vec![0u8; trezor_slh::top_cache_bytes(p)];
         let k = trezor_slh::leansphincs160::keygen(&[5; 32], Some(&mut c)).unwrap();
         cases.push((p, &trezor_slh::KeccakC, k, c));
-    }
-    #[cfg(feature = "leansphincs128")]
-    {
-        let p = &trezor_slh::PARAMS_LEANSPHINCS128;
-        let mut c = vec![0u8; trezor_slh::top_cache_bytes(p)];
-        let k = trezor_slh::leansphincs128::keygen(&[3; 32], Some(&mut c)).unwrap();
-        cases.push((p, &trezor_slh::Keccak, k, c));
     }
     let msg = [0x42u8; 32];
     for (p, inner, key, cache) in &cases {

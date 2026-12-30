@@ -9,7 +9,7 @@ fn main() {
     // The firmware's benchmark build selects the C signer by its defines
     // (SLH_DEFINES_SECURE, core/embed/sec/slh/build.rs); the Rust one in the
     // same image follows them: SLH_SMALL=1 is `small`, SLH_MAX_* set the
-    // limits (SLH-DSA-*-128f's too: below).
+    // limits.
     println!("cargo::rerun-if-env-changed=SLH_DEFINES_SECURE");
     let defines = std::env::var("SLH_DEFINES_SECURE").unwrap_or_default();
     let define = |name: &str| -> Option<String> {
@@ -50,23 +50,11 @@ fn main() {
     // SLH_PROFILE_SECURE=full; the defines above override them.
     let profile = f("defines") && std::env::var("SLH_PROFILE_SECURE").map_or(true, |p| p != "full");
     let pick = |full: usize, prof: usize| if profile { prof } else { full };
-    let n = limit("SLH_MAX_N", pick(32, 16));
-    // SLH-DSA-*-128f: the feature, or with `defines` SLH_HAVE_128F=1 as the
-    // other schemes (below). Its limits (22 layers, 33 FORS trees)
-    // are no profile's and no other set's: a firmware build states them
-    // next to the switch (SLH_MAX_D=22 SLH_MAX_K=33), as for the C signer
-    // (slh_config.h), and lib.rs stops a build where they are too small.
-    // Only the crate's own builds (the feature, no `defines`) take them as
-    // defaults; without the feature the limits stay 7 and 24, and the set
-    // of FORS trees done 32 bits wide.
-    let p128f = f("p128f") || (f("defines") && define("SLH_HAVE_128F").is_some_and(|v| v != "0"));
-    let own_128f = f("p128f") && !f("defines");
-    // Starknet L1's BLAKE2s instantiation (hash::SlhBlake2s): the feature,
-    // or SLH_HASH_BLAKE2S=1 as the C signer reads it (off in every profile).
-    let hash_blake2s =
-        f("blake2s") || (f("defines") && define("SLH_HASH_BLAKE2S").is_some_and(|v| v != "0"));
-    let max_d = limit("SLH_MAX_D", if own_128f { 22 } else { 7 });
-    let max_k = limit("SLH_MAX_K", pick(if own_128f { 33 } else { 24 }, 14));
+    // The full limits cover the four schemes (128s, SHRINCS, Bonsai,
+    // leanSPHINCS-160); the profile's 128s and SHRINCS.
+    let n = limit("SLH_MAX_N", pick(20, 16));
+    let max_d = limit("SLH_MAX_D", 7);
+    let max_k = limit("SLH_MAX_K", pick(18, 14));
     // The schemes and the HASH peripheral backend: the features, or with
     // `defines` the C's switches.
     let from_defines = f("defines");
@@ -78,16 +66,6 @@ fn main() {
     let shrincs = have("shrincs", "SLH_HAVE_SHRINCS", true);
     let bonsai = have("bonsai", "SLH_HAVE_BONSAI", false);
     let leansphincs160 = have("leansphincs160", "SLH_HAVE_LEANSPHINCS160", full);
-    let leansphincs128 = have("leansphincs128", "SLH_HAVE_LEANSPHINCS128", false);
-    let p128_24 = have("p128-24", "SLH_HAVE_128_24", false);
-    // Bonsai's and leanSPHINCS-160's trees on SHA-256 (benchmark builds,
-    // as the C's SLH_HAVE_SHA2HW_SETS): their building blocks come with
-    // the two schemes.
-    let sha2hw_sets = have("sha2hw-sets", "SLH_HAVE_SHA2HW_SETS", false);
-    assert!(
-        !sha2hw_sets || (bonsai && leansphincs160),
-        "SLH_HAVE_SHA2HW_SETS needs SLH_HAVE_BONSAI and SLH_HAVE_LEANSPHINCS160"
-    );
     let stm32_hash = have("stm32-hash", "SLH_HASH_SHA2_HW", true);
     // The image's primitives (ffi/): the feature, or SLH_RUST_EXTERN=1.
     let trim = f("trim") || (from_defines && rdef("SLH_RUST_TRIM").is_some_and(|v| v != "0"));
@@ -105,25 +83,26 @@ fn main() {
                     |v| v != "0",
                 ))
     };
-    let eip = leansphincs160 || leansphincs128;
-    let sk = if eip && n < 32 { 32 } else { n };
+    // SK.seed and SK.prf: n bytes, 32 in leanSPHINCS-160 (the full limits
+    // cover it whatever the features).
+    let sk = if leansphincs160 || n > 16 { 32 } else { n };
     let out = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("limits.rs");
     std::fs::write(
         out,
         format!(
             "/// Largest hash output n.\npub const MAX_N: usize = {n};\n\
              /// Largest SK.seed / SK.prf (leanSPHINCS: 32 bytes).\npub const MAX_SK: usize = {sk};\n\
-             /// Most hypertree layers (128s: 7; 128f: 22).\npub const MAX_D: usize = {max_d};\n\
-             /// Most FORS trees (leanSPHINCS-128: 24; 128f: 33).\n\
+             /// Most hypertree layers (128s: 7).\npub const MAX_D: usize = {max_d};\n\
+             /// Most FORS trees (Bonsai: 18).\n\
              pub const MAX_K: usize = {max_k};\n\
-             /// Largest tree height, hypertree layer or FORS (SP 800-230 128-24: 24).\n\
+             /// Largest tree height, hypertree layer or FORS (leanSPHINCS-160: 20).\n\
              pub const MAX_TREE_H: usize = {};\n\
-             /// Most WOTS chains (SP 800-230 128-24: 68).\npub const MAX_WOTS_LEN: usize = {};\n\
+             /// Most WOTS chains (Bonsai: 53).\npub const MAX_WOTS_LEN: usize = {};\n\
              /// Bytes of each unit's SHA-256 the per-root recomputation keeps\n\
              /// (SLH_UNIT_SHA_LEN; lib.rs says why 8).\n\
              pub const UNIT_SHA_LEN: usize = {};\n",
-            limit("SLH_MAX_TREE_H", pick(24, 13)),
-            limit("SLH_MAX_WOTS_LEN", pick(68, 35)),
+            limit("SLH_MAX_TREE_H", pick(20, 13)),
+            limit("SLH_MAX_WOTS_LEN", pick(53, 35)),
             limit("SLH_UNIT_SHA_LEN", 8),
         ),
     )
@@ -222,8 +201,7 @@ fn main() {
         || cm("shuffle-chains")
         || cm("shuffle-subtrees");
     let infect = cm("harden-infect");
-    let r_twice =
-        redundant && !per_step && cm("r-twice") && (bonsai || leansphincs160 || leansphincs128);
+    let r_twice = redundant && !per_step && cm("r-twice") && (bonsai || leansphincs160);
     let cfgs = [
         ("slh_small", small),
         ("slh_verify", cm("verify")),
@@ -279,7 +257,7 @@ fn main() {
         // The scan sits in the verifier, for the WOTS+C sets.
         (
             "slh_wotsc_first",
-            cm("wotsc-first") && cm("verify") && (bonsai || leansphincs160 || leansphincs128),
+            cm("wotsc-first") && cm("verify") && (bonsai || leansphincs160),
         ),
         ("slh_memory_check", cm("memory-check")),
         (
@@ -296,14 +274,6 @@ fn main() {
         ("slh_shrincs", shrincs),
         ("slh_bonsai", bonsai),
         ("slh_leansphincs160", leansphincs160),
-        ("slh_leansphincs128", leansphincs128),
-        ("slh_p128_24", p128_24),
-        ("slh_sha2hw_sets", sha2hw_sets),
-        ("slh_p128f", p128f),
-        ("slh_hash_blake2s", hash_blake2s),
-        // The set of FORS trees a pass has done: 64 bits where the limit
-        // allows more than 32 trees (steps.rs).
-        ("slh_fors64", max_k > 32),
         ("slh_stm32_hash", stm32_hash),
         // Per primitive: SLH_RUST_EXTERN=1 shares SHA-256 and Keccak (BLAKE2
         // stays the crate's: the shim through trezor-crypto's streaming API
@@ -333,10 +303,7 @@ fn main() {
         // The parameter-set features only the enabled schemes need, as the
         // C's SLH_HAVE_WOTSC / _PRUNING / _BULK: with `trim` (SLH_RUST_TRIM=1)
         // the rest is not compiled and is_valid refuses such sets.
-        (
-            "slh_wotsc",
-            !trim || bonsai || leansphincs160 || leansphincs128,
-        ),
+        ("slh_wotsc", !trim || bonsai || leansphincs160),
         ("slh_pruning", !trim || bonsai || leansphincs160),
         ("slh_bulk", !trim || leansphincs160),
         // The BLAKE2 compressions unrolled, each on its own: the features,

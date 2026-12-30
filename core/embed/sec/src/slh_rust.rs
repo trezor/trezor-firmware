@@ -41,22 +41,16 @@ const _: () = assert!(
 );
 use core::ptr::addr_of_mut;
 
-#[cfg(slh_rust_p128f)]
-use trezor_slh::PARAMS_128F;
 #[cfg(slh_rust_shrincs)]
 use trezor_slh::PARAMS_SHRINCS;
 #[cfg(not(slh_rust_hw))]
 use trezor_slh::Sha2;
 #[cfg(slh_rust_shake)]
 use trezor_slh::Shake;
-#[cfg(slh_rust_blake2s)]
-use trezor_slh::SlhBlake2s;
 // What only the full benchmark glue has: the known answers, one-call
 // signing, keygen in steps, the schemes.
 #[cfg(all(slh_rust_bonsai, not(slh_rust_min)))]
 use trezor_slh::bonsai;
-#[cfg(all(slh_rust_leansphincs128, not(slh_rust_min)))]
-use trezor_slh::leansphincs128;
 #[cfg(all(slh_rust_leansphincs160, not(slh_rust_min)))]
 use trezor_slh::leansphincs160;
 #[cfg(all(slh_rust_shrincs, not(slh_rust_min)))]
@@ -66,12 +60,8 @@ use trezor_slh::{Backend, Key, PARAMS_128S, Params, Platform, SignSession, State
 use trezor_slh::{Blake2, PARAMS_BONSAI};
 #[cfg(not(slh_rust_min))]
 use trezor_slh::{HashCtx, KeygenSession, SignMode, WotsParams, adrs::types};
-#[cfg(slh_rust_leansphincs128)]
-use trezor_slh::{Keccak, PARAMS_LEANSPHINCS128};
 #[cfg(slh_rust_leansphincs160)]
 use trezor_slh::{KeccakC, PARAMS_LEANSPHINCS160};
-#[cfg(slh_rust_sha2hw_sets)]
-use trezor_slh::{PARAMS_BONSAI_SHA2HW, PARAMS_LEANSPHINCS160_SHA2HW};
 
 unsafe extern "C" {
     // sys/rng.h (rng_get is an inline wrapper of it).
@@ -89,30 +79,17 @@ const RUST_BLAKE2: u32 = 9;
 const RUST_KECCAK_C: u32 = 10;
 #[cfg(slh_rust_hw)]
 const RUST_SHA2_HW: u32 = 11;
-#[cfg(slh_rust_leansphincs128)]
-const RUST_KECCAK: u32 = 12;
 // FIPS 205 SHAKE256 (rust-shake, SLH_RUST_SHAKE=1): after the instances'
 // and the small C signer's ids.
 #[cfg(slh_rust_shake)]
 const RUST_SHAKE: u32 = 28;
-// Starknet L1's BLAKE2s instantiation (rust-blake2s, SLH_HASH_BLAKE2S=1).
-#[cfg(slh_rust_blake2s)]
-const RUST_BLAKE2S: u32 = 30;
 const P_128S: u32 = 0;
 #[cfg(slh_rust_shrincs)]
 const P_SHRINCS: u32 = 1;
 #[cfg(slh_rust_bonsai)]
 const P_BONSAI: u32 = 2;
-#[cfg(slh_rust_leansphincs128)]
-const P_LEANSPHINCS128: u32 = 3;
 #[cfg(slh_rust_leansphincs160)]
 const P_LEANSPHINCS160: u32 = 4;
-#[cfg(slh_rust_p128f)]
-const P_128F: u32 = 5;
-#[cfg(slh_rust_sha2hw_sets)]
-const P_BONSAI_SHA2HW: u32 = 6;
-#[cfg(slh_rust_sha2hw_sets)]
-const P_LEANSPHINCS160_SHA2HW: u32 = 7;
 
 /// This build's SHA-2 variant.
 #[cfg(not(slh_rust_hw))]
@@ -143,27 +120,11 @@ static SETS: &[Set] = &[
     set(&PARAMS_SHRINCS, SHA2, P_SHRINCS),
     #[cfg(slh_rust_bonsai)]
     set(&PARAMS_BONSAI, RUST_BLAKE2, P_BONSAI),
-    #[cfg(slh_rust_leansphincs128)]
-    set(&PARAMS_LEANSPHINCS128, RUST_KECCAK, P_LEANSPHINCS128),
     #[cfg(slh_rust_leansphincs160)]
     set(&PARAMS_LEANSPHINCS160, RUST_KECCAK_C, P_LEANSPHINCS160),
-    // SLH-DSA-SHA2-128f, on this build's SHA-2 as 128s.
-    #[cfg(slh_rust_p128f)]
-    set(&PARAMS_128F, SHA2, P_128F),
     // SLH-DSA-SHAKE-128s: 128s on SHAKE256.
     #[cfg(slh_rust_shake)]
     set(&PARAMS_128S, RUST_SHAKE, P_128S),
-    // SLH-BLAKE2s-128s and SLH-BLAKE2s-128f: the two FIPS 205 sets on
-    // Starknet L1's BLAKE2s.
-    #[cfg(slh_rust_blake2s)]
-    set(&PARAMS_128S, RUST_BLAKE2S, P_128S),
-    #[cfg(all(slh_rust_blake2s, slh_rust_p128f))]
-    set(&PARAMS_128F, RUST_BLAKE2S, P_128F),
-    // Bonsai's and leanSPHINCS-160's trees on this build's SHA-2.
-    #[cfg(slh_rust_sha2hw_sets)]
-    set(&PARAMS_BONSAI_SHA2HW, SHA2, P_BONSAI_SHA2HW),
-    #[cfg(slh_rust_sha2hw_sets)]
-    set(&PARAMS_LEANSPHINCS160_SHA2HW, SHA2, P_LEANSPHINCS160_SHA2HW),
 ];
 
 // ---------------------------------------------------------------------------
@@ -594,14 +555,10 @@ impl Set {
         Some(match u32::from(self.variant) {
             #[cfg(slh_rust_bonsai)]
             RUST_BLAKE2 => &Blake2,
-            #[cfg(slh_rust_leansphincs128)]
-            RUST_KECCAK => &Keccak,
             #[cfg(slh_rust_leansphincs160)]
             RUST_KECCAK_C => &KeccakC,
             #[cfg(slh_rust_shake)]
             RUST_SHAKE => &Shake,
-            #[cfg(slh_rust_blake2s)]
-            RUST_BLAKE2S => &SlhBlake2s,
             #[cfg(not(slh_rust_hw))]
             SHA2 => &Sha2,
             #[cfg(slh_rust_hw)]
@@ -1318,25 +1275,6 @@ pub unsafe extern "C" fn slh_rust_leansphincs160_keygen(
     }
 }
 
-/// leanSPHINCS-128 keygen of the 32-byte seed into the key, the top cache
-/// filled.
-#[cfg(all(slh_rust_leansphincs128, not(slh_rust_min)))]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn slh_rust_leansphincs128_keygen(
-    seed: *const u8,
-    key: *mut u8,
-    cache: *mut u8,
-    cache_len: usize,
-) -> u32 {
-    let (seed, cache) = unsafe { (sl(seed, 32), sl_mut(cache, cache_len)) };
-    match leansphincs128::keygen(seed, Some(cache)) {
-        Ok(k) => {
-            unsafe { key_out(k, key) };
-            1
-        }
-        Err(_) => 0,
-    }
-}
 
 // Where the C's build has a scheme the Rust one does not (host tests with
 // other defines than the C's flags): the entry points refuse.
@@ -1411,7 +1349,8 @@ pub extern "C" fn slh_rust_leansphincs160_keygen(
     0
 }
 
-#[cfg(not(any(slh_rust_leansphincs128, slh_rust_min)))]
+// leanSPHINCS-128 is not in this signer: the C dispatcher's entry refuses.
+#[cfg(not(slh_rust_min))]
 #[unsafe(no_mangle)]
 pub extern "C" fn slh_rust_leansphincs128_keygen(
     _: *const u8,

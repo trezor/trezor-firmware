@@ -20,35 +20,27 @@
 
 #[cfg(slh_bonsai)]
 mod b2;
-#[cfg(any(slh_bonsai, slh_hash_blake2s))]
+#[cfg(slh_bonsai)]
 pub mod blake2;
 pub mod keccak;
-#[cfg(any(feature = "shake", slh_leansphincs160, slh_leansphincs128))]
+#[cfg(slh_leansphincs160)]
 mod keccak_backends;
 #[cfg(feature = "sha2")]
 mod sha2;
 pub mod sha256;
 #[cfg(feature = "shake")]
 mod shake;
-#[cfg(slh_hash_blake2s)]
-pub(crate) mod slh_blake2s;
 #[cfg(slh_stm32_hash)]
 pub mod stm32_hash;
 
 #[cfg(slh_bonsai)]
 pub use b2::Blake2;
-#[cfg(slh_leansphincs128)]
-pub use keccak_backends::Keccak;
 #[cfg(slh_leansphincs160)]
 pub use keccak_backends::KeccakC;
-#[cfg(feature = "shake")]
-pub use keccak_backends::Shake128;
 #[cfg(feature = "sha2")]
 pub use sha2::Sha2;
 #[cfg(feature = "shake")]
 pub use shake::Shake;
-#[cfg(slh_hash_blake2s)]
-pub use slh_blake2s::SlhBlake2s;
 
 use crate::adrs::{Adrs, AdrsLayout};
 use crate::params::MsgMode;
@@ -61,16 +53,13 @@ use crate::{MAX_N, MAX_SK};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MsgFamily {
     /// With its own T (address types 10 and 11): the schemes' backends.
-    #[cfg(any(slh_bonsai, slh_leansphincs160, slh_leansphincs128))]
+    #[cfg(any(slh_bonsai, slh_leansphincs160))]
     T,
     /// FIPS 205 SLH-DSA-SHA2 category 1: HMAC-SHA-256 and MGF1-SHA-256.
     Sha2,
     /// FIPS 205 SLH-DSA-SHAKE: SHAKE256.
     #[cfg(feature = "shake")]
     Shake,
-    /// Starknet L1's BLAKE2s instantiation: tagged BLAKE2s-256.
-    #[cfg(slh_hash_blake2s)]
-    Blake2s,
 }
 
 impl MsgFamily {
@@ -78,21 +67,9 @@ impl MsgFamily {
     /// backend for it).
     #[inline]
     pub(crate) fn of<B: Backend + ?Sized>(backend: &B) -> Self {
-        #[cfg(any(
-            feature = "shake",
-            slh_bonsai,
-            slh_leansphincs160,
-            slh_leansphincs128,
-            slh_hash_blake2s
-        ))]
+        #[cfg(any(feature = "shake", slh_bonsai, slh_leansphincs160))]
         return backend.msg_family();
-        #[cfg(not(any(
-            feature = "shake",
-            slh_bonsai,
-            slh_leansphincs160,
-            slh_leansphincs128,
-            slh_hash_blake2s
-        )))]
+        #[cfg(not(any(feature = "shake", slh_bonsai, slh_leansphincs160)))]
         {
             let _ = backend;
             MsgFamily::Sha2
@@ -271,14 +248,11 @@ pub enum Stream {
     /// A SHA-256 stream.
     Sha256(sha256::Sha256),
     /// A Keccak sponge.
-    #[cfg(any(feature = "shake", slh_leansphincs160, slh_leansphincs128))]
+    #[cfg(any(feature = "shake", slh_leansphincs160))]
     Keccak(keccak::Sponge),
     /// A BLAKE2b stream.
     #[cfg(slh_bonsai)]
     Blake2b(blake2::Blake2b),
-    /// A BLAKE2s stream (T of Starknet L1's BLAKE2s).
-    #[cfg(slh_hash_blake2s)]
-    Blake2s(blake2::Blake2s),
     /// A suspended HASH peripheral stream.
     #[cfg(slh_stm32_hash)]
     Hw(stm32_hash::HwState),
@@ -290,12 +264,10 @@ impl Stream {
         match self {
             Stream::Empty => {}
             Stream::Sha256(s) => s.wipe(),
-            #[cfg(any(feature = "shake", slh_leansphincs160, slh_leansphincs128))]
+            #[cfg(any(feature = "shake", slh_leansphincs160))]
             Stream::Keccak(s) => s.wipe(),
             #[cfg(slh_bonsai)]
             Stream::Blake2b(s) => s.wipe(),
-            #[cfg(slh_hash_blake2s)]
-            Stream::Blake2s(s) => s.wipe(),
             #[cfg(slh_stm32_hash)]
             Stream::Hw(s) => s.wipe(),
         }

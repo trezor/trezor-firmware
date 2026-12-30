@@ -722,10 +722,6 @@ pub(crate) fn wots_adrs<B: Backend + ?Sized>(
 /// slots (the firmware's HASH-only image, as the C's `SLH_GENERIC_WOTS`).
 pub(crate) const DECLINED_GENERIC: bool = MAX_WOTS_LEN > 35;
 
-/// The same for the whole-tree FORS slot: the HASH backend's declines a
-/// tree higher than its stack of 24 nodes.
-const FORS_DECLINED_GENERIC: bool = MAX_TREE_H > 24;
-
 /// F^steps(x) along one WOTS chain, in place.
 #[inline]
 pub(crate) fn chain<B: Backend + ?Sized>(
@@ -1899,9 +1895,9 @@ fn fors_tree_any<B: Backend + ?Sized, P: Platform + ?Sized>(
     offset: u32,
     prf_a: &Adrs,
     leaf_a: &Adrs,
-    mut auth: Option<&mut [u8]>,
+    auth: Option<&mut [u8]>,
     auth_leaf: u32,
-    mut sk_out: Option<&mut [u8]>,
+    sk_out: Option<&mut [u8]>,
     bulk: bool,
 ) {
     if config::RANDOM_DELAYS || !cfg!(slh_hw_fors_tree) {
@@ -1917,23 +1913,14 @@ fn fors_tree_any<B: Backend + ?Sized, P: Platform + ?Sized>(
         return;
     }
     let slot_out = TreeOut {
-        auth: auth.as_deref_mut(),
+        auth,
         auth_leaf,
-        sk_out: sk_out.as_deref_mut(),
+        sk_out,
     };
     if !b.fors_tree(hc, root, height, offset, prf_a, leaf_a, slot_out, bulk) {
-        // Declined: the HASH backend's walk, for a tree higher than its
-        // stack of 24 nodes.
-        if FORS_DECLINED_GENERIC {
-            let slot_out = TreeOut {
-                auth,
-                auth_leaf,
-                sk_out,
-            };
-            fors_tree_generic(b, hc, root, height, offset, prf_a, leaf_a, slot_out, bulk);
-        } else {
-            wipe(root);
-        }
+        // Declined (the HASH backend's walk, for another n or address
+        // layout than its sets'): no root.
+        wipe(root);
     }
 }
 
@@ -2020,7 +2007,7 @@ impl<B: Backend + ?Sized, P: Platform + ?Sized> Parts<P> for ForsParts<'_, B, P>
 /// goes into the authentication path and the root alike, the passes agree,
 /// the final verification follows them and the bottom WOTS key signs a
 /// second FORS key (the grafting route, where an honest signature through
-/// the same bottom leaf is to be had: Bonsai, leanSPHINCS-160, 128-24). Now
+/// the same bottom leaf is to be had: Bonsai, leanSPHINCS-160). Now
 /// the passes must also build the same subtree at that moment: 1 in 32 k.
 /// Not for bulk secrets (leanSPHINCS-160): one sequential stream a tree has
 /// one order.

@@ -30,13 +30,8 @@
 //!
 //! The schemes on top, each behind its feature (`shrincs` on by default):
 //! `shrincs` (BIP 363, stateless path), `bonsai` (ZIP 274, regular and
-//! custody keys, on BLAKE2), `leansphincs160` and `leansphincs128`
-//! (leanSPHINCS, on Keccak-256), SP 800-230's 128-24 set (`p128-24`) and
-//! FIPS 205's SLH-DSA-*-128f (`p128f`). With `blake2s`, the `SlhBlake2s`
-//! backend: Starknet L1's BLAKE2s instantiation of the hash functions,
-//! which makes [`PARAMS_128S`] SLH-BLAKE2s-128s and `PARAMS_128F`
-//! SLH-BLAKE2s-128f (Starknet's own construction, not FIPS 205).
-//! Not ported: the STM32 HASH-peripheral backend.
+//! custody keys, on BLAKE2), `leansphincs160` (leanSPHINCS-160, on
+//! Keccak-256).
 
 // Nightly's optimize attribute: the HASH backend's WOTS-key routine on a
 // bare-metal target (the firmware; a host build compiles on stable).
@@ -81,8 +76,6 @@ mod util;
 
 #[cfg(slh_bonsai)]
 pub mod bonsai;
-#[cfg(slh_leansphincs128)]
-pub mod leansphincs128;
 #[cfg(slh_leansphincs160)]
 pub mod leansphincs160;
 #[cfg(slh_shrincs)]
@@ -93,25 +86,13 @@ pub use crate::core::{TEST_REPEAT, TEST_REPEAT_HITS};
 pub use adrs::{Adrs, AdrsLayout};
 #[cfg(slh_bonsai)]
 pub use hash::Blake2;
-#[cfg(slh_leansphincs128)]
-pub use hash::Keccak;
 #[cfg(slh_leansphincs160)]
 pub use hash::KeccakC;
 #[cfg(feature = "sha2")]
 pub use hash::Sha2;
 #[cfg(feature = "shake")]
 pub use hash::Shake;
-#[cfg(feature = "shake")]
-pub use hash::Shake128;
-#[cfg(slh_hash_blake2s)]
-pub use hash::SlhBlake2s;
 pub use hash::{Backend, HashCtx, MsgFamily, Stream, TreeOut, WotsParams};
-#[cfg(slh_p128_24)]
-pub use params::PARAMS_128_24;
-#[cfg(slh_p128f)]
-pub use params::PARAMS_128F;
-#[cfg(slh_leansphincs128)]
-pub use params::PARAMS_LEANSPHINCS128;
 #[cfg(slh_leansphincs160)]
 pub use params::PARAMS_LEANSPHINCS160;
 #[cfg(slh_shrincs)]
@@ -122,8 +103,6 @@ pub use params::test_admit;
 pub use params::{MsgMode, PARAMS_128S, PARAMS_ALL, Params};
 #[cfg(slh_bonsai)]
 pub use params::{PARAMS_BONSAI, PARAMS_BONSAI_CUSTODY};
-#[cfg(slh_sha2hw_sets)]
-pub use params::{PARAMS_BONSAI_SHA2HW, PARAMS_LEANSPHINCS160_SHA2HW};
 pub use platform::{Platform, State};
 #[cfg(slh_test_hooks)]
 pub use platform::{TestHooks, TestPart};
@@ -136,18 +115,10 @@ include!(concat!(env!("OUT_DIR"), "/limits.rs"));
 /// tree index and the bottom leaf index (FIPS 205 layout).
 pub const MAX_DIGEST: usize =
     (MAX_K * MAX_TREE_H).div_ceil(8) + (MAX_D * MAX_TREE_H).div_ceil(8) + MAX_TREE_H.div_ceil(8);
-// SLH-DSA-*-128f needs the limits of its 22 layers and 33 FORS trees: the
-// crate's own builds have them with `p128f`, a firmware build states them
-// (the rule of slh_config.h, where the C stops with #error).
-#[cfg(slh_p128f)]
-const _: () = assert!(
-    MAX_D >= 22 && MAX_K >= 33,
-    "`p128f` (SLH_HAVE_128F) needs SLH_MAX_D >= 22 and SLH_MAX_K >= 33"
-);
 // UNIT_SHA_LEN (limits.rs, SLH_UNIT_SHA_LEN as the C's slh_config.h): how
 // many bytes of each unit's SHA-256 the per-root recomputation keeps from
-// pass 1 and compares in pass 2: 8. The table has k + d entries (55 with
-// 128f's limits: 1,760 B of the session at 32 bytes, 440 B at 8).
+// pass 1 and compares in pass 2: 8. The table has k + d entries (31 with
+// the full limits: 992 B of the session at 32 bytes, 248 B at 8).
 //   What the length decides: a unit that a fault changed in the second pass
 //   only is released if its digest happens to agree with the first pass's
 //   in these bytes, 2^-64 a try at 8. A try is a fault injected into a
@@ -160,9 +131,9 @@ const _: () = assert!(
 //   both passes agrees at any length: the shuffles and the delays are there
 //   for that, not the digest.
 //   4 bytes is possible, and the range below takes it: a try is still a
-//   fault on the device, and 2^-32 a try is one release in about 136 years
-//   of nothing but faulted 128f signatures (a second each; 128s takes
-//   seven). Not recommended: that is near 1% a year against one device
+//   fault on the device, and 2^-32 a try is one release in about 950 years
+//   of nothing but faulted 128s signatures (seven seconds each). Not
+//   recommended: that is near 1% a year against one device
 //   from single faults, where 8 bytes leave 2^-39; the lockout does not
 //   close the gap, as it counts a boot's refusals and a reset starts it
 //   again (the persistent count, `fault-store`, would: 10 tries a wipe);
@@ -181,9 +152,8 @@ const _: () = assert!(
     UNIT_SHA_LEN >= 8,
     "production builds keep 8 bytes or more of each unit's SHA-256"
 );
-/// The largest signature of the ported parameter sets (128s; 128f where
-/// built).
-pub const MAX_SIG_BYTES: usize = if cfg!(slh_p128f) { 17088 } else { 7856 };
+/// The largest signature of the parameter sets (128s).
+pub const MAX_SIG_BYTES: usize = 7856;
 /// The largest part a per-step redundant step stages: a FORS tree's secret
 /// leaf and auth path (`SLH_SIGN_PART_MAX`).
 pub const PART_MAX: usize = (MAX_TREE_H + 1) * MAX_N;

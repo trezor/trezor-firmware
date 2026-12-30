@@ -271,12 +271,8 @@ fn infect<const N: usize>(
 // The session
 // ---------------------------------------------------------------------------
 
-/// A bit per FORS tree (the C's `slh_fors_set`): 32, or 64 in a build whose
-/// limit allows more trees (SLH-DSA-*-128f has 33).
-#[cfg(not(slh_fors64))]
+/// A bit per FORS tree.
 type ForsSet = u32;
-#[cfg(slh_fors64)]
-type ForsSet = u64;
 // fors_done has a bit per tree.
 const _: () = assert!(MAX_K <= ForsSet::BITS as usize);
 

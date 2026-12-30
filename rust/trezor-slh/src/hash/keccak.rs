@@ -1,5 +1,5 @@
-//! Keccak-f\[1600\] and an in-place sponge (SHAKE256, SHAKE128, Keccak-256 by
-//! rate and padding byte).
+//! Keccak-f\[1600\] and an in-place sponge (SHAKE256, Keccak-256 by the
+//! padding byte).
 
 // With `extern-primitives` the permutation is the image's.
 #![cfg_attr(slh_extern_keccak, allow(dead_code))]
@@ -91,8 +91,6 @@ pub fn f1600(a: &mut [u64; 25]) {
 
 /// SHAKE256 / Keccak-256 rate in bytes.
 pub const RATE_256: usize = 136;
-/// SHAKE128 rate in bytes.
-pub const RATE_128: usize = 168;
 /// SHAKE domain padding byte.
 pub const PAD_SHAKE: u8 = 0x1f;
 /// Keccak (Ethereum) padding byte.

@@ -13,7 +13,7 @@ fn seed() -> Vec<u8> {
     (0..48).map(|i| (i * 13 + 5) as u8).collect()
 }
 
-/// The setup of the C's tests: the set (128s, or 128f where built) on the
+/// The setup: the set (128s) on the
 /// fault wrapper, the plain signature and its hash calls.
 fn setup(fb: &FaultBackend<'_>) -> (Key, Vec<u8>, u64) {
     let p = FAULT_SET;
@@ -623,8 +623,8 @@ fn order_faults() {
     // order of subtrees. fault 1: an index
     // out of range; 2: one repeated; 3 (FORS): the last tree, k - 1, first
     // and second in the order, so the pass's second unit must be the
-    // refused one: the tree's own bit of the set of trees done (bit 32 of
-    // SLH-DSA-*-128f's), not another tree's.
+    // refused one: the tree's own bit of the set of trees done, not another
+    // tree's.
     let cases: [(u32, u32, bool, bool); 25] = [
         (0, 0, false, false),
         (1, 1, false, false),

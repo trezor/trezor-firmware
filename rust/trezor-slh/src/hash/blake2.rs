@@ -1,7 +1,5 @@
 //! BLAKE2s-256 and BLAKE2b-512 (RFC 7693): keys, personalization, and
-//! states that start from a midstate (ZIP 274's seed block). BLAKE2b only
-//! in a build with Bonsai; BLAKE2s also for Starknet L1's instantiation
-//! (`slh_blake2s`).
+//! states that start from a midstate (ZIP 274's seed block), for Bonsai.
 
 // With `extern-primitives` the compression is the image's.
 #![cfg_attr(slh_extern_blake2, allow(dead_code))]
@@ -11,15 +9,6 @@ use crate::util::{wipe, wipe_words};
 const IV32: [u32; 8] = [
     0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
 ];
-
-/// The state an unkeyed BLAKE2s-256 starts from: the IV, the parameter
-/// block's first word (32 bytes out, fanout and depth 1) in its first.
-#[cfg(slh_hash_blake2s)]
-pub const BLAKE2S_256_START: [u32; 8] = {
-    let mut h = IV32;
-    h[0] ^= 0x0101_0020;
-    h
-};
 
 #[cfg(slh_bonsai)]
 const IV64: [u64; 8] = [

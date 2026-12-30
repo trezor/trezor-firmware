@@ -1,15 +1,9 @@
-//! Byte-exact cross-check against the C framework: tests/data/xcheck.txt
-//! holds its public keys, top caches and signature hashes (written by
-//! `make -C core/embed/sec/slh/tests rust_xcheck`, rust_xcheck.c; every C
-//! signature passed slh_verify there). SLH_XCHECK overrides the file.
-//!
-//! With `p128f`, tests/data/xcheck_128f.txt: the same for SLH-DSA-*-128f
-//! (`make rust_xcheck_128f`: the C built with the set, its SHA-2 keys and
-//! signatures also those of the vendored sphincsplus).
-//!
-//! With `blake2s`, tests/data/xcheck_blake2s.txt: SLH-BLAKE2s-128s and (with
-//! `p128f`) SLH-BLAKE2s-128f, Starknet L1's BLAKE2s instantiation (`make
-//! rust_xcheck_blake2s`), where the C signer is the only other signer.
+//! Byte-exact cross-check against the C framework this crate was ported
+//! from: tests/data/xcheck.txt holds its public keys, top caches and
+//! signature hashes for the sets within the crate's limits (every signature
+//! passed the C verifier when the file was written). SLH_XCHECK overrides
+//! the file. The validity verdicts (VALID lines) are for the crate's full
+//! limits.
 
 mod common;
 use common::{hex, pattern};
@@ -68,15 +62,10 @@ use MsgMode::Default as D;
 fn sets() -> Vec<Params> {
     vec![
         // sets
-        set("tiny-w4", 16, &[(3, 3), (3, 3)], 68, 4, false, 0, 0, 4, 4, 0, D),
         set("tiny-wotsc-prune-bulk", 16, &[(3, 3), (4, 3), (5, 3)], 32, 16, true, 240, 0, 5, 4, 0, D),
         set("tiny-wotsc-zero-sk32", 16, &[(3, 3), (4, 4)], 31, 16, false, 232, 4, 3, 6, 32, D),
         set("tiny-n20", 20, &[(4, 4), (4, 4)], 43, 16, false, 0, 0, 4, 5, 0, D),
-        set("tiny-n24-prune-top", 24, &[(3, 3), (6, 4)], 51, 16, false, 0, 0, 6, 3, 0, D),
-        set("tiny-n32-wotsc8", 32, &[(2, 2), (3, 3)], 68, 8, false, 238, 0, 3, 3, 0, D),
-        set("tiny-n32", 32, &[(2, 2), (3, 3)], 67, 16, false, 0, 0, 3, 3, 0, D),
         // checks
-        set("ok-128-24", 16, &[(22, 22)], 68, 4, false, 0, 0, 6, 24, 0, D),
         set("n15", 15, &[(3, 3), (3, 3)], 35, 16, false, 0, 0, 4, 4, 0, D),
         set("n33", 33, &[(3, 3), (3, 3)], 69, 16, false, 0, 0, 4, 4, 0, D),
         Params { d: 0, ..set("d0", 16, &[(3, 3)], 35, 16, false, 0, 0, 4, 4, 0, D) },
@@ -84,8 +73,8 @@ fn sets() -> Vec<Params> {
         set("h25", 16, &[(3, 3), (25, 25)], 35, 16, false, 0, 0, 4, 4, 0, D),
         set("live0", 16, &[(3, 3), (3, 0)], 35, 16, false, 0, 0, 4, 4, 0, D),
         set("live-above", 16, &[(3, 3), (3, 4)], 35, 16, false, 0, 0, 4, 4, 0, D),
-        set("tree-bits-65", 16, &[(9, 9), (22, 22), (22, 22), (21, 21)], 35, 16, false, 0, 0, 4, 4, 0, D),
-        set("tree-bits-64", 16, &[(9, 9), (22, 22), (22, 22), (20, 20)], 35, 16, false, 0, 0, 4, 4, 0, D),
+        set("tree-bits-65", 16, &[(9, 9), (20, 20), (20, 20), (20, 20), (5, 5)], 35, 16, false, 0, 0, 4, 4, 0, D),
+        set("tree-bits-64", 16, &[(9, 9), (20, 20), (20, 20), (20, 20), (4, 4)], 35, 16, false, 0, 0, 4, 4, 0, D),
         set("w2", 16, &[(3, 3), (3, 3)], 35, 2, false, 0, 0, 4, 4, 0, D),
         set("len34", 16, &[(3, 3), (3, 3)], 34, 16, false, 0, 0, 4, 4, 0, D),
         set("len0", 16, &[(3, 3), (3, 3)], 0, 16, false, 0, 0, 4, 4, 0, D),
@@ -102,31 +91,13 @@ fn sets() -> Vec<Params> {
         set("sk33", 16, &[(3, 3), (3, 3)], 35, 16, false, 0, 0, 4, 4, 33, D),
         set("sk32", 16, &[(3, 3), (3, 3)], 35, 16, false, 0, 0, 4, 4, 32, D),
         set("mode-zip274", 20, &[(8, 7), (8, 7), (16, 9)], 53, 8, false, 232, 1, 18, 10, 0, MsgMode::Zip274),
-        set("mode-leansphincs128", 16, &[(8, 8), (8, 8), (10, 10)], 64, 4, false, 128, 0, 24, 10, 32, MsgMode::LeanSphincs128),
         set("mode-leansphincs160", 20, &[(5, 5), (5, 5), (20, 10)], 40, 16, true, 375, 0, 17, 10, 32, MsgMode::LeanSphincs160),
         set("tiny-zip", 20, &[(4, 4), (6, 4)], 53, 8, false, 186, 1, 4, 5, 0, MsgMode::Zip274),
         set("tiny-8141", 20, &[(3, 3), (6, 4)], 40, 16, true, 300, 0, 4, 5, 32, MsgMode::LeanSphincs160),
-        set("tiny-8504", 16, &[(3, 3), (4, 4)], 64, 4, false, 96, 0, 4, 5, 32, MsgMode::LeanSphincs128),
         PARAMS_128S,
         set("shrincs", 16, &[(9, 9); 5], 35, 16, false, 0, 0, 10, 13, 0, D),
         set("leansphincs160", 20, &[(5, 5), (5, 5), (20, 10)], 40, 16, true, 375, 0, 17, 10, 32, MsgMode::LeanSphincs160),
-        // xcheck_128f.txt: the set, and rust_xcheck.c's `checks_128f`.
-        #[cfg(feature = "p128f")]
-        trezor_slh::PARAMS_128F,
-        #[cfg(feature = "p128f")]
-        set("d22", 16, &[(2, 2); 22], 35, 16, false, 0, 0, 4, 4, 0, D),
-        #[cfg(feature = "p128f")]
-        Params { d: 23, ..set("d23", 16, &[(2, 2); 22], 35, 16, false, 0, 0, 4, 4, 0, D) },
-        #[cfg(feature = "p128f")]
-        set("k33", 16, &[(3, 3), (3, 3)], 35, 16, false, 0, 0, 33, 4, 0, D),
-        #[cfg(feature = "p128f")]
-        set("k34", 16, &[(3, 3), (3, 3)], 35, 16, false, 0, 0, 34, 4, 0, D),
     ]
-}
-
-/// The sets of xcheck.txt (the rest are xcheck_128f.txt's).
-fn base_sets() -> usize {
-    sets().len() - if cfg!(feature = "p128f") { 5 } else { 0 }
 }
 
 fn find(name: &str) -> Params {
@@ -143,17 +114,12 @@ fn backend(name: &str) -> Option<&'static dyn Backend> {
     match name {
         "sha2" => Some(&Sha2),
         "shake" => Some(&Shake),
-        "shake128" => Some(&trezor_slh::Shake128),
         #[cfg(feature = "bonsai")]
         "blake2" => Some(&trezor_slh::Blake2),
-        #[cfg(feature = "leansphincs128")]
-        "keccak" => Some(&trezor_slh::Keccak),
         #[cfg(feature = "leansphincs160")]
         "keccak-c" => Some(&trezor_slh::KeccakC),
-        #[cfg(slh_hash_blake2s)]
-        "blake2s" => Some(&trezor_slh::SlhBlake2s),
         #[allow(unreachable_patterns)]
-        "blake2" | "keccak" | "keccak-c" | "blake2s" => None,
+        "blake2" | "keccak-c" => None,
         _ => panic!("backend {name}"),
     }
 }
@@ -219,20 +185,12 @@ fn valid_lines(text: &str, count: usize) {
 
 #[test]
 fn params_valid_and_backend_fits() {
-    // The file's verdicts are for the crate's own limits, without `p128f`
-    // (which widens them: its verdicts are xcheck_128f.txt's).
-    if !common::FULL_LIMITS || trezor_slh::MAX_D != 7 || trezor_slh::MAX_K != 24 {
+    // The file's verdicts are for the crate's full limits.
+    use trezor_slh::{MAX_D, MAX_K, MAX_N, MAX_TREE_H, MAX_WOTS_LEN};
+    if (MAX_N, MAX_D, MAX_K, MAX_TREE_H, MAX_WOTS_LEN) != (20, 7, 18, 20, 53) {
         return;
     }
-    valid_lines(&data(), base_sets());
-}
-
-/// SLH-DSA-*-128f and the limits it brings (22 layers, 33 FORS trees).
-#[cfg(feature = "p128f")]
-#[test]
-fn p128f_params_valid() {
-    assert_eq!((trezor_slh::MAX_D, trezor_slh::MAX_K), (22, 33));
-    valid_lines(include_str!("data/xcheck_128f.txt"), 5);
+    valid_lines(&data(), sets().len());
 }
 
 /// The KEY and SIG lines of `text`: (keys, signatures, keys on backends this
@@ -254,7 +212,9 @@ fn keys_and_sigs(text: &str) -> (usize, usize, usize, usize) {
         };
         assert_eq!(r.err(), Some(want), "{} {}", p.name, f[1]);
     }
-    let (mut sigs, mut skipped, mut hw) = (0, 0, 0);
+    let (mut sigs, mut skipped) = (0, 0);
+    #[allow(unused_mut)] // counted where the HASH backend is built
+    let mut hw = 0;
     // Each key on its backend; the n = 16 SHA-2 ones also on the HASH
     // peripheral backend (its engine model), as the C checks sha2-hw-reseed.
     let mut jobs = vec![];
@@ -356,59 +316,8 @@ fn keys_and_signatures() {
     }
     #[cfg(slh_stm32_hash)]
     assert!(hw >= 3);
-    assert!(sigs >= 250 || skipped > 0);
-    assert!(sigs >= 170);
-}
-
-/// SLH-DSA-*-128f: three keys on SHA-2 and on SHAKE, four signatures each,
-/// the C's (and for SHA-2 the vendored sphincsplus's) bytes; the SHA-2 ones
-/// also on the HASH peripheral backend.
-#[cfg(feature = "p128f")]
-#[test]
-fn p128f_keys_and_signatures() {
-    let (keys, sigs, skipped, hw) = keys_and_sigs(include_str!("data/xcheck_128f.txt"));
-    assert_eq!(skipped, 0);
-    let _ = hw;
-    #[cfg(slh_stm32_hash)]
-    assert_eq!(hw, 3);
-    assert_eq!((keys - hw, sigs - 4 * hw), (6, 24));
-}
-
-/// xcheck_blake2s.txt, the lines of the sets this build has.
-#[cfg(slh_hash_blake2s)]
-fn blake2s_data() -> String {
-    include_str!("data/xcheck_blake2s.txt")
-        .lines()
-        .filter(|l| cfg!(feature = "p128f") || l.split(' ').nth(1) != Some("128f"))
-        .map(|l| format!("{l}\n"))
-        .collect()
-}
-
-/// SLH-BLAKE2s-128s (three keys) and SLH-BLAKE2s-128f (four), four
-/// signatures each: the C's bytes.
-#[cfg(slh_hash_blake2s)]
-#[test]
-fn blake2s_keys_and_signatures() {
-    let text = blake2s_data();
-    for f in lines(&text, "FITS") {
-        assert_eq!(
-            find(&f[0]).backend_fits(&trezor_slh::SlhBlake2s),
-            f[1] == "1"
-        );
-    }
-    let (keys, sigs, skipped, hw) = keys_and_sigs(&text);
-    assert_eq!((skipped, hw), (0, 0));
-    let want = if cfg!(feature = "p128f") { 7 } else { 3 };
-    assert_eq!((keys, sigs), (want, 4 * want));
-}
-
-/// In steps: every 128f signature, and the 128s keys' first (as the other
-/// 128s lines).
-#[cfg(slh_hash_blake2s)]
-#[test]
-fn blake2s_stepped_signatures() {
-    let sigs = stepped_sigs(&blake2s_data());
-    assert_eq!(sigs, if cfg!(feature = "p128f") { 3 + 16 } else { 3 });
+    assert!(sigs >= 100 || skipped > 0);
+    assert!(sigs >= 80);
 }
 
 /// The SIG lines of `text` signed in steps (a step per FORS tree; redundant
@@ -438,7 +347,7 @@ fn stepped_sigs(text: &str) -> usize {
         for g in lines(text, "SIG")
             .into_iter()
             .filter(|g| g[0] == f[0] && g[1] == f[1] && g[2] == f[2])
-            .filter(|g| p.name.starts_with("tiny") || p.name == "128f" || g[3] == "0")
+            .filter(|g| p.name.starts_with("tiny") || g[3] == "0")
         {
             let (len, salt): (usize, u8) = (g[3].parse().unwrap(), g[4].parse().unwrap());
             let msg = pattern(len, salt);
@@ -482,14 +391,5 @@ fn stepped_sigs(text: &str) -> usize {
 #[test]
 fn stepped_signatures() {
     let sigs = stepped_sigs(&data());
-    assert!(sigs >= if common::FULL_LIMITS { 160 } else { 1 });
-}
-
-/// SLH-DSA-*-128f in steps (110 with the redundant computation: 33 FORS
-/// trees and 22 layers, twice): every signature of xcheck_128f.txt.
-#[cfg(feature = "p128f")]
-#[test]
-fn p128f_stepped_signatures() {
-    let sigs = stepped_sigs(include_str!("data/xcheck_128f.txt"));
-    assert_eq!(sigs, if cfg!(slh_stm32_hash) { 36 } else { 24 });
+    assert!(sigs >= if common::FULL_LIMITS { 60 } else { 1 });
 }
