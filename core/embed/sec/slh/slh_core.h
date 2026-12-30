@@ -161,8 +161,6 @@ static void zip_rnd(const blake2b_state *base, uint32_t c, uint8_t *r,
                     size_t n);
 static void zip_sibling(const slh_hash_ctx *hc, unsigned layer, uint64_t tree,
                         unsigned z, uint8_t *out);
-static void zip_sibling_adrs(const slh_hash_ctx *hc, const slh_adrs *a,
-                             uint8_t *out);
 static void zip_digits_init(zip_digits *z, const slh_hash_ctx *hc,
                             unsigned layer, uint64_t tree, uint32_t leaf,
                             const uint8_t *v);
@@ -170,28 +168,8 @@ static void zip_digit_hash(zip_digits *z, uint32_t c, uint8_t g[32]);
 #endif
 
 // ---------------------------------------------------------------------------
-// slh_sign.c: randomness, trees, WOTS, FORS, positions, keygen, verify
+// slh_sign.c: trees, WOTS, FORS, positions, keygen, verify
 // ---------------------------------------------------------------------------
-
-// The hardware RNG for shuffles and random delays.
-#define SLH_SHUFFLE_ANY                                          \
-  (SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES || \
-   SLH_SHUFFLE_CHAINS || SLH_SHUFFLE_SUBTREES)
-#if SLH_RANDOM_DELAYS || SLH_SHUFFLE_ANY
-#define SLH_NEED_RNG 1
-static uint32_t slh_rand32(void);
-#endif
-#if SLH_SHUFFLE_ANY
-// A fresh random order of 0 .. n - 1; false on a faulted draw.
-static bool shuffle(uint8_t *perm, unsigned n);
-#endif
-#if SLH_RANDOM_DELAYS
-// 0 .. 2^k - 1 dummy F calls.
-static void jitter(const slh_hash_ctx *hc, unsigned k);
-#define JITTER(hc, k) jitter(hc, k)
-#else
-#define JITTER(hc, k) ((void)0)
-#endif
 
 // Trees: the leaf at idx into out; H of a pair; the root of 2^height
 // leaves, with the auth path of auth_leaf when auth is set.
@@ -203,14 +181,12 @@ static void tree_build(const slh_hash_ctx *hc, uint8_t *root, unsigned height,
                        slh_adrs *adrs, uint32_t offset, leaf_fn leaf,
                        void *lctx, uint8_t *auth, uint32_t auth_leaf);
 // Layer j's root over the kept leaves (pruned levels on top), its auth path
-// of leaf; the top layer's leaves from or into the cache. sign: in the
-// shuffled orders (SLH_SHUFFLE_LEAVES, SLH_SHUFFLE_CHAINS). False on a
-// faulted order (counted).
-static bool layer_root(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
+// of leaf; the top layer's leaves from or into the cache.
+static void layer_root(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
                        uint64_t tree, uint32_t leaf, uint8_t *auth,
                        uint8_t *root, uint8_t *cache_out,
-                       const uint8_t *cache_in, bool sign);
-static bool prune_up(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
+                       const uint8_t *cache_in);
+static void prune_up(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
                      uint64_t tree, uint8_t *root, uint8_t *auth);
 
 // WOTS: the chain lengths for msg (WOTS+C: grinding the counter into ctr),
@@ -249,15 +225,6 @@ static bool fts_tree_slot(const slh_hash_ctx *hc, uint8_t *root,
                           unsigned height, uint64_t tree, uint32_t keypair,
                           uint32_t offset, bool bulk, uint8_t *auth,
                           uint32_t auth_leaf, uint8_t *sk_out);
-#if SLH_SHUFFLE_SUBTREES
-// The FORS tree of 2^height leaves from offset (its key pair's), its
-// subtrees in a random order (SLH_SHUFFLE_SUBTREES), with the path of leaf
-// `leaf` of it into auth. Not for bulk secrets. False on a faulted order or
-// a level that differs when hashed again (counted).
-static bool fts_tree_shuffled(const slh_hash_ctx *hc, uint8_t *root,
-                              unsigned height, uint64_t tree, uint32_t keypair,
-                              uint32_t offset, uint8_t *auth, uint32_t leaf);
-#endif
 
 // Each layer's tree and leaf from the digest; whether they are all kept
 // (pruned sets grind R until they are).

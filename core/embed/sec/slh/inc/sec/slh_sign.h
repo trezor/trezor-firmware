@@ -243,9 +243,6 @@ typedef struct {
   // own count says what it computes, not the session's step, so one fault
   // on the step cannot make both passes repeat or skip a unit.
   uint16_t unit;
-  // The FORS trees this pass computed (bit t: tree t), so a faulted order
-  // can neither repeat a tree nor leave one out.
-  uint32_t fors_done;
 } slh_sign_pass;
 
 // The largest unit: a layer's WOTS+C counter, WOTS signature and auth path,
@@ -270,9 +267,6 @@ typedef struct {
   // The top layer's root must equal it before its auth path is released
   // (cached nodes are checked: ZIP 274, "Signing").
   uint8_t pk_root[SLH_MAX_N];
-#if SLH_SHUFFLE_FORS
-  uint8_t fors_perm[SLH_MAX_K];  // the pass's order of the FORS trees
-#endif
 #if SLH_HAVE_REDUNDANT
   // SLH_STEPS_REDUNDANT: the second pass derives the message digest and
   // the positions again from R, the message and pk_root, so the passes

@@ -156,18 +156,11 @@ static void zip_sibling(const slh_hash_ctx *hc, unsigned layer, uint64_t tree,
   slh_adrs_set_type(&a, SLH_ADRS_TREE);
   slh_adrs_set_word(&a, 2, z);
   slh_adrs_set_word(&a, 3, 1);
-  zip_sibling_adrs(hc, &a, out);
-}
-
-// The sibling of a given address (prune_up derives each one twice, the
-// second address built another way).
-static void zip_sibling_adrs(const slh_hash_ctx *hc, const slh_adrs *a,
-                             uint8_t *out) {
   blake2b_state b;
   uint8_t full[64];
   blake2b_InitKeyPersonal(&b, 64, hc->sk_prf, hc->n, ZIP_PRN, sizeof(ZIP_PRN));
   blake2b_Update(&b, hc->pk_seed, hc->n);
-  blake2b_Update(&b, a->b, a->len);
+  blake2b_Update(&b, a.b, a.len);
   blake2b_Final(&b, full, sizeof(full));
   memcpy(out, full, hc->n);
   memzero(full, sizeof(full));

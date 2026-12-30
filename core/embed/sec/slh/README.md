@@ -69,9 +69,12 @@ Every SHA-2 backend gives the same keys and signatures.
   digest and without its FORS walk, BLAKE2s through trezor-crypto,
   `sha2-small`, progress by steps). Results and the trade-offs in
   [docs/tests/slh-benchmarks.md](../../../../docs/tests/slh-benchmarks.md).
-- **Redundancy**: per-root recomputation (`SLH_HAVE_REDUNDANT`).
-- **Hardening**: comparison hardening, FORS and WOTS shuffles (on);
-  random delays (off).
+- **Fault countermeasures**: per-root recomputation
+  (`SLH_HAVE_REDUNDANT`; production builds refuse anything else,
+  `SLH_REQUIRE_REDUNDANT`), WOTS digits and leaf positions decoded a
+  second way (`SLH_DECODE_TWICE`), R derived again in the second pass and
+  in the last step (`SLH_R_TWICE`, `SLH_R_THRICE`: on where Bonsai or
+  leanSPHINCS-160 is built), the memory-error check (`SLH_MEMORY_CHECK`).
 
 Set any of these for a build with `SLH_DEFINES` (every world) or
 `SLH_DEFINES_SECURE` (the signer's world), e.g.

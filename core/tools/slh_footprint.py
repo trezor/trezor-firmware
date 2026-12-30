@@ -122,37 +122,6 @@ BUILT_IN = (
         "SLH_PROGRESS_BY_WORK=0",
     ),
     (
-        "shuffles",
-        "shuffles per pass, all of them",
-        "SLH_SHUFFLE_FORS=0 SLH_SHUFFLE_WOTS=0 SLH_SHUFFLE_LEAVES=0 "
-        "SLH_SHUFFLE_CHAINS=0 SLH_SHUFFLE_SUBTREES=0",
-    ),
-    (
-        "shuffle_fors_wots",
-        "  FORS-tree order, WOTS-signature chain order",
-        "SLH_SHUFFLE_FORS=0 SLH_SHUFFLE_WOTS=0",
-    ),
-    (
-        "shuffle_leaves",
-        "  layer-tree leaf order (two-level)",
-        "SLH_SHUFFLE_LEAVES=0",
-    ),
-    (
-        "shuffle_chains",
-        "  chain order in each layer-tree leaf",
-        "SLH_SHUFFLE_CHAINS=0",
-    ),
-    (
-        "shuffle_subtrees",
-        "  subtree order in each FORS tree",
-        "SLH_SHUFFLE_SUBTREES=0",
-    ),
-    (
-        "tree_recheck",
-        "every level of a shuffled tree hashed a second time",
-        "SLH_TREE_RECHECK=0",
-    ),
-    (
         "decode_twice",
         "WOTS digits and leaf positions decoded a second way",
         "SLH_DECODE_TWICE=0",
@@ -171,16 +140,15 @@ BUILT_IN = (
 )
 # Off by default: what turning it on adds.
 OPTIONAL = (
-    ("delays", "random delays (dummy hash calls)", "SLH_RANDOM_DELAYS=1"),
     (
         "r_twice",
-        "R derived again in pass 2 and in the final check (on where Bonsai "
-        "or leanSPHINCS is built)",
+        "R derived again in pass 2 and in the last step (on where Bonsai "
+        "or leanSPHINCS-160 is built)",
         "SLH_R_TWICE=1",
     ),
     (
         "r_twice_only",
-        "  without the final check's derivation (SLH_R_THRICE=0)",
+        "  without the last step's derivation (SLH_R_THRICE=0)",
         "SLH_R_TWICE=1 SLH_R_THRICE=0",
     ),
 )
@@ -547,9 +515,8 @@ def parts_table(
         rows.append(
             "The signer's sub-rows come from builds of T3W1 secmon that leave "
             "each feature out (or, for a scheme, add it alone): what that "
-            "feature adds to the signer. They overlap (the redundant "
-            "computation's includes part of the shuffles), so the rest is "
-            "approximate."
+            "feature adds to the signer. They overlap (R derived again "
+            "needs the redundant computation), so the rest is approximate."
         )
     return "\n".join(rows)
 

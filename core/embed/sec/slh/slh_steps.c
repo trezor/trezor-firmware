@@ -79,8 +79,7 @@ __attribute__((weak)) void slh_memory_begin(void) {}
 __attribute__((weak)) uint32_t slh_memory_end(void) { return 0; }
 
 // Host tests: faults the hash wrapper cannot inject: bit 128 pass 1's
-// derivation of R, bit 2048 the top unit's root (computed wrong), bit 32768
-// the second pass's draw of the FORS order.
+// derivation of R, bit 2048 the top unit's root (computed wrong).
 // slh_test_hits: the bits whose hooks acted (a test checks its fault was
 // injected).
 #ifdef SLH_TEST_HOOKS
@@ -166,7 +165,7 @@ typedef uint8_t r_state;
 // its digest into digest (m bytes), its index into *cand; false if none is
 // found. One routine for every place that searches: slh_sign_begin, whose
 // result the passes sign with, and the replays at the switch to pass 2 and
-// in the final check (r_replay).
+// in the last step (r_replay).
 // `poison`: what the buffers start as, three bytes (R0, ZIP 274's base
 // state, a candidate), other values in each derivation, so that a skipped
 // derivation or copy leaves nothing another one repeats. `first` (host
@@ -244,7 +243,7 @@ static bool steps_digest(slh_sign_session *s, const slh_params *p,
 // that found nothing included, is a difference.
 //   Called at the switch to pass 2 (SLH_R_TWICE, hardening.md H2: one fault
 // that made R a constant gave valid signatures under an R the attacker
-// knows) and once more in the final check (SLH_R_THRICE, hardening.md H28).
+// knows) and once more in the last step (SLH_R_THRICE, hardening.md H28).
 // The first two derivations are the same instructions at two moments the
 // request fixes, so one skip repeated in both (the message's absorption, a
 // block's compression) left them agreeing on an R that does not depend on
@@ -284,11 +283,9 @@ __attribute__((noinline)) static uint32_t r_replay(const slh_sign_session *s,
 #endif
 
 #if SLH_HAVE_REDUNDANT
-// The message digest and the positions derived again from R in sig, for a
+// The message digest and the positions derived again from R, for a
 // redundant second pass: a fault on the ones the first pass used shows as
-// a difference between the passes. (R itself is not derived again: a
-// fault on it before the digest gives a valid signature with another
-// randomizer, after it a digest that verify rejects.)
+// a difference between the passes.
 static bool steps_redigest(slh_sign_session *s, slh_sign_pass *ps,
                            const uint8_t *r, const uint8_t *pk_root,
                            const slh_msgv *mv) {
@@ -401,18 +398,6 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
     memcpy(s->r, r, n);
   }
 #endif
-#ifdef SLH_NEED_RNG
-#endif
-#if SLH_SHUFFLE_FORS
-  // No order until one is drawn: see the switch to pass 2.
-  memset(s->fors_perm, 0xFF, sizeof(s->fors_perm));
-  if (!shuffle(s->fors_perm, p->k)) {  // the first pass's order
-    memzero(s, sizeof(*s));
-    memzero(sig, n);  // R, written by steps_digest (hardening.md H12)
-    return false;
-  }
-  TEST_ORDER(1, s->fors_perm, p->k);
-#endif
   for (unsigned i = 0; i < s->steps; i++) s->total += step_units(s, i);
   s->active = true;
   return true;
@@ -436,10 +421,8 @@ static bool pass_pos(const slh_params *p, const slh_sign_pass *ps, unsigned j,
 }
 
 // The FORS public key: T over the pass's k roots.
-__attribute__((noinline)) static void fors_pk(const slh_sign_session *s,
-                                              const slh_sign_pass *ps,
-                                              const slh_adrs *roots,
-                                              uint8_t *out) {
+static void fors_pk(const slh_sign_session *s, const slh_sign_pass *ps,
+                    const slh_adrs *roots, uint8_t *out) {
   slh_stream st;
   slh_t_begin(&st, &s->hc, roots);
   for (unsigned t = 0; t < s->p->k; t++) {
@@ -462,18 +445,8 @@ static bool fors_unit(slh_sign_session *s, slh_sign_pass *ps, unsigned i,
   uint32_t offset = i << p->a;
   bool bulk = fts_bulk(p, &s->hc);
   if (!bulk) fts_secret(&s->hc, t0, l0, offset + leaf, out);
-#if SLH_SHUFFLE_SUBTREES
-  // The tree's subtrees in a random order, the levels above them hashed
-  // twice (hardening.md H30); a stream of bulk secrets has one order.
-  if (!bulk) {
-    if (!fts_tree_shuffled(&s->hc, ps->roots[i], p->a, t0, l0, offset, out + n,
-                           leaf)) {
-      return false;
-    }
-  } else
-#endif
-      if (!fts_tree_slot(&s->hc, ps->roots[i], p->a, t0, l0, offset, bulk,
-                         out + n, leaf, bulk ? out : NULL)) {
+  if (!fts_tree_slot(&s->hc, ps->roots[i], p->a, t0, l0, offset, bulk, out + n,
+                     leaf, bulk ? out : NULL)) {
     fts_leaf_ctx f;
     fts_leaf_init(&f, &s->hc, t0, l0, offset, bulk);
     f.want = leaf;
@@ -484,64 +457,12 @@ static bool fors_unit(slh_sign_session *s, slh_sign_pass *ps, unsigned i,
                leaf);
     memzero(&f, sizeof(f));
   }
-  if (last) {  // the pass's last tree, whichever it is: every root is in
+  if (last) {  // the pass's last tree: every root is in
     slh_adrs roots;
     fts_adrs(&s->hc, &roots, SLH_ADRS_FORS_ROOTS, t0, l0);
     fors_pk(s, ps, &roots, ps->node);
-#ifdef SLH_TEST_HOOKS
-    // Host tests (repeat bit 2048): this hash wrong in every computation
-    // bit 4096: its second hash alike.
-    if (slh_test_repeat & 2048) {
-      ps->node[0] ^= 1;
-      slh_test_repeat_hits |= 2048;
-    }
-#endif
-#if SLH_TREE_RECHECK
-    // Hashed again (hardening.md H29): the FORS public key is the last hash
-    // of a pass's FORS units, at a fixed point no order moves, and the
-    // verifier makes it with the same code: the same skip in both passes
-    // and in the verifier had the bottom WOTS key sign a wrong FORS public
-    // key (gaps.md G4: three faults). A second hash into a poisoned node,
-    // compared; a difference refuses, counts and spoils the key.
-    slh_adrs roots2;  // built word by word, not by fts_adrs
-    slh_adrs_init(&roots2, s->hc.vt->adrs_layout);
-    slh_adrs_set_tree(&roots2, t0);
-    slh_adrs_set_type(&roots2, SLH_ADRS_FORS_ROOTS);
-    slh_adrs_set_word(&roots2, 1, l0);
-    uint8_t again[SLH_MAX_N];
-    memset(again, 0xE7, sizeof(again));
-    fors_pk(s, ps, &roots2, again);
-#ifdef SLH_TEST_HOOKS
-    if ((slh_test_repeat & 2048) && (slh_test_repeat & 4096)) {
-      again[0] ^= 1;
-      slh_test_repeat_hits |= 4096;
-    }
-#endif
-    uint32_t d = node_diff(again, ps->node, n);
-    memzero(again, sizeof(again));
-    ps->node[0] ^= (uint8_t)d;  // by value too, past a skipped branch
-    if (d != 0) {
-      return false;
-    }
-#endif
   }
   return true;
-}
-
-#if SLH_SHUFFLE_FORS
-_Static_assert(SLH_MAX_K <= 32, "fors_done has a bit per tree");
-#endif
-
-// The FORS tree a pass computes as its unit u (u < k): the pass's
-// shuffled order with SLH_SHUFFLE_FORS, else u. Not range checked: each
-// use checks it.
-static unsigned fors_tree_of(const slh_sign_session *s, unsigned u) {
-#if SLH_SHUFFLE_FORS
-  return s->fors_perm[u];
-#else
-  (void)s;
-  return u;
-#endif
 }
 
 // Unit u of a pass: FORS tree u (u < k), else layer u - k (its WOTS
@@ -552,22 +473,9 @@ static size_t unit_bytes(const slh_params *p, unsigned u) {
   return wots_sig_bytes(p) + (size_t)p->height[u - p->k] * p->n;
 }
 
-// Where unit u goes in the signature: a FORS tree at its tree's place (the
-// trees may run in any order), a layer at the bytes written so far.
-static size_t unit_place(const slh_sign_session *s, unsigned u) {
-  const slh_params *p = s->p;
-  if (SLH_SHUFFLE_FORS && u < p->k) {
-    return p->n + (size_t)fors_tree_of(s, u) * (p->a + 1) * p->n;
-  }
-  return s->off;
-}
-
 // The pass's next unit into out (at most room bytes), its length in *len.
-// Not inlined: each pass loads the parameters and its count itself, so
-// one faulted load or register cannot steer both passes alike.
-__attribute__((noinline)) static bool unit(slh_sign_session *s,
-                                           slh_sign_pass *ps, uint8_t *out,
-                                           size_t room, size_t *len) {
+static bool unit(slh_sign_session *s, slh_sign_pass *ps, uint8_t *out,
+                 size_t room, size_t *len) {
   const slh_params *p = s->p;
   unsigned u = ps->unit;
   if (u >= p->k + p->d) return false;  // every unit done: none repeats
@@ -575,21 +483,7 @@ __attribute__((noinline)) static bool unit(slh_sign_session *s,
   if (l > room) return false;
   ps->unit = (uint16_t)(u + 1);
   *len = l;
-  if (u < p->k) {
-    unsigned t = fors_tree_of(s, u);
-#if SLH_SHUFFLE_FORS
-    // Each tree once per pass, and only the signature's: a faulted order
-    // fails before it computes or writes anything.
-    if (t >= p->k || ((ps->fors_done >> t) & 1u)) {
-      return false;
-    }
-    ps->fors_done |= (uint32_t)1 << t;
-#endif
-#if defined(SLH_TEST_HOOKS) && SLH_SHUFFLE_SUBTREES
-    slh_test_fors_first = u == 0;  // host tests: the pass's first FORS unit
-#endif
-    return fors_unit(s, ps, t, out, u + 1u == p->k);
-  }
+  if (u < p->k) return fors_unit(s, ps, u, out, u + 1u == p->k);
   unsigned j = u - p->k;
   bool top = j + 1u == p->d;
   uint64_t tree;
@@ -599,21 +493,21 @@ __attribute__((noinline)) static bool unit(slh_sign_session *s,
     return false;
   }
   uint8_t *auth = out + wots_sig_bytes(p);
-  if (!top)
-    return layer_root(p, &s->hc, j, tree, leaf, auth, ps->node, NULL, NULL,
-                      true);
+  if (!top) {
+    layer_root(p, &s->hc, j, tree, leaf, auth, ps->node, NULL, NULL);
+    return true;
+  }
   // The top layer: its path (from the cache, or rebuilt) is released only
   // if it leads to PK.root, so a wrong cached node never leaves.
   uint8_t path[SLH_MAX_TREE_H * SLH_MAX_N];
-  bool built = layer_root(p, &s->hc, j, tree, leaf, path, ps->node, NULL,
-                          s->top_cache, true);
+  layer_root(p, &s->hc, j, tree, leaf, path, ps->node, NULL, s->top_cache);
 #ifdef SLH_TEST_HOOKS
-  if (built && TEST_SKIP(2048)) {  // host tests: the top root computed wrong
+  if (TEST_SKIP(2048)) {  // host tests: the top root computed wrong
     ps->node[0] ^= 1;
     TEST_HIT(2048);
   }
 #endif
-  bool ok = built && memcmp(ps->node, s->pk_root, p->n) == 0;
+  bool ok = memcmp(ps->node, s->pk_root, p->n) == 0;
   if (ok) memcpy(auth, path, (size_t)p->height[j] * p->n);
   memzero(path, sizeof(path));
   return ok;
@@ -652,26 +546,15 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
   bool second = s->step >= s->pass_steps;
   uint16_t u = s->a.unit;
   if (u >= p->k + p->d) return false;  // every unit done: none repeats
-  // The unit's identity, the same in both passes whatever their order: a
-  // FORS tree's index, else the unit's.
-  uint16_t id = u < p->k ? (uint16_t)fors_tree_of(s, u) : u;
-  size_t place = unit_place(s, u), total = slh_sig_bytes(p);
-  // A faulted FORS order indexes no digest and places no byte outside the
-  // signature.
-  if ((u < p->k && id >= p->k) || place > total) {
-    return false;
-  }
   size_t l = 0;
-  JITTER(&s->hc, SLH_JITTER_UNIT_BITS);
-  bool ok = unit(s, &s->a, s->unit_buf, sizeof(s->unit_buf), &l) && l <= room &&
-            l <= total - place;
+  bool ok = unit(s, &s->a, s->unit_buf, sizeof(s->unit_buf), &l) && l <= room;
   if (ok) {
     uint8_t h[32];
-    unit_digest(id, s->unit_buf, l, h);
+    unit_digest(u, s->unit_buf, l, h);
     if (!second) {
-      memcpy(s->unit_sha[id], h, DIGEST_LEN);
-    } else if (memcmp(h, s->unit_sha[id], DIGEST_LEN) == 0) {
-      memcpy(s->sig + place, s->unit_buf, l);
+      memcpy(s->unit_sha[u], h, DIGEST_LEN);
+    } else if (memcmp(h, s->unit_sha[u], DIGEST_LEN) == 0) {
+      memcpy(s->sig + s->off, s->unit_buf, l);
     } else {
       ok = false;  // the passes differ: a fault
     }
@@ -693,14 +576,7 @@ static bool run_unit(slh_sign_session *s) {
   // A signer that requires redundancy has no unchecked path.
   if (SLH_REQUIRE_REDUNDANT) return false;
   // The single pass: the unit straight into the caller's buffer.
-  // A shuffled FORS tree goes to its place: the room is counted from there.
-  size_t place = unit_place(s, s->a.unit);
-  if (place > total) {
-    return false;
-  }
-  if (!unit(s, &s->a, s->sig + place, total - place, &l)) {
-    return false;
-  }
+  if (!unit(s, &s->a, s->sig + s->off, total - s->off, &l)) return false;
   s->off += l;
   return true;
 }
@@ -750,32 +626,8 @@ static int step_body(slh_sign_session *s) {
     // The second pass signs again into the unit buffer, from the message
     // digest and the positions derived again from R and the message.
     bool first_done = units_done(s, &s->a);
-    // A random pause: the second pass starts at no fixed offset from the
-    // first.
-    JITTER(&s->hc, SLH_JITTER_PASS_BITS);
-    memzero(s->a.roots, sizeof(s->a.roots));
-    memzero(s->a.node, sizeof(s->a.node));
-    memzero(s->a.digest, sizeof(s->a.digest));
-    s->a.unit = 0;
-    s->a.fors_done = 0;
-    bool drawn = true;
-#if SLH_SHUFFLE_FORS
-    // No order until one is drawn. The session still held pass 1's, a valid
-    // one: a skipped draw here had pass 2 build its trees in pass 1's
-    // order, and the same fault at the same moment of both passes landed on
-    // the same tree every time, not 1 time in k. Left undrawn it now names
-    // no tree, refused at the first FORS unit.
-    memset(s->fors_perm, 0xFF, sizeof(s->fors_perm));
-#ifdef SLH_TEST_HOOKS
-    if (TEST_SKIP(32768)) {  // host tests: the second pass's draw skipped
-      TEST_HIT(32768);
-    } else
-#endif
-      drawn = shuffle(s->fors_perm, p->k);  // the second pass's own order
-    TEST_ORDER(1, s->fors_perm, p->k);
-#endif
-    if (!drawn || !first_done ||
-        !steps_redigest(s, &s->a, s->r, s->pk_root, &s->mv)) {
+    memzero(&s->a, sizeof(s->a));
+    if (!first_done || !steps_redigest(s, &s->a, s->r, s->pk_root, &s->mv)) {
       return refuse(s);
     }
 #if SLH_R_TWICE
@@ -902,11 +754,7 @@ int slh_keygen_step(slh_keygen_session *s) {
       return -1;
     }
     memcpy(s->key.pk_root, s->th[0], p->n);
-    // False: a surrogate derived two ways differed (counted): no key.
-    if (!prune_up(p, &s->hc, top, 0, s->key.pk_root, NULL)) {
-      memzero(s, sizeof(*s));
-      return -1;
-    }
+    prune_up(p, &s->hc, top, 0, s->key.pk_root, NULL);
   }
   s->next = end;
   s->done += keygen_step_units(s, s->step);

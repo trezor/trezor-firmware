@@ -62,123 +62,9 @@ static inline void adrs_be32(uint8_t *p, uint32_t v) {
 }
 
 // ---------------------------------------------------------------------------
-// Randomness: shuffles and random delays
+// Trees
 // ---------------------------------------------------------------------------
 
-#ifdef SLH_NEED_RNG
-#ifdef SLH_HW_MOCK
-// Host tests: any sequence will do.
-static uint32_t slh_rand32(void) {
-  static uint32_t x = 0x9E3779B9u;
-  x ^= x << 13;
-  x ^= x >> 17;
-  x ^= x << 5;
-  return x;
-}
-#else
-#include <sys/rng.h>
-static uint32_t slh_rand32(void) { return rng_get(); }
-#endif
-#endif
-
-#if SLH_SHUFFLE_ANY || SLH_RANDOM_DELAYS
-// Random bits from the hardware RNG, k <= 16 at a time from 32-bit words
-// (the RNG waits for every word).
-static uint32_t g_pool, g_pool_bits;
-static uint32_t rand_bits(unsigned k) {
-  if (g_pool_bits < k) {
-    g_pool = slh_rand32();
-    g_pool_bits = 32;
-  }
-  uint32_t r = g_pool & ((1u << k) - 1u);
-  g_pool = k < 32 ? g_pool >> k : 0;
-  g_pool_bits -= k;
-  return r;
-}
-#endif
-
-#if SLH_SHUFFLE_ANY
-#ifdef SLH_TEST_HOOKS
-// Host tests: faults on the orders. slh_test_draw_raw leaves the next
-// draw unreduced. The slh_test_order_at-th order (from 1) of the kind in
-// slh_test_order (1 FORS, 2 WOTS, 3 a layer tree's parts, 5 a FORS tree's
-// subtrees) gets its last
-// index out of range (slh_test_order_fault 1) or equal to its first (2),
-// or starts with its highest index twice (3: the last bit of a set of
-// indices done, refused at the order's second entry).
-// The slh_test_stride_at-th shuffled leaf (from 1) gets a stride sharing a
-// factor with len. slh_test_leaf_log records the first leaves signing
-// builds, index and chain order.
-uint32_t slh_test_draw_raw, slh_test_order, slh_test_order_at,
-    slh_test_order_fault, slh_test_stride_at;
-uint32_t slh_test_leaf_log[1024], slh_test_leaf_n;
-static void test_order(uint32_t kind, uint8_t *perm, unsigned n) {
-  if (slh_test_order != kind || slh_test_order_at == 0 ||
-      --slh_test_order_at != 0) {
-    return;
-  }
-  if (slh_test_order_fault == 3 && n >= 2) {
-    unsigned at = 0;
-    while (perm[at] != n - 1) at++;
-    perm[at] = perm[0];
-    perm[0] = perm[1] = (uint8_t)(n - 1);
-    return;
-  }
-  perm[n - 1] = slh_test_order_fault == 1 ? 200 : perm[0];
-}
-#define TEST_ORDER(kind, perm, n) test_order(kind, perm, n)
-#else
-#define TEST_ORDER(kind, perm, n) ((void)0)
-#endif
-
-// A fresh random order of 0 .. n - 1, n >= 1 (Fisher-Yates, hardware RNG,
-// 16 bits a draw: a bias below 2^-10 for n <= 64). False if a draw falls
-// outside the order (a fault that skips the reduction would otherwise swap
-// with a byte anywhere in memory) or if the loop did not run to its end.
-static bool shuffle(uint8_t *perm, unsigned n) {
-  for (unsigned i = 0; i < n; i++) perm[i] = (uint8_t)i;
-  volatile unsigned at;
-  for (at = n - 1; at > 0 && at < n; at--) {
-    unsigned i = at;
-    uint32_t r = rand_bits(16);
-    // Checked as stored, not as derived.
-    volatile unsigned j = (r * (i + 1u)) >> 16;
-#ifdef SLH_TEST_HOOKS
-    if (slh_test_draw_raw) {
-      j = r | 0x100u;
-      slh_test_draw_raw = 0;
-    }
-#endif
-    unsigned jj = j;
-    if (jj > i) return false;
-    uint8_t t = perm[i];
-    perm[i] = perm[jj];
-    perm[jj] = t;
-  }
-  // Ran to its end: cut short it left the plain order from there down, a
-  // valid order that is the same in both passes.
-  return at == 0;
-}
-#endif
-
-#if SLH_RANDOM_DELAYS
-
-// 0 .. 2^k - 1 dummy F calls on random input, the output dropped.
-__attribute__((noinline)) static void jitter(const slh_hash_ctx *hc,
-                                             unsigned k) {
-  uint32_t r = rand_bits(k);
-  if (r == 0) return;
-  slh_adrs a;
-  slh_adrs_init(&a, hc->vt->adrs_layout);
-  slh_adrs_set_type(&a, 7);  // no FIPS 205 address type
-  uint8_t in[SLH_MAX_N], out[SLH_MAX_N];
-  for (size_t i = 0; i < hc->n; i++) in[i] = (uint8_t)rand_bits(8);
-  while (r-- != 0) {
-    slh_adrs_set_word(&a, 3, r);
-    slh_thash(hc, out, &a, in, hc->n);
-  }
-}
-#endif
 // Root of 2^height leaves, keeping one pending node per level, and with
 // auth the authentication path of auth_leaf. The height and index words of
 // adrs (its last 8 bytes in both layouts) are patched in place and H is
@@ -426,32 +312,8 @@ static bool wots_sign(const slh_params *p, const slh_hash_ctx *hc,
   // caller's, and only the value at the digit may reach it, never the
   // secret or a step below the digit.
   uint8_t v[SLH_MAX_N];
-#if SLH_SHUFFLE_WOTS
-  // The chains in a fresh order (bulk secrets come from one stream: in
-  // order). Each chain is checked at use, in range and not yet done: a
-  // faulted order fails before it reads a digit or writes a chain outside
-  // the signature, and cannot leave a chain unwritten.
-  uint8_t order[WOTS_MAX_LEN];
-  uint32_t done[(WOTS_MAX_LEN + 31) / 32] = {0};
-  if (!bulk) {
-    if (!shuffle(order, p->wots.len)) {
-      return false;
-    }
-    TEST_ORDER(2, order, p->wots.len);
-  }
-#endif
   for (unsigned c = 0; c < p->wots.len; c++) {
     unsigned i = c;
-#if SLH_SHUFFLE_WOTS
-    if (!bulk) {
-      i = order[c];
-      if (i >= p->wots.len || ((done[i / 32] >> (i % 32)) & 1u)) {
-        memzero(v, sizeof(v));
-        return false;
-      }
-      done[i / 32] |= 1u << (i % 32);
-    }
-#endif
     if (bulk) {
       hc->vt->prf_next(&ps, v);
     } else {
@@ -459,7 +321,6 @@ static bool wots_sign(const slh_params *p, const slh_hash_ctx *hc,
       slh_prf(hc, v, &sk);
     }
     slh_adrs_set_word(&a, 2, i);
-    JITTER(hc, 1);
     slh_chain(hc, v, v, &a, 0, digits[i]);
     memcpy(chains + i * p->n, v, p->n);
   }
@@ -534,515 +395,77 @@ typedef struct {
   uint64_t tree;
   uint8_t *cache_out;       // keygen: record the top leaves
   const uint8_t *cache_in;  // signing: read the top leaves
-  bool sign;                // the shuffled orders
 } xmss_ctx;
-
-#if SLH_SHUFFLE_CHAINS
-static unsigned gcd(unsigned a, unsigned b) {
-  while (b != 0) {
-    unsigned t = a % b;
-    a = b;
-    b = t;
-  }
-  return a;
-}
-
-// A random cyclic order of a key's chains (Prest, Thillard: the chains are
-// independent): a uniform start and a stride coprime to len, so each chain
-// once. One RNG word per leaf, not one per chain.
-static void chain_order(slh_wots_params *w) {
-  unsigned len = w->len;
-  if (len < 2) return;
-  uint32_t r = rand_bits(16), q = rand_bits(16);
-  unsigned stride = 1 + ((q * (len - 1u)) >> 16);
-  while (gcd(stride, len) != 1) stride = stride + 1 < len ? stride + 1 : 1;
-  w->start = (uint8_t)((r * len) >> 16);
-  w->stride = (uint8_t)stride;
-#ifdef SLH_TEST_HOOKS
-  if (slh_test_stride_at != 0 && --slh_test_stride_at == 0) {
-    for (unsigned s = 2; s < len; s++) {
-      if (gcd(s, len) != 1) {
-        w->stride = (uint8_t)s;
-        break;
-      }
-    }
-  }
-#endif
-}
-#endif
 
 static void xmss_leaf(void *ctx, uint32_t idx, uint8_t *out) {
   xmss_ctx *x = ctx;
   size_t n = x->p->n;
   slh_wots_params w = x->p->wots;
-#if SLH_SHUFFLE_CHAINS
-  if (x->sign && x->cache_in == NULL) chain_order(&w);
-#endif
-#if defined(SLH_TEST_HOOKS) && SLH_SHUFFLE_ANY
-  if (x->sign && slh_test_leaf_n < 1024) {
-    slh_test_leaf_log[slh_test_leaf_n++] =
-        idx | (uint32_t)w.start << 16 | (uint32_t)w.stride << 24;
-  }
-#endif
   if (x->cache_in != NULL) {
     memcpy(out, x->cache_in + idx * n, n);
     return;
   }
-  JITTER(x->hc, SLH_JITTER_LEAF_BITS);
   slh_wots_leaf(x->hc, out, &w, x->layer, x->tree, idx);
   if (x->cache_out != NULL) memcpy(x->cache_out + idx * n, out, n);
 }
-
-#if SLH_SHUFFLED_BUILD
-// Parts per level of the cut: 2^CUT_BITS nodes are kept, not the 2^h
-// leaves a whole random order would keep.
-#define CUT_BITS 5
-
-#if SLH_TREE_RECHECK
-// The bytes two nodes differ in, ORed into a word below 256: 0 only if all
-// n agree and the loop ran to its end.
-static uint32_t node_diff(const uint8_t *x, const uint8_t *y, size_t n) {
-  uint32_t d = 0;
-  volatile size_t i;
-  for (i = 0; i < n; i++) d |= (uint32_t)(x[i] ^ y[i]);
-  return d | (uint32_t)(i ^ n);
-}
-#endif
-
-// What a shuffled build is given, the same in every part of it.
-typedef struct {
-  const slh_hash_ctx *hc;
-  slh_adrs *adrs;  // the tree's: layer, tree, type (FORS: its key pair too)
-  leaf_fn leaf;    // the node at height leaf_h over the leaf index given
-  void *lctx;
-  uint8_t *auth;  // NULL: no path
-  uint32_t auth_leaf;
-  uint8_t leaf_h;  // 0: leaf gives a leaf; else a subtree's root (with the
-                   // path's nodes inside it written by leaf itself)
-  bool recheck;    // SLH_TREE_RECHECK: every level hashed again
-#if SLH_TREE_RECHECK
-  // The same address built another way, for the second hashes: built once
-  // and shared, one skipped store in it (the tree word left 0) gave a
-  // node and its second hash the same wrong address, and the verifier,
-  // which builds its own as the first is built, a third.
-  slh_adrs *adrs2;
-  // What leaf was called for: how many, and the sum of their indices.
-  uint32_t built, built_at;
-  // What the second hashes found in any part of the tree (below 256).
-  uint32_t diff;
-#endif
-#ifdef SLH_TEST_HOOKS
-  uint8_t kind;  // slh_test_order's: 3 a layer tree, 5 a FORS tree
-#endif
-} shuffled;
-
-// Root of the subtree of 2^height leaves from first (a multiple of
-// 2^height), with auth's nodes inside it (Prest, Thillard: a fault at a
-// fixed point of the build should hit random work). The subtree is cut
-// into 2^f parts (f <= CUT_BITS), built in a random order, each the same
-// way down to what leaf gives; then the cut's levels, each level's H calls
-// in a random order too. Every slot of the build holds a uniformly random
-// leaf. False on a faulted order or a level that differs when hashed again
-// (counted).
-//
-// Every level hashed again (SLH_TREE_RECHECK, hardening.md H29): near the
-// root a level has few parents (16, 8, 4, 2, 1), so its random order hides
-// little. The same H call skipped, or its output wrong, in both passes
-// lands on the same parent with probability 1/parents, and unless that
-// parent lies above the signing leaf (1/parents again) the wrong node
-// reaches the authentication path and the root alike: both passes agree,
-// the final verification climbs the released path to the same root, and
-// the layer above signs a foreign root (the grafting route). That was 1/4
-// an attempt one level below the root, then 3/16, 7/64 and 15/256, for two
-// faults and nothing counted on a success (gaps.md G31). Now, once a
-// level's parents are written, each is hashed again from its two children:
-// in index order, through its own call, into a poisoned scratch node, and
-// compared with the parent where the next level (or, for the root, the
-// caller) reads it; the path's sibling is compared where it was copied to.
-// A difference refuses and counts, and goes into the root by value, so a
-// skipped verdict leaves a root the released path does not lead to (the
-// final verification refuses it). A wrong inner node then takes two faults
-// a pass, four in all, at every level and in every part. The root is
-// hashed into its place: a copy of it, skipped in both passes, left what
-// the buffer held. What the orders still decide is a wrong leaf, the same
-// in both passes with probability 2^-height: the shuffle's limit, not this
-// check's. The top layer is left out (its root is compared with PK.root).
-// Cost: 2^height - 1 H calls a tree (128s: 511 beside about 300,000).
-#ifdef SLH_TEST_HOOKS
-// Host tests (slh_test_repeat 8, 16, 128): the kept height of layer 0's
-// tree while it is built (0 otherwise), so the hooks act on its outermost
-// call only, at its first cut level: bit 8 the store of the level's first
-// H call skipped (its parent keeps what the buffer held), bit 16 that call's
-// output wrong, bit 128 the second hash of that parent wrong alike (with
-// 16: the two faults a pass that the check leaves), each at a fixed point
-// of every computation.
-static unsigned slh_test_tree_h;
-#endif
-static bool tree_shuffled(shuffled *t, uint8_t *root, unsigned height,
-                          uint32_t first) {
-  const slh_hash_ctx *hc = t->hc;
-  size_t n = hc->n;
-  unsigned top = height - t->leaf_h;  // levels above what leaf gives
-  unsigned f = top < CUT_BITS ? top : CUT_BITS, sub = height - f;
-  unsigned count = 1u << f;
-  if (f == 0) return false;  // no level to hash the root: not a tree
-  uint8_t nodes[(1u << CUT_BITS) * SLH_MAX_N];
-  uint8_t up[(1u << (CUT_BITS - 1)) * SLH_MAX_N];
-  uint8_t order[1u << CUT_BITS];
-#if SLH_TREE_RECHECK
-  // The parts' nodes start as a fresh random value. A part never built (its
-  // call skipped, its levels cut short) left what the buffer held: zeros,
-  // the same in both passes whenever they built the same part there, 1 in
-  // 32 (not the 2^-height of a leaf). It leaves another value in each pass
-  // now, which the passes' comparison refuses.
-  uint32_t fresh = slh_rand32();
-  for (size_t i = 0; i < count * n; i++) {
-    nodes[i] = (uint8_t)(fresh >> (8 * (i & 3)));
-  }
-#endif
-  bool ok = shuffle(order, count);
-#ifdef SLH_TEST_HOOKS
-  test_order(t->kind, order, count);
-#endif
-  uint32_t done = 0;
-  for (unsigned c = 0; c < count && ok; c++) {
-    unsigned part = order[c];
-    // Each part once, and only this subtree's.
-    if (part >= count || ((done >> part) & 1u)) {
-      ok = false;
-      break;
-    }
-    done |= 1u << part;
-    uint32_t at = first + ((uint32_t)part << sub);
-#ifdef SLH_TEST_HOOKS
-    // Host tests, the first part the hooked tree's outermost call builds, at
-    // a fixed point of every computation: never built (repeat bit 32768:
-    // its node keeps what the buffer held), or built from its neighbour's
-    // leaves (65536).
-    if (height == slh_test_tree_h && c == 0) {
-      if (slh_test_repeat & 32768) {
-        slh_test_repeat_hits |= 32768;
-        continue;
-      }
-      if (slh_test_repeat & 65536) {
-        at = first + ((uint32_t)(part ^ 1u) << sub);
-        slh_test_repeat_hits |= 65536;
-      }
-    }
-#endif
-    if (sub == t->leaf_h) {
-#if SLH_TREE_RECHECK
-      t->built++;
-      t->built_at += at;
-#endif
-      t->leaf(t->lctx, at, nodes + part * n);
-    } else {
-      ok = tree_shuffled(t, nodes + part * n, sub, at);
-    }
-  }
-#if SLH_TREE_RECHECK
-  // Every part done: the loop was not left early.
-  if (ok && done != (uint32_t)(((uint64_t)1 << count) - 1u)) {
-    ok = false;
-  }
-#endif
-  bool path = t->auth != NULL && (t->auth_leaf >> height) == (first >> height);
-  // A level's parents go into the other buffer, which then holds the level:
-  // each parent is written only by its own H call, in the level's random
-  // order. The level was copied from one buffer to the other, in index order
-  // at a fixed point after the H calls, the same in both passes: one skipped
-  // store there left a stale node that only the authentication path
-  // carries, both passes and the final verification agreed on a wrong root,
-  // and the layer above signed it (hardening.md H21, route A: two faults,
-  // nothing counted).
-  uint8_t *cur = nodes, *nxt = up;
-#if SLH_TREE_RECHECK
-  uint32_t diff = 0;
-#endif
-  volatile unsigned lv;
-  for (lv = 0; lv < f && ok; lv++) {
-    unsigned l = lv;
-    unsigned level = sub + l, pairs = count >> (l + 1);
-    // The last level's one parent is the root, hashed into its place.
-    uint8_t *out = pairs == 1 ? root : nxt;
-    unsigned sib = (((t->auth_leaf - first) >> level) ^ 1u) & (2 * pairs - 1);
-    if (path) memcpy(t->auth + level * n, cur + sib * n, n);
-    ok = shuffle(order, pairs);
-    done = 0;
-#ifdef SLH_TEST_HOOKS
-    unsigned hooked = pairs;  // the parent a hook acted on (pairs: none)
-    (void)hooked;
-#endif
-    for (unsigned c = 0; c < pairs && ok; c++) {
-      unsigned k = order[c];
-      if (k >= pairs || ((done >> k) & 1u)) {
-        ok = false;
-        break;
-      }
-      done |= 1u << k;
-#ifdef SLH_TEST_HOOKS
-      // Host tests: the store of the level's first H call skipped (its
-      // parent keeps what the buffer held), at a fixed point of every
-      // computation.
-      if ((slh_test_repeat & 8) && height == slh_test_tree_h && l == 0 &&
-          c == 0) {
-        uint8_t lost[SLH_MAX_N];
-        tree_node(hc, lost, cur + 2 * k * n, t->adrs, level + 1, 0,
-                  (first >> (level + 1)) + k);
-        slh_test_repeat_hits |= 8;
-        continue;
-      }
-#endif
-      tree_node(hc, out + k * n, cur + 2 * k * n, t->adrs, level + 1, 0,
-                (first >> (level + 1)) + k);
-#ifdef SLH_TEST_HOOKS
-      // Host tests: that call's output wrong, at the same fixed point.
-      if ((slh_test_repeat & 16) && height == slh_test_tree_h && l == 0 &&
-          c == 0) {
-        out[k * n] ^= 1;
-        hooked = k;
-        slh_test_repeat_hits |= 16;
-      }
-#endif
-    }
-#if SLH_TREE_RECHECK
-    if (ok && t->recheck) {
-      uint8_t again[SLH_MAX_N];
-      volatile unsigned k;
-      for (k = 0; k < pairs; k++) {
-        // Poisoned: a skipped call leaves no node.
-        memset(again, 0xE7, sizeof(again));
-        tree_node(hc, again, cur + 2 * k * n, t->adrs2, level + 1, 0,
-                  (first >> (level + 1)) + k);
-#ifdef SLH_TEST_HOOKS
-        // Host tests: the second hash of the hooked parent wrong alike.
-        if ((slh_test_repeat & 128) && k == hooked) {
-          again[0] ^= 1;
-          slh_test_repeat_hits |= 128;
-        }
-#endif
-        diff |= node_diff(again, out + k * n, n);
-      }
-      diff |= k ^ pairs;  // the loop ran to its end
-      if (path) diff |= node_diff(t->auth + level * n, cur + sib * n, n);
-      memzero(again, sizeof(again));
-    }
-#endif
-    uint8_t *x = cur;
-    cur = nxt;
-    nxt = x;
-  }
-#if SLH_TREE_RECHECK
-  // Every level done (the root written), and nothing differed.
-  diff |= lv ^ f;
-  if (ok && diff != 0) {
-    ok = false;
-  }
-  // By value too (diff < 256): past a skipped branch above, the root is not
-  // the one the path leads to. A part's root off the signing path is wrong
-  // already and reaches path and root alike, so the difference also goes
-  // up to the whole tree's root (tree_shuffled_all).
-  root[0] ^= (uint8_t)diff;
-  t->diff |= diff;
-#endif
-  memzero(nodes, sizeof(nodes));
-  memzero(up, sizeof(up));
-  return ok;
-}
-
-// A whole shuffled tree, and that every leaf (FORS: every subtree) of it
-// was built, once each: their count and the sum of their indices. A part
-// built from another part's leaves (its first index wrong) is a valid
-// subtree in the wrong place, the same in both passes 1 time in 32, and
-// hashing its parents twice agrees with it; the sum does not. False
-// (counted) otherwise, the root spoiled.
-static bool tree_shuffled_all(shuffled *t, uint8_t *root, unsigned height,
-                              uint32_t first) {
-#if SLH_TREE_RECHECK
-  t->built = 0;
-  t->built_at = 0;
-  t->diff = 0;
-#endif
-  bool ok = tree_shuffled(t, root, height, first);
-#if SLH_TREE_RECHECK
-  uint32_t cnt = 1u << (height - t->leaf_h);
-  uint32_t sum = cnt * first +
-                 (uint32_t)((((uint64_t)cnt * (cnt - 1u)) / 2u) << t->leaf_h);
-  uint32_t d = (t->built ^ cnt) | (t->built_at ^ sum) | t->diff;
-  root[0] ^= (uint8_t)(d | d >> 8 | d >> 16 | d >> 24);
-  if (ok && d != 0) {
-    ok = false;
-  }
-#endif
-  return ok;
-}
-#endif
 
 // Root of layer j's tree and, with auth, the path of leaf. The kept
 // subtree (2^live leaves, the first ones) is built; above it the root is
 // hashed with one surrogate per pruned level, a pseudorandom value derived
 // from SK.seed, as leanSPHINCS does: the authentication path carries the
 // surrogates like any node, so a verifier cannot tell a pruned tree.
-
-static bool layer_root(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
+static void layer_root(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
                        uint64_t tree, uint32_t leaf, uint8_t *auth,
                        uint8_t *root, uint8_t *cache_out,
-                       const uint8_t *cache_in, bool sign) {
-  xmss_ctx x = {p, hc, j, tree, cache_out, cache_in, sign};
+                       const uint8_t *cache_in) {
+  xmss_ctx x = {p, hc, j, tree, cache_out, cache_in};
   slh_adrs a;
   slh_adrs_init(&a, hc->vt->adrs_layout);
   slh_adrs_set_layer(&a, j);
   slh_adrs_set_tree(&a, tree);
   slh_adrs_set_type(&a, SLH_ADRS_TREE);
-#if SLH_SHUFFLE_LEAVES
-  if (sign) {
-#ifdef SLH_TEST_HOOKS
-    slh_test_tree_h = j == 0 && !(slh_test_repeat & 512) ? p->live[j] : 0;
-#endif
-#if SLH_TREE_RECHECK
-    slh_adrs a2;  // the second hashes': built by another call
-    wots_adrs(hc, &a2, SLH_ADRS_TREE, j, tree, 0);
-#endif
-    // The top layer's root is compared with PK.root: no second hash there.
-    shuffled t = {
-        .hc = hc,
-        .adrs = &a,
-        .leaf = xmss_leaf,
-        .lctx = &x,
-        .auth = auth,
-        .auth_leaf = leaf,
-        .leaf_h = 0,
-        .recheck = SLH_TREE_RECHECK && j + 1u < p->d,
-#if SLH_TREE_RECHECK
-        .adrs2 = &a2,
-#endif
-#ifdef SLH_TEST_HOOKS
-        .kind = 3,
-#endif
-    };
-    bool built = tree_shuffled_all(&t, root, p->live[j], 0);
-#ifdef SLH_TEST_HOOKS
-    slh_test_tree_h = 0;
-#endif
-    if (!built) return false;
-  } else
-#endif
-  {
-    tree_build(hc, root, p->live[j], &a, 0, xmss_leaf, &x, auth, leaf);
-  }
-  return prune_up(p, hc, j, tree, root, auth);
+  tree_build(hc, root, p->live[j], &a, 0, xmss_leaf, &x, auth, leaf);
+  prune_up(p, hc, j, tree, root, auth);
 }
 
 // Above a pruned tree's kept subtree: root hashed with one sibling per
-// pruned level (derived, not built), each into auth if given. False (and
-// counted) if a surrogate's two derivations differ.
-//
-// Each surrogate is derived twice, the second time from an address built
-// another way, into a buffer poisoned with another value. Derived once, at a
-// fixed point after the kept subtree, one fault there in each pass (a
-// skipped address word, a skipped store) gave both passes the same wrong
-// surrogate; the authentication path carries it, so the final verification
-// agreed on the wrong root and the layer above signed it (hardening.md H21,
-// route B; Bonsai's pruned lower layers). Now the fault must hit both
-// derivations alike in each pass: four faults, two of them inside the shared
-// hash. Bulk schemes draw the surrogates from one stream (leanSPHINCS-160,
-// whose only pruned layer is the top one, checked against PK.root).
-static bool prune_up(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
+// pruned level (a surrogate: derived, not built), each into auth if given.
+// Bulk schemes draw the surrogates from one stream.
+static void prune_up(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
                      uint64_t tree, uint8_t *root, uint8_t *auth) {
   size_t n = p->n;
-  uint32_t diff = 0;
-  if (SLH_HAVE_PRUNING && p->live[j] < p->height[j]) {
-    slh_adrs a;
-    slh_adrs_init(&a, hc->vt->adrs_layout);
-    slh_adrs_set_layer(&a, j);
-    slh_adrs_set_tree(&a, tree);
-    slh_adrs_set_type(&a, SLH_ADRS_TREE);
-    slh_adrs s;
-    slh_adrs_init(&s, hc->vt->adrs_layout);
-    slh_adrs_set_layer(&s, j);
-    slh_adrs_set_tree(&s, tree);
-    slh_adrs_set_type(&s, ADRS_SURROGATE);
-    // The second derivation's address: copied from the layer's and
-    // retyped, not built from scratch as the first one's.
-    slh_adrs s2 = a;
-    slh_adrs_set_type(&s2, ADRS_SURROGATE);
-    bool bulk = BULK(p) && hc->vt->prf_begin != NULL;
-    slh_stream st;
-    if (bulk) hc->vt->prf_begin(&st, hc, &s);
-    uint8_t pair[2 * SLH_MAX_N], chk[SLH_MAX_N];
-    for (unsigned z = p->live[j]; z < p->height[j]; z++) {
-      memcpy(pair, root, n);
-      memset(pair + n, 0x93, n);
-      memset(chk, 0x39, n);
-      if (bulk) {
-        hc->vt->prf_next(&st, pair + n);
-        memcpy(chk, pair + n, n);
+  if (!SLH_HAVE_PRUNING || p->live[j] >= p->height[j]) return;
+  slh_adrs a;
+  slh_adrs_init(&a, hc->vt->adrs_layout);
+  slh_adrs_set_layer(&a, j);
+  slh_adrs_set_tree(&a, tree);
+  slh_adrs_set_type(&a, SLH_ADRS_TREE);
+  slh_adrs s;
+  slh_adrs_init(&s, hc->vt->adrs_layout);
+  slh_adrs_set_layer(&s, j);
+  slh_adrs_set_tree(&s, tree);
+  slh_adrs_set_type(&s, ADRS_SURROGATE);
+  bool bulk = BULK(p) && hc->vt->prf_begin != NULL;
+  slh_stream st;
+  if (bulk) hc->vt->prf_begin(&st, hc, &s);
+  uint8_t pair[2 * SLH_MAX_N];
+  for (unsigned z = p->live[j]; z < p->height[j]; z++) {
+    memcpy(pair, root, n);
+    if (bulk) {
+      hc->vt->prf_next(&st, pair + n);
 #if SLH_HAVE_BONSAI
-      } else if (zip274(p)) {
-        zip_sibling(hc, j, tree, z, pair + n);
-        slh_adrs z2 = a;  // ZIP 274's sibling address: the tree's, words 2, 3
-        slh_adrs_set_word(&z2, 2, z);
-        slh_adrs_set_word(&z2, 3, 1);
-        zip_sibling_adrs(hc, &z2, chk);
+    } else if (zip274(p)) {
+      zip_sibling(hc, j, tree, z, pair + n);
 #endif
-      } else {
-        slh_adrs_set_word(&s, 3, z);
-        slh_prf(hc, pair + n, &s);
-        slh_adrs_set_word(&s2, 3, z);
-        slh_prf(hc, chk, &s2);
-      }
-#ifdef SLH_TEST_HOOKS
-      // Host tests: the first derivation wrong, in every computation, below
-      // the top layer (whose root is checked against PK.root).
-      if ((slh_test_repeat & 4) && j + 1 < p->d) {
-        pair[n] ^= 1;
-        slh_test_repeat_hits |= 4;
-      }
-#endif
-      for (size_t i = 0; i < n; i++) diff |= (uint32_t)(pair[n + i] ^ chk[i]);
-      if (auth != NULL) memcpy(auth + z * n, pair + n, n);
-      tree_node(hc, root, pair, &a, z + 1, 0, 0);
-#ifdef SLH_TEST_HOOKS
-      // Host tests (repeat bit 8192): the last pruned level's hash wrong
-      // below the top layer, in every computation (the verifier's too:
-      // verify_root); bit 16384: its second hash wrong alike.
-      bool hooked =
-          (slh_test_repeat & 8192) && j + 1u < p->d && z + 1u == p->height[j];
-      if (hooked) {
-        root[0] ^= 1;
-        slh_test_repeat_hits |= 8192;
-      }
-#endif
-#if SLH_TREE_RECHECK
-      // Hashed again, below the top layer (hardening.md H29): this root is
-      // the one the layer above signs, at a fixed point after the kept
-      // subtree, and the verifier hashes it with the same code.
-      if (j + 1u < p->d) {
-        slh_adrs a2;  // built by another call than the first hash's
-        wots_adrs(hc, &a2, SLH_ADRS_TREE, j, tree, 0);
-        memset(chk, 0xE7, sizeof(chk));
-        tree_node(hc, chk, pair, &a2, z + 1, 0, 0);
-#ifdef SLH_TEST_HOOKS
-        if (hooked && (slh_test_repeat & 16384)) {
-          chk[0] ^= 1;
-          slh_test_repeat_hits |= 16384;
-        }
-#endif
-        diff |= node_diff(chk, root, n);
-      }
-#endif
+    } else {
+      slh_adrs_set_word(&s, 3, z);
+      slh_prf(hc, pair + n, &s);
     }
-    memzero(pair, sizeof(pair));
-    memzero(chk, sizeof(chk));
-    if (bulk) memzero(&st, sizeof(st));
+    if (auth != NULL) memcpy(auth + z * n, pair + n, n);
+    tree_node(hc, root, pair, &a, z + 1, 0, 0);
   }
-  // By value too (diff < 256): past a skipped branch below, the root is not
-  // the one the path leads to.
-  root[0] ^= (uint8_t)diff;
-  if (diff != 0) {
-    return false;
-  }
-  return true;
+  memzero(pair, sizeof(pair));
+  if (bulk) memzero(&st, sizeof(st));
 }
 
 // ---------------------------------------------------------------------------
@@ -1098,8 +521,6 @@ static void fts_leaf(void *ctx, uint32_t idx, uint8_t *out) {
   const slh_hash_vt *vt = f->hc->vt;
   uint32_t i = f->offset + idx;
   uint8_t sk[SLH_MAX_N];
-  // By the leaf's own index: a subtree's leaves count from its first.
-  if ((i & 15) == 0) JITTER(f->hc, SLH_JITTER_LEAF_BITS);
   if (f->bulk) {
     vt->prf_next(&f->ps, sk);
     if (f->sk_out != NULL && idx == f->want) ncpy(f->sk_out, sk, f->hc->n);
@@ -1239,111 +660,13 @@ static bool fts_tree_slot(const slh_hash_ctx *hc, uint8_t *root,
                           uint32_t offset, bool bulk, uint8_t *auth,
                           uint32_t auth_leaf, uint8_t *sk_out) {
   const slh_hash_vt *vt = hc->vt;
-  // With jitter, the core's walk, whose leaves have the hook.
-  if (SLH_RANDOM_DELAYS || vt->fors_tree == NULL) return false;
+  if (vt->fors_tree == NULL) return false;
   slh_adrs prf, node;
   fts_adrs(hc, &prf, SLH_ADRS_FORS_PRF, tree, keypair);
   fts_adrs(hc, &node, SLH_ADRS_FORS_TREE, tree, keypair);
   slh_tree_out out = {auth, auth_leaf, sk_out};
   return vt->fors_tree(hc, root, height, offset, &prf, &node, &out, bulk);
 }
-
-#if SLH_SHUFFLE_SUBTREES
-// A FORS tree's subtrees for the shuffled build.
-typedef struct {
-  const slh_hash_ctx *hc;
-  uint64_t tree;
-  uint32_t keypair;
-  unsigned height;  // of a subtree
-  uint8_t *auth;
-  uint32_t leaf;  // the revealed leaf, counted over the key pair's trees
-#ifdef SLH_TEST_HOOKS
-  bool hook;  // the next subtree built is a pass's first
-#endif
-} fts_part_ctx;
-
-// The root of the subtree of 2^height leaves from leaf index at, with the
-// path's nodes inside it if the revealed leaf is there: through the
-// backend's FORS routine where it has one, as a whole tree is.
-static void fts_part(void *ctx, uint32_t at, uint8_t *out) {
-  fts_part_ctx *c = ctx;
-  bool here = ((c->leaf ^ at) >> c->height) == 0;
-  uint8_t *auth = here ? c->auth : NULL;
-  uint32_t leaf = here ? c->leaf - at : 0;
-  if (!fts_tree_slot(c->hc, out, c->height, c->tree, c->keypair, at, false,
-                     auth, leaf, NULL)) {
-    fts_leaf_ctx f;
-    fts_leaf_init(&f, c->hc, c->tree, c->keypair, at, false);
-    slh_adrs a;
-    fts_adrs(c->hc, &a, SLH_ADRS_FORS_TREE, c->tree, c->keypair);
-    tree_build(c->hc, out, c->height, &a, at, fts_leaf, &f, auth, leaf);
-    memzero(&f, sizeof(f));
-  }
-#ifdef SLH_TEST_HOOKS
-  // Host tests (repeat bit 1024): the first subtree a pass builds gets a
-  // wrong root, at a fixed point of every pass.
-  if (c->hook && (slh_test_repeat & 1024)) {
-    out[0] ^= 1;
-    slh_test_repeat_hits |= 1024;
-  }
-  c->hook = false;
-#endif
-}
-
-#ifdef SLH_TEST_HOOKS
-// Host tests: set by a pass's first FORS unit (slh_steps.c), for that tree.
-static bool slh_test_fors_first;
-#endif
-
-static bool fts_tree_shuffled(const slh_hash_ctx *hc, uint8_t *root,
-                              unsigned height, uint64_t tree, uint32_t keypair,
-                              uint32_t offset, uint8_t *auth, uint32_t leaf) {
-  unsigned sub = height > CUT_BITS ? height - CUT_BITS : 0;
-  fts_part_ctx c = {.hc = hc,
-                    .tree = tree,
-                    .keypair = keypair,
-                    .height = sub,
-                    .auth = auth,
-                    .leaf = offset + leaf};
-  slh_adrs a;
-  fts_adrs(hc, &a, SLH_ADRS_FORS_TREE, tree, keypair);
-#if SLH_TREE_RECHECK
-  slh_adrs a2;  // the second hashes': built word by word, not by fts_adrs
-  slh_adrs_init(&a2, hc->vt->adrs_layout);
-  slh_adrs_set_tree(&a2, tree);
-  slh_adrs_set_type(&a2, SLH_ADRS_FORS_TREE);
-  slh_adrs_set_word(&a2, 1, keypair);
-#endif
-  shuffled t = {
-      .hc = hc,
-      .adrs = &a,
-      .leaf = fts_part,
-      .lctx = &c,
-      .auth = auth,
-      .auth_leaf = offset + leaf,
-      .leaf_h = (uint8_t)sub,
-      .recheck = SLH_TREE_RECHECK,
-#if SLH_TREE_RECHECK
-      .adrs2 = &a2,
-#endif
-#ifdef SLH_TEST_HOOKS
-      .kind = 5,
-#endif
-  };
-#ifdef SLH_TEST_HOOKS
-  // Host tests (repeat bit 512): bits 8, 16 and 128 act on the pass's first
-  // FORS tree, not on layer 0's.
-  c.hook = slh_test_fors_first;
-  slh_test_tree_h = slh_test_fors_first && (slh_test_repeat & 512) ? height : 0;
-  slh_test_fors_first = false;
-#endif
-  bool ok = tree_shuffled_all(&t, root, height, offset);
-#ifdef SLH_TEST_HOOKS
-  slh_test_tree_h = 0;
-#endif
-  return ok;
-}
-#endif
 
 // ---------------------------------------------------------------------------
 // Keygen, sign, verify
@@ -1376,13 +699,10 @@ static bool keygen_body(const slh_params *p, const slh_hash_vt *vt,
   uint8_t dg[32];
   if (!slh_params_admissible(p, dg)) return false;
   if (!keygen_key(p, vt, key, &hc, seed)) return false;
-  // False: a pruned level's surrogate derived two ways differed (counted).
-  bool ok = layer_root(p, &hc, p->d - 1, 0, 0, NULL, key->pk_root, top_cache,
-                       NULL, false);
+  layer_root(p, &hc, p->d - 1, 0, 0, NULL, key->pk_root, top_cache, NULL);
   memcpy(key->set_digest, dg, sizeof(dg));
   memzero(&hc, sizeof(hc));
-  if (!ok) memzero(key, sizeof(*key));
-  return ok;
+  return true;
 }
 
 // A signature in one call: the steps (below) in a loop, all of FORS in the

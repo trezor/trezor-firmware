@@ -83,8 +83,8 @@ static void run(const slh_hash_vt *vt, uint8_t n) {
     printf("FAIL %s n=%u chain slot differs from generic loop\n", vt->name, n);
   }
 
-  slh_wots_params p = n == 16 ? (slh_wots_params){35, 16, 0, 0, 0}
-                              : (slh_wots_params){53, 8, 0, 0, 0};
+  slh_wots_params p =
+      n == 16 ? (slh_wots_params){35, 16, 0} : (slh_wots_params){53, 8, 0};
   slh_wots_leaf(&hc, out, &p, 4, 0x0a0b0c0d0eull, 77);
   hex(vt->name, n, "LEAF", out);
   if (n == 16 && strncmp(vt->name, "sha2", 4) == 0) {
