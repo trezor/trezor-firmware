@@ -91,7 +91,8 @@ typedef struct {
 // sign: mode 0 fast (one pass), 1 redundant; the signature's length.
 // sign_begin, _step, _finish, _abort: signing in steps (steps: 1 all of
 // FORS in the first step, 2 redundant): the total progress, the progress
-// done after a step, the signature's length at the end (0: unfinished).
+// done after a step, the signature's length at the end (0: unfinished, the
+// signature's buffer zeroed).
 // keygen_begin, _step, _finish, _abort: keygen in steps alike; its step and
 // finish give 0 with no session.
 // shrincs_*, bonsai_*, leansphincs160_keygen: the schemes, for their

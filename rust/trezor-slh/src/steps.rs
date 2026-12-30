@@ -9,8 +9,8 @@
 //! its data ([`SessionData`]): integers and byte arrays, all zero while no
 //! signature is under way, zeroed in one call. A started session is refused
 //! at one place (`refuse`), whatever the reason: the signature buffer and
-//! the session are zeroed. So is the buffer zeroed by a `finish` that has
-//! no finished signature to give.
+//! the session are zeroed. So is the buffer zeroed by a `finish` that
+//! ends a session before its last step.
 //!
 //! The fault countermeasures, each a feature (Cargo.toml). Together: no
 //! single fault (a wrong result, a skipped instruction, a flipped stored
@@ -751,21 +751,25 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         same
     }
 
-    /// The signature's length once every step is done; otherwise 0, and sig
-    /// zeroed (an unfinished signature is none). The session is zeroed.
+    /// The signature's length once every step is done, else 0. The session
+    /// is zeroed; so is sig, if the session was under way and not done (an
+    /// unfinished signature is none). Without a session sig is left alone.
     pub fn finish(&mut self, plat: &mut plat_ty!(), sig: &mut [u8]) -> usize {
         self.finish_inner(plat, sig)
     }
 
     fn finish_inner<P: Platform + ?Sized>(&mut self, plat: &mut P, sig: &mut [u8]) -> usize {
         let (d, total) = (&self.d, self.p.sig_bytes());
-        let done = d.active && sig.len() >= total && d.step == d.steps && self.all_released();
+        let active = d.active;
+        let done = active && sig.len() >= total && d.step == d.steps && self.all_released();
         self.clear(plat);
         if done {
             return total;
         }
-        let len = total.min(sig.len());
-        wipe(&mut sig[..len]);
+        if active {
+            let len = total.min(sig.len());
+            wipe(&mut sig[..len]);
+        }
         0
     }
 

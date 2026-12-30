@@ -90,13 +90,14 @@ require-redundant = []
 # it off (SLH_REQUIRE_REDUNDANT=0 with `defines`) or has no `redundant`
 # stops (compile_error!). Development builds may leave it off.
 production = []
-# R derived again at the switch to pass 2, its search replayed, for the
-# sets it matters for (Bonsai, leanSPHINCS-160) where they are built.
+# R derived again at the switch to pass 2, its search replayed: in a build
+# that has a set it matters for (Bonsai, leanSPHINCS-160), there for every
+# set.
 r-twice = []
 # R derived a third time as pass 2's first step starts, with r-twice.
 r-thrice = []
-# The WOTS digits and the leaf positions decoded a second way in the
-# signer.
+# The WOTS digits, the leaf positions and the FORS indices decoded a second
+# way in the signer.
 decode-twice = []
 # The platform's memory-error flags cleared before and read after each
 # operation of a signing session (Platform::memory_begin, memory_end).

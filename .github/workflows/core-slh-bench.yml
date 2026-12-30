@@ -89,7 +89,9 @@ jobs:
         run: |
           set -o pipefail
           $NIX_RUN bash -c 'cd rust/trezor-slh && cargo fmt --check' |& tee rust-fmt.log
-          $NIX_RUN bash -c 'cd rust/trezor-slh && ./switches.sh clippy --all-targets -- -D warnings' |& tee rust-clippy.log
+          # The library as shipped (no test hooks), then with the tests.
+          $NIX_RUN bash -c 'cd rust/trezor-slh && ./switches.sh clippy -- -D warnings' |& tee rust-clippy.log
+          $NIX_RUN bash -c 'cd rust/trezor-slh && ./switches.sh clippy --all-targets -- -D warnings' |& tee -a rust-clippy.log
       - name: Every switch combination, with the official vectors
         run: |
           set -o pipefail

@@ -226,9 +226,19 @@ fn session_refusals() {
     s.begin(&mut *plat, &key, msg, None, None, &mut sig, mode)
         .unwrap();
     assert_eq!(s.step(&mut *plat, msg, &mut sig), Ok(Step::More));
+    let partial = sig.clone();
     s.abort(&mut *plat);
     assert!(!s.is_active());
     assert_eq!(s.progress(), (0, 0));
+    // An abort leaves the caller's buffer; a finish without a session too.
+    assert_eq!(s.finish(&mut *plat, &mut sig), 0);
+    assert!(sig == partial);
+    // A finish before the last step ends the session and zeroes the buffer.
+    s.begin(&mut *plat, &key, msg, None, None, &mut sig, mode)
+        .unwrap();
+    assert_eq!(s.step(&mut *plat, msg, &mut sig), Ok(Step::More));
+    assert_eq!(s.finish(&mut *plat, &mut sig), 0);
+    assert!(!s.is_active() && sig.iter().all(|&x| x == 0));
     assert_eq!(s.step(&mut *plat, msg, &mut sig), Err(Error::Inactive));
     assert_eq!(s.finish(&mut *plat, &mut sig), 0);
     // A buffer too small at a step: refused, the session ended.
