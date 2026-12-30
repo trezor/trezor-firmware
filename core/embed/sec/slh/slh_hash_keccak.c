@@ -168,6 +168,12 @@ static bool native_thash(const slh_hash_ctx *hc, uint8_t *out,
 
 void slh_keccak_f1600(uint64_t s[25]) { permute(s); }
 
+// This file's own sponge, for the backends on it: SHAKE where
+// mldsa-native's is not used, and leanSPHINCS-160's Keccak-256. A build
+// with neither leaves it out.
+#define OWN_SPONGE (!SLH_SHAKE_MLDSA || SLH_HAVE_LEANSPHINCS160)
+
+#if OWN_SPONGE
 // The state is 25 little-endian lanes, so on a little-endian core its bytes
 // are the rate block's bytes in order: absorbing XORs 8 bytes at a time into
 // them, squeezing copies them out. __builtin_memcpy: plain (unaligned) loads
@@ -265,6 +271,7 @@ static void sponge_finish(slh_keccak_state *k, uint8_t *out, size_t n) {
   sponge_pad(k);
   squeeze_bytes(k, 0, out, n);
 }
+#endif  // OWN_SPONGE
 
 static void seed(slh_hash_ctx *hc) { (void)hc; }
 
@@ -299,6 +306,7 @@ void slh_shake256(const uint8_t *const *parts, const size_t *lens, size_t count,
 }
 #endif
 
+#if OWN_SPONGE
 // SHAKE256(PK.seed || ADRS || SK.seed), squeezed n bytes at a time.
 static void prf_start(slh_stream *st, const slh_hash_ctx *hc,
                       const slh_adrs *adrs) {
@@ -371,6 +379,7 @@ static void t_absorb(slh_stream *st, const uint8_t *in, size_t inlen) {
 static void t_finish(slh_stream *st, uint8_t *out) {
   sponge_finish(&st->u.keccak, out, st->hc->n);
 }
+#endif  // OWN_SPONGE
 
 #if SLH_SHAKE_MLDSA
 // FIPS 205 SHAKE256 on ML-DSA's sponge: F, H, T and the PRF stream. The

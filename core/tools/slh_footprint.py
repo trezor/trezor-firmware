@@ -133,25 +133,23 @@ BUILT_IN = (
     ),
     ("verify", "verification (slh_verify)", "SLH_HAVE_VERIFY=0"),
     (
+        "r_twice",
+        "R derived again before it is released, twice more in all",
+        "SLH_R_TWICE=0",
+    ),
+    (
+        "r_thrice",
+        "  of which the third derivation",
+        "SLH_R_THRICE=0",
+    ),
+    (
         "redundant",
         "redundant computation: the second pass and its per-unit comparison",
         "SLH_HAVE_REDUNDANT=0",
     ),
 )
-# Off by default: what turning it on adds.
-OPTIONAL = (
-    (
-        "r_twice",
-        "R derived again in pass 2 and in the last step (on where Bonsai "
-        "or leanSPHINCS-160 is built)",
-        "SLH_R_TWICE=1",
-    ),
-    (
-        "r_twice_only",
-        "  without the last step's derivation (SLH_R_THRICE=0)",
-        "SLH_R_TWICE=1 SLH_R_THRICE=0",
-    ),
-)
+# Off by default: what turning it on adds (none now).
+OPTIONAL: tuple[tuple[str, str, str], ...] = ()
 HARNESS = r"slh_(?:secure_bench|bench)"
 
 
