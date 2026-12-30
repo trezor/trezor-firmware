@@ -43,6 +43,11 @@ want it. What remains open, and the limits of these measures:
 | [H25](#h25-the-wotsc-zero-bits-decoded-twice) | The WOTS+C zero bits decoded twice | the second decoding checks the leading zero bits as well as the digits and their sum | a counter with a leading bit set, taken by both passes and the verifier, signing a second digit vector |
 | [H26](#h26-the-mask-key-unique-across-boots) | The mask key unique across boots | the draw checked to have landed, a secret drawn once per boot, the key derived twice and compared | one skip replaying the mask key across boots, so that an aborted session's buffer became readable |
 | [H27](#h27-memory-errors-counted-when-a-session-ends) | Memory errors counted when a session ends | a window's flags counted when its step refuses, a session's collected flags counted at abort and early finish | ECC flags dropped with a refused or aborted session, so RAM flips went uncounted |
+| [H28](#h28-r-derived-a-third-time) | R derived a third time | the final check derives R once more from fresh state and replays its search from candidate 0; all three derivations must agree | the same skip in both derivations of R (two faults: an R that no longer depends on the message); pass 1's first acceptable candidate passed over (one fault) |
+| [H29](#h29-every-level-of-a-shuffled-tree-hashed-twice) | Every level of a shuffled tree hashed twice | each parent hashed again in index order and compared where the next level reads it; the root hashed into its place; the FORS public key and the pruned levels hashed twice too; a difference refuses, counts and spoils the root | the same H call skipped or wrong in both passes near a layer root, where a level has 16, 8, 4, 2 or 1 parents (two faults, 1/4 an attempt); the root-hash route (three faults, now five) |
+| [H30](#h30-a-fors-trees-subtrees-in-a-random-order) | A FORS tree's subtrees in a random order | each FORS tree cut into 32 subtrees built in a random order by the backend's own routine, the five levels above them as a layer tree's | the same fault in the same FORS tree in both passes (two faults, 1 in k an attempt) |
+| [H31](#h31-review-of-2026-12-30) | Review of 2026-12-30 | what two independent reads of H28-H30 and the session changed: unbuilt and misplaced parts of a tree, the second hash's own address, the FORS order across the switch, the keystream's key derived twice, the release key's whole error word, and more | listed in the entry |
+| [H32](#h32-the-wotsc-encoding-hashed-again) | The WOTS+C encoding hashed again | an accepted encoding hashed a second time from an input of its own, the digits compared with it | the value's copy into the encoding's input skipped in both passes and the verifier: a WOTS+C key signs a second digit vector (three faults; six now) |
 
 ## Release
 
@@ -170,10 +175,11 @@ the whole-signature redundant modes where a set it matters for is built:
 Bonsai, leanSPHINCS-160 or leanSPHINCS-128, whose small hypertrees make
 steering practical (leanSPHINCS-128: 2^26 leaves, about 2^26 hashes a
 query); a build of 128s, 128f and SHRINCS alone leaves it off).** At the switch to pass 2 the signer
-derives R again from scratch, through its own calls: SK.prf and opt_rand
-are kept in the session for it, the base (PRF_msg, or ZIP 274's keyed
-state) is rebuilt, and the candidate pass 1 found (grinding) applied
-again. The result is compared with the R pass 1 used; the difference, a
+derives R again from scratch: SK.prf and opt_rand are kept in the session
+for it, the base (PRF_msg, or ZIP 274's keyed state) is rebuilt, and the
+search for an acceptable candidate replayed from candidate 0 (since
+[H28](#h28-r-derived-a-third-time); it applied the candidate pass 1 had found before). The result is
+compared with the R pass 1 used; the difference, a
 word that starts as a difference (so a skipped derivation or store of it
 never reads as agreement) and is 0 only when they agree, enters the final
 check's verdict, the release key (H1) and the token, and counts as a
@@ -199,8 +205,8 @@ signature, with the random delays between.
 Cost: one more PRF_msg: for the SHA-2 sets an HMAC-SHA-256 over
 opt_rand ‖ message, 4 compressions for a 32-byte message plus one per 64
 bytes more (BLAKE2b and Keccak alike for Bonsai and leanSPHINCS); with
-grinding the base is derived again, not every candidate. SK.prf, opt_rand,
-the candidate and the difference in the session. Measured: [cost](cost.md).
+grinding, R's search once more (H28). SK.prf, opt_rand, the candidate and
+the difference in the session. Measured: [cost](cost.md).
 
 ### H3: The lockout read throughout
 
@@ -686,7 +692,9 @@ WOTS key signed another root), route B too (Bonsai).
   both derivations alike in each pass; the hash itself is shared. Test:
   repeat bit 4 (Rust 16), the first derivation wrong below the top, is
   refused and counted; on the code before it released a verifying
-  signature, nothing counted.
+  signature, nothing counted. Key generation makes the same check for the
+  top layer: the C signer counted a difference there and returned the key
+  all the same, the Rust signer refused; both refuse now (2026-12-30).
 - **Route C: a pass-1 top refusal uncounted.** The top unit's root against
   PK.root was refused uncounted ("the cache may be the caller's"), and
   Rust told the caller it was a root mismatch: unlimited free tries to
@@ -878,6 +886,9 @@ once; a normal session after them begins.
 **Cost.** Eight more RNG words once a boot, one more SHA-256 of 100 bytes
 a session.
 
+K_m, the key derived from K that the keystream uses, was still derived
+once: [H31](#h31-review-of-2026-12-30).
+
 **Left.** Uniqueness across boots still rests on the RNG (the session's
 draw and the boot secret): a repeat now needs both draws defeated, the
 boot's at boot, against one skip before. A rollback-resistant boot epoch (a
@@ -918,6 +929,342 @@ finish and counted. Rust `memory_error_then_abort`,
 `memory_error_after_final_check`.
 
 **Cost.** None measurable.
+
+### H28: R derived a third time
+
+**Why.** [H2](#h2-r-derived-twice) derives R twice so that one fault on R is caught, but both
+derivations run the same instructions on the same inputs, at two moments
+the request fixes: begin, and the switch to pass 2. One skip repeated at
+the same instruction of both (the absorption of the message, one block's
+compression, the HASH driver's word load) leaves them agreeing on an R
+that no longer depends on the message. The signature verifies and nothing
+is counted; with R known in advance the attacker grinds messages offline
+and steers signatures onto one FORS instance, the attack H2 answers: two
+faults a signature, for the sets whose R is deterministic and whose
+hypertree is small (Bonsai, leanSPHINCS-160). Found by the review of
+2026-12-29 (G33). A second route took one fault (G29, route F): pass 2
+derived the candidate pass 1 had taken, so a fault that made pass 1's
+search pass over its first acceptable candidate gave a valid signature
+under the next one, uncounted (no key reused; weak steering). Both
+reproduced with the test hooks below.
+
+**What it does: a third derivation, and every derivation a replay of the
+search (`SLH_R_THRICE`, Rust `r-thrice`; on wherever `SLH_R_TWICE` is).**
+The final check derives R once more from fresh state, into buffers with
+their own poison. It and pass 2's derivation ([H2](#h2-r-derived-twice)) are one routine
+(`r_replay`), which replays the search from candidate 0 through the
+routine begin searched with (`r_search`: one copy of the loop, called
+three times). The search must end at the candidate pass 1 took, with the R
+both passes sign with and the digest pass 2 signs with (a fourth
+computation of H_msg, beside the two passes' and the verifier's). The
+difference is a word that starts as a difference and is 0 only if all of
+it agrees; it enters the final check's verdict, the release key
+([H1](#h1-masked-release)) and the fault count. All three derivations must agree: two out of
+three would let the two faulted ones release. The third runs after the
+caller's changes are told ([H6](#h6-caller-changes-told-first)): it reads the message, and a
+difference past that point is a fault. A wrong R now takes three faults
+whatever instruction is skipped, and so does a later candidate, with the
+code the signer already has: no second implementation of a hash, and SHA-2
+stays where it runs today (the third derivation is the design of Codex's
+review of 2026-12-29, under those two constraints).
+
+**Not built.**
+- Checks of each hash state's absorbed length (the first design for G33).
+  They catch a skipped update call, not a skip inside the primitive: the
+  route stays at three faults with or without them, for code in every hash
+  family of both signers.
+- Pass 2 absorbing through a loop of its own: duplicate code, and the
+  compression under it is still shared.
+
+**Tests.** C `r_thrice_test`, Rust `r_thrice`, for 128s and Bonsai:
+the message's absorption skipped in the first two derivations is refused
+and counted once (with `SLH_R_THRICE=0`, Rust `no-r-thrice`: released,
+verifying, nothing counted); skipped in all three it is released, the
+measure's limit; Bonsai's first acceptable candidate passed over in pass 1
+is refused and counted once (before the replays: a valid signature under
+the next candidate).
+
+**Cost.** R's search twice more, at the switch and in the last step: one
+PRF_msg and one H_msg each where nothing is pruned (128s, SHRINCS); Bonsai
+about 512 candidates a search (a keyed BLAKE2b and a digest each),
+leanSPHINCS-160 about 1,024 (a Keccak-256 each). No session state beyond
+H2's. Measured: [cost](cost.md).
+
+**Left.** Three faults, each the same skip at a moment the request fixes
+(begin, the switch, the last step): no order can move them. The
+interleaved mode (no final check) and SK.prf faulted where the caller
+loads the key, as for H2.
+
+### H29: Every level of a shuffled tree hashed twice
+
+**Why.** The shuffled tree build ([H21](#h21-the-layer-trees), route A) writes each level's
+parents in a random order, but near the root a level has few: 16, 8, 4, 2
+and 1. The same H call skipped, or its output wrong, in both passes lands
+on the same parent with probability 1/parents; unless that parent lies
+above the signing leaf (1/parents again), the wrong node goes into the
+authentication path and into the root alike. Both passes agree, the final
+verification climbs the released path to the same wrong root, and the
+layer above signs it: a WOTS key signs a foreign root, the grafting
+route. One level below the root that is 1/4 an attempt, then 3/16, 7/64
+and 15/256: two faults, nothing counted on a success, in every set with
+two or more layers. A second fixed point: the root was copied out of the
+buffer after the last level, and that copy skipped in both passes left
+what the destination held. Found by the review of 2026-12-29 (G31).
+
+**What it does: every level hashed again (`SLH_TREE_RECHECK`, Rust
+`tree-recheck`; on with the shuffled build).** Once a level's parents are
+written, each is hashed a second time from its two children: in index
+order, through its own call, into a poisoned scratch node, and compared
+with the parent where the next level reads it. The path's sibling is
+compared where it was copied to, and the root is hashed straight into its
+place (no copy), where the second hash compares it. A difference refuses
+and counts, and is XORed into the root as well, the part's and the whole
+tree's: past a skipped verdict the tree's root is not the one the released
+path leads to, and the final verification refuses the signature. This
+holds for every part of the two-level build, down to the leaves. A wrong
+inner node now takes two faults a pass, four in all, at any level. The top
+layer is left out: its root is compared with PK.root.
+
+Three things beside the hashes, found by the review of the first version
+([H31](#h31-review-of-2026-12-30)):
+
+- **A part that was never built.** The outer level builds 32 parts, each by
+  one call. That call skipped (or its levels left early) in both passes
+  left the part's node as the buffer held it, zeros, the same in both
+  passes whenever they built the same part there: 1 in 32, with every
+  parent above it hashed twice in agreement. The parts' nodes now start as
+  a fresh random value per call, so an unbuilt node differs between the
+  passes, and the loops over the parts and over the levels are checked to
+  have run to their end.
+- **A part built in the wrong place.** A part built from another part's
+  leaves (its first index wrong) is a valid subtree, and hashing twice
+  agrees with it. The leaves built (FORS: the subtrees) are counted and
+  their indices summed; the count and the sum are compared when the tree is
+  done. A part skipped, built twice or built elsewhere is refused and
+  counted.
+- **The second hash's address.** Both hashes of a node took one tree
+  address, built once, and the verifier builds its own the same way: one
+  skipped store in it (the tree word left 0) in pass 1, pass 2 and the
+  verifier was the root-hash route in three faults again. The second
+  hashes take an address built by another call.
+
+The same second hash covers the two other places where a root's last hash
+sits at a fixed point of its unit: the FORS public key (the compression of
+the k roots, after a pass's last tree) and the hash of each pruned level
+above a lower layer's kept subtree (Bonsai). No order was involved there:
+the same skip in pass 1, in pass 2 and in the verifier, which makes these
+hashes with the same code, had the key above sign a wrong value, the
+root-hash route ([G4](gaps.md#g4-the-fors-public-key-compression), [attacks](attacks.md#deterministic-faults-in-every-computation)): three faults. It takes five
+now, as for every layer root below the top one: two a pass and one in the
+verifier.
+
+Codex's design (2026-12-29) was an independent reduction of the top three
+levels from the eight nodes below them, once a signature (three faults).
+Hashing every level again costs the same per level, needs no saved nodes,
+runs in both passes, and leaves no level uncovered: with three or four
+levels checked, the level below them stays at 7/64 or 15/256 an attempt
+(not 1/32: every parent but the signing leaf's ancestor carries the wrong
+node into the path).
+
+**Tests.** C `layer_routes_test`, Rust `repeated_faults`, 16 redundant
+signatures a case, the fault at the first H call of layer 0's outermost
+cut level in every computation: its store skipped, or its output wrong, is
+refused and counted 16 times of 16 (with `SLH_TREE_RECHECK=0` only where
+the passes' orders differ: the shuffle's limit); the output and its second
+hash wrong alike, two faults a pass, is refused only where the orders
+differ (C: 1 of 16 released), the limit that is left. The fault-pair model
+([shuffles](shuffles.md#what-each-shuffle-buys)), the same fault at the same hash call of both
+passes, drawn in the layer trees' H nodes: 4 of 600 released without the
+second hash, 0 of 600 with it. The root-hash route (C `root_hash_test`,
+Rust `repeated_faults`): the FORS public key's hash, and a Bonsai pruned
+level's, wrong in both passes and in the verifier are refused and counted
+(without the second hash released: a key signed a wrong value); with the
+second hash wrong alike, released: five faults. A part of 16 leaves never
+built, and one built from its neighbour's leaves, at a fixed point of
+every computation: refused and counted 16 times of 16.
+
+**Cost.** 2^height - 1 H calls a layer and pass below the top layer (128s:
+511 beside about 300,000; Bonsai 127; leanSPHINCS-160 31), one compression
+of the FORS roots a pass and one H call a pruned level; one RNG word a
+build; one node and one address of stack. Measured: [cost](cost.md).
+
+**Left.** A wrong leaf (a WOTS key computed wrong, or its slot left
+unwritten) is the same in both passes only where both build the same leaf
+at that moment: 2^-height an attempt (128s and SHRINCS 1/512, Bonsai 1/128,
+leanSPHINCS-160 1/32, 128f 1/8), the shuffle's limit, each miss counted.
+And two faults a pass, a node and its second hash wrong alike.
+
+### H30: A FORS tree's subtrees in a random order
+
+**Why.** A FORS tree was built bottom-up in index order; `SLH_SHUFFLE_FORS`
+orders the k trees, not the work inside one. The same fault at the same
+moment of both passes therefore landed on the same node whenever both
+passes built the same tree there: 1 in k. A wrong value anywhere off the
+revealed leaf's own path (a leaf, an inner node, a store onto the treehash
+stack) goes into the authentication path and the root alike: the passes
+agree, the final verification follows them, and the bottom layer's WOTS
+key signs a second FORS public key. With an honest signature through the
+same bottom leaf that is the grafting route: practical where the
+hypertree is small (Bonsai, leanSPHINCS-160, 128-24: 2^20 to 2^23 kept
+leaves), not for 128s, 128f or SHRINCS. Found by the review of 2026-12-29
+(G32).
+
+**What it does: the layer trees' build for the FORS trees
+(`SLH_SHUFFLE_SUBTREES`, Rust `shuffle-subtrees`; on by default).** Each
+tree is cut into 2^5 subtrees, built in a fresh random order, each by the
+routine that built the whole tree before (the backend's FORS walk where it
+has one: SHA-2 stays on the HASH peripheral, and no code is duplicated).
+The five levels above them are the shuffled build's: each level's H calls
+in a random order, and hashed again ([H29](#h29-every-level-of-a-shuffled-tree-hashed-twice)). The passes must now build
+the same tree and the same subtree at the faulted moment: 1 in 32 k (128s
+1/448, SHRINCS 1/320, Bonsai 1/576), as rare as the same leaf of a layer
+tree, each miss counted; a wrong node in the five levels above takes four
+faults. The signatures are the same bytes.
+
+The tree order itself had a hole at the switch to pass 2 (found by the
+review, [H31](#h31-review-of-2026-12-30)): the session still held pass 1's order, a valid one,
+when pass 2 drew its own, so one skipped draw had pass 2 build its trees
+in pass 1's order, and with that the same tree met the same fault every
+time. The order is poisoned before each draw now: left undrawn it names no
+tree, refused and counted at the first FORS unit.
+
+**Evaluated, not built: a third build of each tree** (Codex's design,
+2026-12-29). One more, independent build of each FORS tree a signature,
+its halves split between the passes, its root compared with the root the
+released opening leads to: three faults for any node, in every set. It
+costs one more FORS pass a signature: by the hash counts about 18% of
+Bonsai's signing time and 22% of leanSPHINCS-160's with a cached top tree
+(FORS is 36% and 44% of a pass there), 4% of 128s's; the earlier estimate
+of 5 to 12% did not count the cached top tree. And it would raise one
+route above the rest: a wrong leaf of a layer tree stays at two faults
+([H29](#h29-every-level-of-a-shuffled-tree-hashed-twice), left). It remains the option for the stream sets:
+[G32](gaps.md#g32-fors-trees-built-from-one-stream).
+
+**Tests.** C `fors_routes_test`, Rust `repeated_faults`, 16 redundant
+signatures a case, the fault in each pass's first FORS tree: the first
+subtree it builds given a wrong root is refused and counted wherever the
+passes built another tree or subtree there (16 of 16 in both signers); a
+store skipped or an H output wrong in the levels above is refused every
+time. A faulted subtree order (an index out of range or repeated, either
+pass, single-pass too) is refused and counted (`order_fault_test`,
+`order_faults`). The fault-pair model, the same fault at the same hash
+call of both passes, drawn in FORS: 36 of 600 released with the tree order
+alone (1 in 14 expected), 8 of 3,600 with the subtree order (1 in 448:
+8 expected).
+
+**Cost.** 31 more H calls a tree (the 31 above the subtrees are made
+twice, through the backend's H) and 57 draws; no session state. Measured:
+[cost](cost.md).
+
+**Left.** The sets that draw a tree's secrets from one sequential stream
+(leanSPHINCS-160): a subtree out of order would squeeze the stream from
+its start, so they keep the sequential build and 1 in k
+([G32](gaps.md#g32-fors-trees-built-from-one-stream)). An attacker who sees which work runs (power analysis)
+aims past any order: two faults then, as for every shuffle.
+
+### H31: Review of 2026-12-30
+
+Three independent reads of the signer after [H28](#h28-r-derived-a-third-time), [H29](#h29-every-level-of-a-shuffled-tree-hashed-twice) and [H30](#h30-a-fors-trees-subtrees-in-a-random-order): one of
+the change itself (with experiments: a skipped part released 13 of 640
+signatures in the Rust signer and 14 of 400 in the C before the fix), one
+of the trees, WOTS and FORS, one of the session, each without the others'
+conclusions or the author's. What they found and the code now does (what
+it does not: [G41](gaps.md#g41-the-stores-marker-cleared-however-a-session-ends) to [G43](gaps.md#g43-a-count-from-the-idle-timers-interrupt); the WOTS+C encoding's input: [H32](#h32-the-wotsc-encoding-hashed-again)):
+
+- **A part of a tree never built, or built in the wrong place; one address
+  for a node and its second hash.** H29 as first written left a whole part
+  at 1 in 32 and the root-hash route at three faults through the shared
+  address: described and closed in [H29](#h29-every-level-of-a-shuffled-tree-hashed-twice).
+- **The candidate replayed once only.** The final check replayed R's
+  search, pass 2 did not: the first acceptable candidate passed over in
+  pass 1 and again in the one replay was two faults, not the three
+  [H28](#h28-r-derived-a-third-time) claimed (reproduced by the review). Pass 2's derivation is the
+  same replay now.
+- **A skipped verdict inside a part.** A difference found in a part off
+  the signing path spoiled that part's root, which is wrong already and
+  reaches path and root alike. It goes up to the whole tree's root now.
+- **Rust: test hooks in every build.** The first version passed the R
+  hooks as a flag of the derivations, a branch that stayed in non-test
+  builds. They are an empty type outside test builds now.
+- **Pass 1's FORS order kept by pass 2** (one skipped draw at the switch):
+  in [H30](#h30-a-fors-trees-subtrees-in-a-random-order). `shuffle` also refuses a loop cut short: it returned the plain
+  order from there down, a valid order, the same in both passes.
+- **Rust: one address for a FORS tree's secrets.** `fors_sign_tree` built
+  the secrets' address once, for the revealed secret and for every leaf of
+  the tree. One skipped store in it (the key pair word left 0) gave a
+  consistent tree of another key pair's secrets whenever both passes built
+  the same tree there: 1 in k whatever the subtrees' order, released with
+  one of those secrets in it. The C signer built them apart; the Rust
+  signer does now (the revealed secret's own, and each subtree's).
+- **The keystream's key derived once.** [H26](#h26-the-mask-key-unique-across-boots) derives K twice; K_m, the key
+  the keystream uses, was derived once into the zeroed session. One
+  skipped call left it zero, or without K: the caller could then unmask
+  every unit as it was written, and the session ended uncounted, its
+  output noise (the release key is derived apart), so finding the skip
+  cost nothing. Derived twice and compared now, with K: refused at begin
+  and counted.
+- **The release key's word.** It held what a verifying signature does not
+  show (R, the memory errors, the set). It is the final check's whole
+  error word now: the lockout and the pass's counts gated the bytes through
+  one branch.
+- **Memory flags of the earlier windows.** [H27](#h27-memory-errors-counted-when-a-session-ends) counted the window of a
+  step that ended the session; the flags the session had collected before
+  were zeroed with it when that step refused uncounted (the cache or the
+  message changed, the lockout reached). Counted with that window's.
+- **The lockout word in 64 bits** (C; the Rust was): in 32, a count with its
+  top bit set, one flipped bit, read as under the limit.
+- **Key generation and the surrogates** (C): in [H21](#h21-the-layer-trees), route B.
+
+**Tests.** C `layer_routes_test` and Rust `repeated_faults` (a part never
+built, a part built from its neighbour's leaves: refused and counted 16 of
+16); C `fors_redraw_test`, Rust `fors_redraw` (pass 2's draw skipped:
+refused at the first FORS unit, counted); C `mask_key_test`, Rust
+`mask_key` (the keystream's key not derived: refused at begin, counted).
+
+**Cost.** In H29's and H30's figures ([cost](cost.md)); the keystream key's
+second derivation is one SHA-256 of 52 bytes a signature.
+
+### H32: The WOTS+C encoding hashed again
+
+**Why.** A WOTS+C signature signs the digits of a hash of the value (the
+root below) and a counter. The search for the counter and the verifier
+each copied the value once into that hash's input. The copy not made in
+pass 1, pass 2 and the verifier left all three agreeing on a counter and a
+digit vector that do not depend on the value: the passes compare equal,
+the verifier follows, and the first-counter scan ([H23](#h23-the-first-wotsc-counter)), which hashes
+the true value, passes whenever no lower counter is acceptable for it
+(2 of 8 messages in the host test). Released: a signature that does not
+verify, in which a WOTS+C key has signed a second digit vector. Three
+faults at the start of a unit, where no order moves them; the second
+decoding ([attacks](attacks.md#deterministic-faults-in-every-computation)) reads the encoding, not the value. Found by the
+review of 2026-12-30 (G40); reproduced with the test hook below. The sets
+with WOTS+C: Bonsai, leanSPHINCS.
+
+**What it does (in `SLH_DECODE_TWICE`, Rust `decode-twice`).** Once the
+search or the verifier accepts an encoding, the encoding is hashed again
+at that counter by one routine (`wotsc_enc`), from an input and an address
+it builds itself, in a buffer with its own poison, and the digits are
+compared with that second encoding's by the second decoding
+(`digits_diff`). A copy missing in both now gives two different
+encodings: refused and counted. A wrong digit vector takes two faults in
+each of the three computations, six in all, as for the WOTS sets. The
+verifier's own hash is the same routine (it had a copy of the code), so
+the encoding at one counter is one piece of flash for the verifier, the
+second hashes and the tests.
+
+**Tests.** C `wotsc_input_test`, Rust `repeated_faults`: Bonsai, 8
+messages, the bottom key's input left zeros in every computation (repeat
+bit 131072): refused and counted 8 of 8 (with `SLH_DECODE_TWICE=0`: 2 of 8
+released, the rest refused by the scan); in the second hashes too
+(262144): released again, the limit.
+
+**Cost.** One encoding hash a WOTS+C signature and one a verification:
+3 d hashes a signature in all (Bonsai: BLAKE2s, leanSPHINCS: Keccak).
+Measured: [cost](cost.md).
+
+**Left.** Six faults. The Rust signer's Bonsai hash absorbs the value
+without a buffer between, so there the two hashes differ by their calls
+only, not by a poison.
 
 ## Cost
 

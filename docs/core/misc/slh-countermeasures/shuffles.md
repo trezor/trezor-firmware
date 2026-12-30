@@ -29,14 +29,20 @@ flowchart LR
     classDef guard fill:#e3f4e1,stroke:#2e7d32,color:#000
 ```
 
-Four orders are shuffled, each drawn per pass from the hardware RNG:
+Five orders are shuffled, each drawn per pass from the hardware RNG:
 
 | shuffled | share of a signature's hashes (128s) | same work hit twice |
 |---|--:|---|
 | the FORS trees | 7.7% | 1 in 14 |
+| the 32 subtrees of each FORS tree | (the same 7.7%) | 1 in 32; with the tree order 1 in 448 |
 | the chains of each WOTS signature | 0.3% | 1 in 35 |
 | the leaves of each layer tree (two-level order) | 91.8% | 1 in 512 |
 | the chains inside each leaf's WOTS key (cyclic order) | (the same 91.8%) | 1 in 35; with the leaf order 1 in 17,920 |
+
+An order hides little where there is little to order: the levels above a
+tree's parts have 16, 8, 4, 2 and 1 H calls. Those are hashed twice
+instead and compared ([H29](hardening.md#h29-every-level-of-a-shuffled-tree-hashed-twice)): the same wrong node in both passes
+then takes two faults a pass.
 
 ### Cost
 
@@ -47,7 +53,10 @@ Four orders are shuffled, each drawn per pass from the hardware RNG:
 | WOTS chain order | 104 B | 164 B |
 | layer-tree leaf order | 600 B | 654 B |
 | chain order in a leaf | 116 B | 150 B |
+| FORS subtree order (2026-12-30; benchmark image) | 712 B | 492 B |
+| the second hash of each level (2026-12-30; benchmark image) | 932 B | 1,128 B |
 | time (Safe 7) | 0.6% (128s redundant 7,406 → 7,451 ms) | similar |
+| time, subtree order and second hash (simulated, [cost](cost.md#the-measures-of-2026-12-29-and-30)) | 128s +82 ms (1.2%), Bonsai +135 ms (1.1%), leanSPHINCS-160 +15 ms (0.1%) | 128s +118 ms (1.6%), Bonsai +125 ms (1.0%), leanSPHINCS-160 +15 ms (0.1%) |
 | RAM | 14 B of session for the FORS order, up to 64 B of stack for a chain order | |
 
 ### What the attacker needs now
@@ -58,12 +67,16 @@ Measured with one fault repeated at the same hash call of both passes
 | build | the faulty signature gets out |
 |---|--:|
 | no shuffles | 88.6% of fault pairs |
-| all four shuffles (default) | 0.5% (175× harder) |
+| the first four orders (until 2026-12-29) | 0.5% (175× harder) |
+| all five orders, every level hashed twice (default) | 0 of 1,000 (95%: 0 to 0.4%); 0.03% from the rates per place |
 
 Every miss is a detection: the passes disagree, the unit is refused and
 counted, and the [lockout](lockout.md) stops signing after 3. So the
-attacker needs about 200 fault pairs for one success, but gets 3 detected
-attempts per boot.
+attacker needs a few thousand fault pairs for one success, but gets 3
+detected attempts per boot. The 0.5% was nearly all FORS (7.9% of a pass,
+1 in 14); FORS is now 1 in 448 (measured in FORS alone: 8 of 3,600), a
+layer tree's H nodes none (0 of 600), which leaves 0.02% from FORS and
+0.005% from the layer trees' leaves.
 
 ### New avenues
 
@@ -80,7 +93,7 @@ attempts per boot.
 
 ## In depth
 
-### The four orders
+### The five orders
 
 - **FORS trees** (`SLH_SHUFFLE_FORS`): each pass computes the k trees in its
   own order; a tree is compared by its index and released at its place, so
@@ -89,6 +102,14 @@ attempts per boot.
   bits where more than 32 trees are allowed: SLH-DSA-128f has 33), so a
   faulted order that repeats a tree or names one outside the signature is
   refused before it computes or writes anything.
+- **Subtrees of a FORS tree** (`SLH_SHUFFLE_SUBTREES`,
+  [H30](hardening.md#h30-a-fors-trees-subtrees-in-a-random-order)): each FORS tree is built as a layer tree is, cut into 2^5
+  subtrees built in a random order, each by the routine that built the
+  whole tree before (the backend's FORS walk where it has one), then the
+  five levels above them, each level's H calls in a random order. Another
+  subtree with probability 31 in 32. Not with secrets drawn in bulk from
+  one stream (leanSPHINCS-160): a stream has one order
+  ([G32](gaps.md#g32-fors-trees-built-from-one-stream)).
 - **WOTS chains** (`SLH_SHUFFLE_WOTS`): each WOTS signature's chains in a
   fresh order (34 in 35 for 128s). Not with secrets drawn in bulk from one
   stream (leanSPHINCS-160), whose chains follow the stream.
@@ -97,7 +118,10 @@ attempts per boot.
   cut the same way down to the leaves, then each cut level's H calls in a
   random order. Every slot of the build holds a uniformly random leaf
   (1/512 for 128s), with 2^5 nodes kept per cut level instead of a whole
-  level (8 KB). Keygen keeps the plain order.
+  level (8 KB). Keygen keeps the plain order. Each cut level is hashed a
+  second time in index order and compared (`SLH_TREE_RECHECK`,
+  [H29](hardening.md#h29-every-level-of-a-shuffled-tree-hashed-twice)), in the layer trees below the top one and in the FORS
+  trees.
 - **Chains inside a leaf** (`SLH_SHUFFLE_CHAINS`): each leaf's WOTS key runs
   its chains in a random cyclic order (a uniform start and a stride coprime
   to len), from one RNG word per leaf; a hardware draw per chain would cost
@@ -108,8 +132,8 @@ attempts per boot.
 
 The shuffles are guarded, because their indices say where bytes go: a draw
 outside the order fails the shuffle before the swap; each FORS tree, WOTS
-chain, layer-tree part and H pair is checked at use (in range, not yet done
-in this pass); a leaf's chain order is in range by construction, and a
+chain, layer-tree part, FORS subtree and H pair is checked at use (in
+range, not yet done in this pass); a leaf's chain order is in range by construction, and a
 stride sharing a factor with len repeats chains, which makes that pass's
 key wrong and the comparison catches it. A faulted order is refused and
 counted; it can neither write outside the signature nor repeat a unit and
@@ -127,23 +151,29 @@ the passes far apart, each with its own orders.
 Host model (`tests/test_slh_shuffle_fault.c`, `make shuffle_fault`; the C
 signer, SLH-DSA-SHA2-128s, 1,000 fault pairs per build, 2026-12-22): the
 same fault at the same hash call of both passes, the call drawn uniformly
-over a pass. The fault is a flipped bit in a hash output, a skipped hash,
-or a skipped chain step. A leak is a released signature that is invalid,
+over a pass. A pass's calls count from its first unit (since 2026-12-30:
+pass 2 replays R's search before its units, [H28](hardening.md#h28-r-derived-a-third-time), and counted from the
+pass's start the two faults never met: the model saw nothing, which an
+attacker who triggers on a step would not share). The fault is a flipped
+bit in a hash output, a skipped hash, or a skipped chain step. A leak is a released signature that is invalid,
 or in which a WOTS key signs another value than in the fault-free
 signature. Without shuffles, 883 of 886 leaked signatures verify.
 
 | the fault lands in | share of a pass | shuffle | without it | with it |
 |---|--:|---|--:|--:|
 | a FORS tree | 7.7% | FORS-tree order | 1 (154 of 154) | 1/14 (10 of 154) |
+| | | subtree order, the tree order on (2026-12-30: draws in FORS only) | 1/14 (36 of 600) | 1/448 (8 of 3,600) |
 | a WOTS signature of a root | 0.3% | WOTS chain order | 1 (82 of 82 chain-step skips) | 1/35 (2 of 82) |
 | a layer-tree leaf | 91.8% | leaf order, the chain order on | 1/35 (50 of 1,836) | 1/17,920 (0 of 1,836) |
 | | | chain order in a leaf, the leaf order on | 1/512 (4 of 1,836) | 1/17,920 (0 of 1,836) |
 | | | both | 1 (1,610 of 1,836; the rest are top-layer faults, refused against PK.root) | 1/17,920 |
+| a layer tree's H node | 0.3% | every level hashed twice, the leaf order on (2026-12-30: draws in the nodes only) | 4 of 600 | 0 of 600 (each refused in pass 1 already, by the second hash) |
 
 | build (the default per-unit mode unless named) | a hash flipped or skipped | a chain step skipped |
 |---|--:|--:|
 | no shuffles (reference) | 88.6% | 88.6% |
-| all four (default) | 0.5% (95%: 0.2 to 1.2) | 0.2% |
+| all five, every level hashed twice (default, 2026-12-30) | 0 of 1,000 (95%: 0 to 0.4) | 0 of 1,000 |
+| the first four (without the subtree order and the second hash; 2026-12-22) | 0.5% (95%: 0.2 to 1.2) | 0.2% |
 | without the FORS-tree order | 7.8% | 0.2% |
 | without the WOTS chain order | 1.1% | 8.2% |
 | without the leaf order | 2.8% | 1.8% |
@@ -161,6 +191,11 @@ signature. Without shuffles, 883 of 886 leaked signatures verify.
   messages pass through that key (1 in 512 at the top of 128s). A FORS
   fault makes a bottom-layer WOTS key sign another FORS key, which serves
   only messages that land on the same bottom leaf (1 in 2^63).
+- The rows of 2026-12-22 predate the masked release ([H1](hardening.md#h1-masked-release)): a unit both
+  passes agreed on reached the caller's buffer at its step, and the model
+  counted it. With the mask only the last step releases, after the final
+  verification, so a WOTS signature with a cut chain no longer gets out
+  (the 0.2% of chain-step skips); the model follows that now.
 - Random delays alone did as well as the four shuffles here, but the model
   favors them: it repeats the fault at the same call count. An attacker who
   triggers on a leaf's power pattern re-synchronizes past a delay, not past
@@ -189,20 +224,26 @@ a pool of N interchangeable operations.
 
 | | Prest, Thillard | this signer |
 |---|---|---|
-| shuffled | every level of each FORS and hypertree tree, every step of the WOTS chains; dummies where few operations remain | the k FORS trees; the chains of each WOTS signature; the layer trees' leaves (two-level), their H calls per level, each leaf's chains (cyclic) |
-| run in order | the roots | inside a FORS tree; the steps of a chain; the layers |
-| same fault succeeds (128s, two computations) | 5.5e-6 (PRF) to 4.5e-2 (their H0 pool) | layer-tree F and PRF 5.6e-5; T_len 2.0e-3; H from 1/256 at the leaves to 1 at the root; FORS work 7.1e-2; WOTS signing 2.9e-2 |
+| shuffled | every level of each FORS and hypertree tree, every step of the WOTS chains; dummies where few operations remain | the k FORS trees and each tree's 32 subtrees; the chains of each WOTS signature; the layer trees' leaves (two-level), their H calls per level, each leaf's chains (cyclic) |
+| run in order | the roots | inside a FORS subtree; the steps of a chain; the layers |
+| same fault succeeds (128s, two computations) | 5.5e-6 (PRF) to 4.5e-2 (their H0 pool) | layer-tree F and PRF 5.6e-5; T_len 2.0e-3; the H calls above a tree's parts hashed twice (none on one fault a pass); FORS work 2.2e-3; WOTS signing 2.9e-2 |
 | checks | assumed secure | hardened: verdict word, infection, copy check, counts, lockout, index guards |
 
 ### What remains
 
 - the chain order is cyclic (35 × 24 orders per leaf, not 35!): the same
   1/35 for one fault, but one chain seen fixes the rest;
-- the H calls near each root: 1/2 one level below, 1 at the root (no order
-  can change that; dummies, or computing those few nodes a third time);
-- no order inside each FORS tree (the two-level order there would give
-  1/57,344 over the k trees for 128s; today 1/14);
-- no dummy operations near the roots, where the pools are small.
+- inside a FORS subtree (128 leaves for 128s, 32 for Bonsai) the build is
+  in index order: 1 in 448 over the k trees for 128s (a leaf order there
+  would give 1 in 57,344, at about two draws a leaf);
+- the sets that draw a FORS tree's secrets from one stream have no subtree
+  order: 1 in k ([G32](gaps.md#g32-fors-trees-built-from-one-stream));
+- small trees: a layer tree of 2^h leaves gives 2^-h (leanSPHINCS-160's
+  lower layers 1/32, 128f's 1/8), per set in
+  [gaps](gaps.md#g30-what-the-hardening-leaves-open);
+- the H calls above a tree's parts are hashed twice, not hidden: two
+  faults a pass there ([H29](hardening.md#h29-every-level-of-a-shuffled-tree-hashed-twice)); the top layer's are compared with
+  PK.root.
 
 ### Tests
 

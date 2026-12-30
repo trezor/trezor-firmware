@@ -84,7 +84,7 @@ it in the table.
 | [Final verification](recomputation.md#the-finished-signature-verified) | the block route | on | 140 / 214 B | 7 ms (0.1%) | additionally a fault inside the verification | the signature read back from the caller's buffer (trusted) |
 | [Verdict words, copy check, counts, release token, dispatch words](comparison.md) | a skipped or forced comparison | on | copy check 160 / 154 B, counts 32 / 20 B; the rest always on | under 0.2% | more than one fault: no single glitch of 1-8 instructions, register flip or flood, and no pair of one-instruction skips releases a faulty piece (simulated) | none |
 | [Infective release](comparison.md#infective-release) | a skipped verdict: releases noise | on | 272 / 238 B | 1.2% | a fault that also skips the infection | more keyed HMACs on SK.seed (a power side channel target) |
-| [Shuffles](shuffles.md) (FORS trees, WOTS chains, tree leaves, leaf chains) | the same fault in both passes | on | 1,160 / 1,504 B | 0.6% | same fault on the same work: succeeds for 0.5% of fault pairs instead of 88.6% (175× harder); every miss is detected | relies on the RNG: a stuck RNG gives plain redundancy back; a power trace can reveal the order |
+| [Shuffles](shuffles.md) (FORS trees and their subtrees, WOTS chains, tree leaves, leaf chains; every level above a tree's parts hashed twice) | the same fault in both passes | on | 1,160 / 1,504 B | 0.6% | same fault on the same work: succeeds for about 0.03% of fault pairs instead of 88.6% (0 of 1,000 measured); every miss is detected | relies on the RNG: a stuck RNG gives plain redundancy back; a power trace can reveal the order |
 | [Random delays](shuffles.md#random-delays) | timing the second fault | off | 124 / 656 B | up to 50 ms a pass | a trigger on the power pattern, not the time | the delay loops are a sync pattern |
 | [Lockout](lockout.md) | calibrating the glitch over many tries | on (3 per boot) | 52 / 110 B | none | a reset after every 3 detected faults | denial of service: 3 faults lock signing until reset |
 | [Count every refusal](lockout.md#count-every-refusal) | a second fault hiding a detection | built, off by default; on in CI | 36 / 84 B | none | no uncounted refusal left to hide in | a caller that edits its inputs mid-signature counts as an attacker |
@@ -112,9 +112,9 @@ with its glue, primitives and builtins).
 | infective release | Gierlichs, Schmidt, Tunstall 2012 | without: 2 pairs of single skips and 1 double glitch release the unit | 1.2% | 276 / 258 | `SLH_HARDEN_INFECT` (on) |
 | unit counts in the verdict | this work | no route found without them | ~0 | 88 / 60 | `SLH_HARDEN_COUNTS` (on): a candidate to drop |
 | poison | this work | acts in the signature-recomputation modes only | 0 | 0 (default mode) | `SLH_HARDEN_POISON` |
-| shuffles: FORS order, WOTS order, leaf order, chain order | Prest and Thillard 2024 | the same fault in both passes: 88.6% → 0.5% of fault pairs; without each one: 7.8%, 1.1%, 2.8%, 0.8% ([shuffles](shuffles.md)) | 0.6% (all four) | 176/278, 96/168, 588/654, 116/156 | `SLH_SHUFFLE_*` (on) |
+| shuffles: FORS order, WOTS order, leaf order, chain order | Prest and Thillard 2024 | the same fault in both passes: 88.6% → 0.5% of fault pairs with these four (without each one: 7.8%, 1.1%, 2.8%, 0.8%); with the FORS subtree order and every level hashed twice 0 of 1,000 ([shuffles](shuffles.md)) | 0.6% (all four) | 176/278, 96/168, 588/654, 116/156 | `SLH_SHUFFLE_*` (on) |
 | random delays | Saß, Mitev, Sadeghi 2023 (random delays: two-fault success 100× lower); smartcard practice (Coron, Kizhvatov 2009/2010; Tunstall, Benoit 2007) | the platform's RDI already randomises distant timing (below); the shuffles cover the same fault twice | up to ~50 ms a pass (estimate) | +104 / +494 | `SLH_RANDOM_DELAYS` (off) |
-| WOTS digits and positions decoded twice | this work (independent review) | without: the same fault in both passes and the verifier is released and not counted (host tests, C and Rust); with: six faults instead of three ([attacks](attacks.md#deterministic-faults-in-every-computation)) | ~0.1 ms (estimate) | 812 / 768 | `SLH_DECODE_TWICE` (on) |
+| WOTS digits and positions decoded twice | this work (independent review) | without: the same fault in both passes and the verifier is released and not counted (host tests, C and Rust); with: six faults instead of three ([attacks](attacks.md#deterministic-faults-in-every-computation)); for WOTS+C the accepted encoding is hashed again as well ([H32](hardening.md#h32-the-wotsc-encoding-hashed-again): +276 / +304 B where a WOTS+C set is built) | ~0.1 ms (estimate) | 812 / 768 | `SLH_DECODE_TWICE` (on) |
 | SRAM2 ECC flags read | Wagner et al. 2024 (laser bit flips, 50-80% a shot) | before: a two-bit flip went unnoticed; now refused and counted ([memory errors](surroundings.md#memory-errors)) | ~0 | 24 + 168 (STM32U5 file) / 96 | `SLH_MEMORY_CHECK` (on) |
 | lockout per boot (3) | Li et al. (the attacks repeat glitches) | bounds the tries of one boot; a reset clears it | 0 | 52 / 110 | `SLH_HARDEN_LOCKOUT` (on) |
 | count every refusal | this work (fault simulation) | without: 1,405 of 7,864 glitches end in a refusal that is not counted (T3B1 kernel); with it: 20 of 4,992 (T3W1 secmon; not the same world) | 0 | 36 / 84 | `SLH_COUNT_REFUSALS` (off; recommended for production) |
@@ -146,7 +146,7 @@ signer's own delays (analysis of the code, not measured):
 | triggered on the power or EM pattern of the target | no help | no help (the dummy-hash burst is a pattern of its own) |
 
 The shuffle model agrees for the same fault in both passes: no shuffles
-88.6%, the four shuffles 0.5%, no shuffles with random delays 0.0% (95%:
+88.6%, the first four shuffles 0.5%, no shuffles with random delays 0.0% (95%:
 0 to 0.4). With RDI against distant triggers, the shuffles against the
 same fault twice, and decode-twice for the digits and positions (the
 targets with fixed timing), leaving `SLH_RANDOM_DELAYS` off is defensible;
@@ -157,13 +157,15 @@ the case rests on this analysis, not on a measurement.
 | item | why it matters | state |
 |---|---|---|
 | [Step boundaries as a trigger](surroundings.md#step-boundaries-are-a-trigger) | stepped signing marks each piece's start for the attacker | open; options listed |
-| [Deterministic faults at the roots](attacks.md#deterministic-faults-in-every-computation) | the same skip in pass 1, pass 2 and the verifier on a layer's root hash releases a WOTS key signing a wrong root (the digits and positions: closed to six faults) | open; options listed |
+| [Deterministic faults at the roots](attacks.md#deterministic-faults-in-every-computation) | the same skip in pass 1, pass 2 and the verifier on a layer's root hash releases a WOTS key signing a wrong root (the digits and positions: closed to six faults; the root hashes: five since each pass makes them twice) | reduced; five faults left |
 | [Counting attempts](attacks.md#what-the-papers-ask-of-us) | cutting the power before a comparison keeps a missed shot uncounted | open; with the persistent lockout |
 | [SRAM ECC on T3T2](attacks.md#laser-bit-flips-in-stored-values) | its secmon RAM is SRAM3, ECC off | open |
 | [Persistent lockout provisioning](lockout.md#persistent-lockout) | the Optiga counter's access conditions must be locked before production | open |
 | [Count every refusal in production](lockout.md#count-every-refusal) | without it a second fault can hide a detection from the lockout | recommended, production decision |
-| [Second review's open items](gaps.md#g29-open-items-of-the-second-review) | keygen once, decode-twice on the copies, R grinding, the RAMCFG interrupt's target, the stack scrub test | open; fixes listed |
-| [Shuffling inside FORS trees, dummies near roots](shuffles.md#what-remains) | the few hashes near each root run in a fixed order | open |
+| [Second review's open items](gaps.md#g29-open-items-of-the-second-review) | keygen once, decode-twice on the copies, the RAMCFG interrupt's target, the stack scrub test | open; fixes listed |
+| [FORS trees built from one stream](gaps.md#g32-fors-trees-built-from-one-stream) | leanSPHINCS-160's FORS trees keep the sequential build: the same fault in the same tree in both passes, 1 in 17 | open; options and costs listed |
+| [Review of 2026-12-30, what is left](gaps.md#g41-the-stores-marker-cleared-however-a-session-ends) | the store's marker cleared after an uncounted refusal ([G41](gaps.md#g41-the-stores-marker-cleared-however-a-session-ends)); a memory window whose ECC enables were not set reads no flags ([G42](gaps.md#g42-memory-windows-fail-open), needs the device); a count from the idle timer's interrupt ([G43](gaps.md#g43-a-count-from-the-idle-timers-interrupt)) | open; fixes listed |
+| [The orders' limit](gaps.md#g30-what-the-hardening-leaves-open) | two blind faults meet on the same leaf or subtree 1 in 448 to 1 in 8 by set; counted misses are cleared by a reset | open; with the persistent lockout |
 
 ## Configuration
 
@@ -181,7 +183,9 @@ features, in `rust/trezor-slh/Cargo.toml`).
 | `SLH_FAULT_LIMIT` | 3 | [lockout](lockout.md) per boot |
 | `SLH_COUNT_REFUSALS` | off (on in CI) | [count every refusal](lockout.md#count-every-refusal) |
 | `SLH_FAULT_STORE`, `SLH_FAULT_LIMIT_PERSISTENT` | off, 10 | [persistent lockout](lockout.md#persistent-lockout) |
-| `SLH_SHUFFLE_FORS`, `_WOTS`, `_LEAVES`, `_CHAINS` | on | [shuffles](shuffles.md) |
+| `SLH_SHUFFLE_FORS`, `_WOTS`, `_LEAVES`, `_CHAINS`, `_SUBTREES` | on | [shuffles](shuffles.md) |
+| `SLH_TREE_RECHECK` | on | every level of a shuffled tree hashed twice ([H29](hardening.md#h29-every-level-of-a-shuffled-tree-hashed-twice)) |
+| `SLH_R_TWICE`, `SLH_R_THRICE` | on where Bonsai or leanSPHINCS is built | R derived again in pass 2 and in the final check ([H2](hardening.md#h2-r-derived-twice), [H28](hardening.md#h28-r-derived-a-third-time)) |
 | `SLH_RANDOM_DELAYS` (`SLH_JITTER_*_BITS`) | off | [random delays](shuffles.md#random-delays) |
 | `SLH_DECODE_TWICE` | on | the WOTS digits and leaf positions decoded a second way ([attacks](attacks.md#deterministic-faults-in-every-computation)) |
 | `SLH_MEMORY_CHECK` | on | SRAM2's ECC flags read over each signature ([memory errors](surroundings.md#memory-errors)) |

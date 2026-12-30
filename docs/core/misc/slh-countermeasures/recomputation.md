@@ -57,7 +57,7 @@ T3W1 secmon, small build, SLH-DSA-SHA2-128s and SHRINCS.
 | to release a faulty unit | without | with |
 |---|---|---|
 | one glitch in the computation | enough | refused and counted |
-| the same glitch in both passes | - | needs the same work hit twice: see [shuffles](shuffles.md) (0.5% of fault pairs) |
+| the same glitch in both passes | - | needs the same work hit twice: see [shuffles](shuffles.md) (about 0.03% of fault pairs) |
 | a glitch plus skipping the comparison | - | see [hardening the comparison](comparison.md): no single glitch and no pair of single skips does it |
 | a corrupted unit plus all three digests skipped | - | refused: the digests start from different patterns and count their bytes |
 | a corrupted block plus its compression skipped in all three digests | - | refused by the final verification; getting past it takes a fault in the verification too (five coordinated faults in all) |

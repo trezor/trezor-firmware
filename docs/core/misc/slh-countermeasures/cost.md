@@ -136,6 +136,48 @@ Flash of both images (secmon, both signers): 179,205 B redundancy only,
 188,637 B all on. Redundancy itself doubles the time (128s, C: 3,179 ms in
 one pass).
 
+## The measures of 2026-12-29 and 30
+
+[H28](hardening.md#h28-r-derived-a-third-time) to [H32](hardening.md#h32-the-wotsc-encoding-hashed-again), measured the way CI's footprint jobs do: each switch left
+out of an image that has everything else on (secmon, `--benchmark -p
+test`, Bonsai and leanSPHINCS-160 built beside 128s and SHRINCS, every
+refusal counted), flash from the linker map, time simulated as above. The
+rows without a switch of their own compare two commits; the last compares
+with the image of the commit before these measures (`b1a02e7a6d`).
+
+| countermeasure | attack it closes | flash C / Rust | 128s, C | 128s, Rust | SHRINCS, C | SHRINCS, Rust | Bonsai, C | Bonsai, Rust | leanSPHINCS-160, C | leanSPHINCS-160, Rust |
+|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| R derived a third time (`SLH_R_THRICE`, [H28](hardening.md#h28-r-derived-a-third-time)) | the same skip in both derivations of R: an R without the message (two faults; three now) | +16 / +22 B | < 1 ms | < 1 ms | < 1 ms | < 1 ms | +14 ms | +10 ms | +64 ms | +66 ms |
+| every level hashed twice (`SLH_TREE_RECHECK`, [H29](hardening.md#h29-every-level-of-a-shuffled-tree-hashed-twice)) | the same wrong node near a tree's root in both passes (two faults, 1/4 to 15/256 an attempt in the four levels below the root; four now); the root-hash route (three faults; five now) | +932 / +1,128 B | +70 ms | +99 ms | +48 ms | +67 ms | +66 ms | +67 ms | +15 ms | +15 ms |
+| FORS subtrees in a random order (`SLH_SHUFFLE_SUBTREES`, [H30](hardening.md#h30-a-fors-trees-subtrees-in-a-random-order)) | the same fault inside a FORS tree in both passes (two faults, 1/k an attempt; 1/(32k) now) | +712 / +492 B | +12 ms | +19 ms | +2 ms | +6 ms | +69 ms | +58 ms | 0 ms | 0 ms |
+| the three together | | +1,508 / +1,568 B | +74 ms | +106 ms | +43 ms | +65 ms | +105 ms | +91 ms | +78 ms | +81 ms |
+| without a switch ([H31](hardening.md#h31-review-of-2026-12-30); pass 2's derivation of R a replay of the search) | a later candidate for R (one fault; three now), and the review's other findings | +148 / +442 B | +1 ms | 0 ms | +1 ms | 0 ms | +14 ms | +10 ms | +63 ms | +66 ms |
+| the WOTS+C encoding hashed again (in `SLH_DECODE_TWICE`, [H32](hardening.md#h32-the-wotsc-encoding-hashed-again)) | the value's copy into the encoding's input skipped in both passes and the verifier (three faults; six now) | +276 / +304 B | 0 ms | 0 ms | 0 ms | 0 ms | +5 ms | +1 ms | −2 ms | +2 ms |
+| **all of it, since the commit before** | | **+1,932 / +2,314 B** | **+75 ms (1.1%)** | **+106 ms (1.4%)** | **+44 ms (0.9%)** | **+65 ms (1.2%)** | **+124 ms (1.0%)** | **+101 ms (0.8%)** | **+140 ms (0.9%)** | **+149 ms (1.0%)** |
+
+The image the percentages refer to (every countermeasure on but random
+delays, every refusal counted) signs in 6,608 / 7,431 ms (128s, C / Rust),
+4,960 / 5,474 ms (SHRINCS), 12,715 / 12,791 ms (Bonsai) and 14,889 /
+15,113 ms (leanSPHINCS-160), simulated. In the default image (128s and
+SHRINCS only, where R is derived once and no set has WOTS+C) the measures
+add 1,336 B to the C signer and 1,550 B to the Rust signer (the two tree
+switches 1,028 B and 1,110 B of it), the same in the small variant.
+
+Where the time goes: the second hashes are 2^height - 1 H calls a layer
+and pass (128s: 511 in each of 6 layers, twice); R's search replayed is
+about 512 candidates for Bonsai and 1,024 for leanSPHINCS-160, twice. The
+subtree order is 31 more H calls a FORS tree and 57 draws; leanSPHINCS-160
+builds its FORS trees from one stream and has none ([G32](gaps.md#g32-fors-trees-built-from-one-stream)). Most of the
+flash is the tree build's checks (a second address, the parts counted,
+the poison, both loop ends): 302 B in `tree_shuffled` and 242 B in the FORS
+unit (C), 484 B in the Rust signer's tree build. H32 is one encoding hash
+a WOTS+C signature and verification, within the layout's noise of a few
+ms; its flash is the one-counter encoder (`wotsc_enc`: 224 B in C, 170 B
+in Rust), which the verifier now shares.
+
+Not measured on the device: these are simulated figures; the method's
+agreement with the device is in the check above.
+
 ## Branch changes without a switch of their own
 
 | fix | switch | time |

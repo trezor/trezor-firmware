@@ -164,6 +164,30 @@ It found, and the code now fixes:
 A detected fault can still go uncounted (one glitch in `msg_unchanged`'s
 SHA-256): reported, and closed by [count-every-refusal](lockout.md#count-every-refusal).
 
+The same hooks carry the routes of the review of 2026-12-29, each at a
+fixed point of every computation (C `layer_routes_test`,
+`fors_routes_test`, `r_thrice_test`; Rust `repeated_faults`, `r_thrice`):
+
+- a layer tree's first H call of its outermost cut level: its store
+  skipped, its output wrong (refused and counted every time with
+  [H29](hardening.md#h29-every-level-of-a-shuffled-tree-hashed-twice); without it only where the passes' orders differ), and its
+  output and second hash wrong alike (the two faults a pass that are left);
+- the same above a FORS tree's subtrees, and the first subtree a pass
+  builds given a wrong root ([H30](hardening.md#h30-a-fors-trees-subtrees-in-a-random-order));
+- the message's absorption skipped in two derivations of R (refused and
+  counted with [H28](hardening.md#h28-r-derived-a-third-time), released without it) and in all three (released:
+  the limit), and pass 1's first acceptable candidate passed over
+  (refused and counted: each later derivation replays the search);
+- what the review of 2026-12-30 found ([H31](hardening.md#h31-review-of-2026-12-30)): a part of a layer tree
+  never built, and one built from its neighbour's leaves (refused and
+  counted 16 of 16); pass 2's draw of the FORS order skipped (C
+  `fors_redraw_test`, Rust `fors_redraw`: refused at the first FORS unit);
+  the keystream's key not derived (`mask_key_test`, `mask_key`: refused at
+  begin);
+- the value not copied into a WOTS+C encoding's input, in both passes and
+  the verifier (C `wotsc_input_test`, Rust `repeated_faults`; Bonsai):
+  refused and counted 8 of 8 with [H32](hardening.md#h32-the-wotsc-encoding-hashed-again), 2 of 8 released without it.
+
 ### Skipped calls across both passes
 
 `call_skips.py`: the unit of a hypertree layer is corrupted in the second

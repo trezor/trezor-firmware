@@ -31,21 +31,22 @@ counting it.
 
 | id | gap | attacker | severity | what would close it | status |
 |---|---|---|---|---|---|
-| [G4](#g4-the-fors-public-key-compression) | FORS public key compression: the root-hash route at layer 0 | physical, 3 faults | low | none yet (with the root-hash route) | open |
+| [G4](#g4-the-fors-public-key-compression) | FORS public key compression: the root-hash route at layer 0 | physical, 5 faults (3 before H29) | low | none: two faults a pass and one in the verifier | documented |
 | [G5](#g5-fors-indices-decoded-once) | FORS indices decoded once | physical, 3 faults | low | none: three faults and a 1/k alignment for what another digest's signature reveals | documented |
 | [G15](#g15-the-benchmark-interface-is-not-a-production-interface) | the benchmark takes the key, PK.root and the cache from the caller | coreapp | high, if it shipped | a production interface | requirement (a production build with it no longer compiles, H22) |
 | [G21](#g21-minor-platform-items) | CRS non-secure; MPCBB, flash SECBB, GPDMA attribution not locked | kernel | low | defence in depth | open |
-| [G23](#g23-known-open-routes) | the root-hash route (3 faults), step boundaries, side channels | physical | - | - | open (known) |
+| [G23](#g23-known-open-routes) | the root-hash route (5 faults; 3 before H29), step boundaries, side channels | physical | - | - | open (known) |
 | [G24](#g24-the-final-verification-compares-32-bits) | the final verification compares the root through a 32-bit fold, not all n bytes | physical | low | the n bytes compared as a word | documented |
 | [G27](#g27-open-items-of-the-review) | interleaved mode never reads the memory check; `SLH_DEFINES` reaches the C signer only; Rust ignores `SLH_FAULT_LIMIT` and an explicit `SLH_R_TWICE`; production requires neither the final verification nor the mask; secmon SysTick against the I2C driver's same-priority exclusion | various | medium to low | listed | open |
-| [G29](#g29-open-items-of-the-second-review) | keygen computed once (route D); decode-twice checks the decoded positions, not the copies used (E); R grinding trusts pass 1's candidate (F); the RAMCFG interrupt routed non-secure; the stack scrub test blind to the entry's frame; the HASH guard one way | various | medium to low | listed | open |
-| [G30](#g30-what-the-hardening-leaves-open) | what the hardening measures leave open (interleaved mode, a skipped count, the memory check's reach, the store's provisioning, RNG recovery, TAMPPRIV, public defines) | various | low to medium | listed per item | open |
-| [G31](#g31-the-node-below-a-layer-root) | the layer tree's near-root levels have one or two parents: the same H call skipped in both passes leaves a stale node in the authentication path, which the verifier climbs too | physical, 2 faults, 1/4 an attempt | high: breaks the hardened level, every set with d >= 2 | the authentication-path nodes of the top cut levels recomputed apart and compared | open |
-| [G32](#g32-a-fors-trees-inner-nodes) | FORS trees are built in index order: one skipped `thash` at the same index in both passes puts a stale node into the authentication path | physical, 2 faults, about 1/35 an attempt | high for Bonsai and leanSPHINCS-160 | an independent replay of the authentication path (4 faults), or an in-tree order with a top recheck (1/290 an attempt): by measurement | open |
-| [G33](#g33-r-derived-twice-by-the-same-code) | both derivations of R run the same function: one skip of the message absorption in each makes R independent of the message, every signature valid | physical, 2 faults a signature, nothing counted | medium to high (Bonsai, leanSPHINCS-160) | absorbed lengths checked into `r_diff` and pass 2's own absorption loop (4 faults for a skipped update or block call); a skip inside the shared primitive stays at 2 (no second implementation: flash, and SHA-2 on the peripheral in both passes) | open |
+| [G29](#g29-open-items-of-the-second-review) | keygen computed once (route D); decode-twice checks the decoded positions, not the copies used (E); the RAMCFG interrupt routed non-secure; the stack scrub test blind to the entry's frame; the HASH guard one way | various | medium to low | listed | open |
+| [G30](#g30-what-the-hardening-leaves-open) | what the hardening measures leave open (interleaved mode, a skipped count, the memory check's reach, the store's provisioning, RNG recovery, TAMPPRIV, public defines, the orders' limit per set, three alike skips on R) | various | low to medium | listed per item | open |
+| [G32](#g32-fors-trees-built-from-one-stream) | the sets that draw a FORS tree's secrets from one stream (leanSPHINCS-160) keep the sequential build: the same fault in the same tree in both passes agrees | physical, 2 faults, 1/17 an attempt | medium (leanSPHINCS-160, whose layer trees stand at 1/32) | a third build of each tree (3 faults, about 22% of a signature), or saved stream states for a subtree order (1/136): by measurement | open |
 | [G35](#g35-sessions-that-end-uncounted) | abort, a new begin, the idle timeout, a mismatched finish and "caller changed" end a session uncounted; the lockout is in RAM | coreapp, 0 faults | medium: free, unlimited tries (high before H26 closed the mask key's replay) | count every end without a release once pass 2 has written; the persistent store required | open |
 | [G38](#g38-the-production-gate) | the production rule requires only redundancy and the digest length: interleaved mode, every other countermeasure off, the RAM lockout, half-applied defines, `SLH_TEST_HOOKS=0`, C and Rust parsing apart | developer, then 1-2 faults | high (latent: no production image yet) | one production gate in C and Rust requiring every countermeasure; switches parsed once | open |
 | [G39](#g39-what-the-production-interface-must-do) | what the production interface must do: approve the message in secmon, derive keys per set, copy the message in, no mode flags, the schemes' framing, a per-key count | coreapp/kernel, 0 faults | critical for a production interface | listed | requirement |
+| [G41](#g41-the-stores-marker-cleared-however-a-session-ends) | the persistent store's pending marker is cleared whenever no session is left, also after a refusal whose count was skipped | physical, 1 more fault a counted try (store builds) | medium for the persistent lockout | clear the marker only after a release or a counted refusal | open |
+| [G42](#g42-memory-windows-fail-open) | a window whose ECC enables were not set (one skipped store, RAMCFG's clock off) reads no flags | physical, 1 more fault | low to medium (lasers on T3W1) | the window's read returns an error unless the enables read back set | open; needs the device |
+| [G43](#g43-a-count-from-the-idle-timers-interrupt) | an abort from the idle timer counts collected memory flags, which in store builds talks to the Optiga inside the SysTick handler | none (a failed count or a hang) | low (store builds; not traced in the driver) | abort leaves a pending mark, the next operation counts it | open |
 
 ### G4: the FORS public key compression
 
@@ -54,14 +55,15 @@ counting it.
 the FORS shuffle does not move it.
 
 **The issue.** Three deterministic faults (pass 1, pass 2, the verifier)
-make the bottom layer's WOTS key sign a wrong FORS public key: the
+made the bottom layer's WOTS key sign a wrong FORS public key: the
 root-hash route at layer 0. It needs an honest signature through the same
-bottom leaf: about 2^63 for 128s, 2^20-2^23 for leanSPHINCS-160 and Bonsai,
-and with [H2](hardening.md#h2-r-derived-twice) open, grinding offline.
+bottom leaf: about 2^63 for 128s, 2^20-2^23 for leanSPHINCS-160 and Bonsai.
 
-**Status.** Open, with the root-hash route; [H2](hardening.md#h2-r-derived-twice)'s fix removes the cheap
-variant. The same consequence through two faults, a node inside a FORS
-tree: [G32](#g32-a-fors-trees-inner-nodes).
+**Status.** Five faults since [H29](hardening.md#h29-every-level-of-a-shuffled-tree-hashed-twice): each pass makes the compression
+twice and compares, the verifier once. Documented, no further measure. The
+same consequence through two faults, a node inside a FORS tree, is
+answered by [H30](hardening.md#h30-a-fors-trees-subtrees-in-a-random-order) but for the stream sets
+([G32](#g32-fors-trees-built-from-one-stream)).
 
 ### G5: FORS indices decoded once
 
@@ -105,8 +107,9 @@ attributions are not locked (secure-write-only: defence in depth). Open.
 
 ### G23: known open routes
 
-The root-hash route (three faults on a layer root's hash, both passes and
-the verifier: [Attacks](attacks.md)), the step boundaries as a trigger
+The root-hash route (the same fault on a root's last hash in both passes
+and the verifier: three faults before [H29](hardening.md#h29-every-level-of-a-shuffled-tree-hashed-twice), five since each pass makes
+that hash twice; [Attacks](attacks.md#deterministic-faults-in-every-computation)), the step boundaries as a trigger
 ([Around the signer](surroundings.md#step-boundaries-are-a-trigger)), and
 side channels (no evaluation yet).
 
@@ -166,11 +169,6 @@ The release token's own fold, which could cancel, is fixed: [H19](hardening.md#h
   fault on the copies (the same in all three computations) needs three
   faults, not the six the docs claim. Depends on the compiled code. Fix:
   re-derive (tree, leaf) after the unit and compare with what it used.
-- **Route F: R grinding trusts pass 1's candidate.** One fault rejecting
-  candidate c0 in pass 1 gives a valid signature under the next candidate,
-  uncounted: no one-time key reused, weak steering for leanSPHINCS-160.
-  Fix: `r_again` checks that no candidate below the used one is acceptable
-  (about one more grind).
 - **The RAMCFG interrupt is routed to the non-secure world** (`tz_init.c`
   targets every IRQ non-secure and takes back only GTZC, GPDMA1 channel 12,
   TAMP and the Optiga I2C): a kernel that enables it learns when an ECC
@@ -213,140 +211,83 @@ named in its entry:
   response protection; cancels count where `SLH_COUNT_REFUSALS` is on.
 - **RNG recovery** ([H16](hardening.md#h16-the-rng-read-under-the-irq-lock)): a seed or clock error is waited out with a
   bound; recovery (CONDRST) is upstream work.
+- **The orders' limit** ([H29](hardening.md#h29-every-level-of-a-shuffled-tree-hashed-twice), [H30](hardening.md#h30-a-fors-trees-subtrees-in-a-random-order)): the same fault on the
+  same work in both passes still agrees, verifies and is released; what
+  the orders decide is how often two blind faults meet, each miss counted
+  (3 a boot in RAM, [G35](#g35-sessions-that-end-uncounted)):
+
+  | set | a FORS tree's work | a layer tree's leaf |
+  |---|--:|--:|
+  | 128s | 1/448 | 1/512 |
+  | SHRINCS | 1/320 | 1/512 |
+  | 128f | 1/1,056 | 1/8 |
+  | Bonsai | 1/576 | 1/128 |
+  | Bonsai, custody profile | 1/576 | 1/256 |
+  | leanSPHINCS-160 | 1/17 ([G32](#g32-fors-trees-built-from-one-stream)) | 1/32 |
+  | leanSPHINCS-128 | 1/768 | 1/256 |
+  | 128-24 | 1/192 | (one layer, compared with PK.root) |
+
+  The FORS column counts the tree order too (`SLH_SHUFFLE_FORS`: the
+  per-root and signature modes; 1/32 without it). Small trees are the
+  scheme's: 128f's layers have 8 leaves, leanSPHINCS-160's two lower layers
+  32. A fault inside a leaf's WOTS key also has to meet the chain order
+  (1/len more); leanSPHINCS-160's WOTS signatures run their chains in the
+  stream's order (the same chain in both passes, but a chain cut short
+  does not verify: the final verification's to refuse). An attacker who
+  sees which work runs aims past any order. Closing it by count, not by
+  chance, takes a third computation of the leaves: about half a signature
+  more.
+- **R by three alike skips** ([H28](hardening.md#h28-r-derived-a-third-time)): the three derivations run at
+  moments the request fixes, so three skips of the same instruction give
+  an R without the message, or the next candidate; nothing moves them.
+- **A node and its second hash wrong alike** ([H29](hardening.md#h29-every-level-of-a-shuffled-tree-hashed-twice)): two faults a pass,
+  met by both passes on the same parent 1/parents of the time above a
+  tree's parts, and 1/32 of that inside a part.
+- **Smaller items of the review of 2026-12-30** ([H31](hardening.md#h31-review-of-2026-12-30)): a finish at the
+  last step without the token, which only a fault reaches, is not counted;
+  `mask_draw`'s verdict is a bool from a call (a skipped call may read as
+  drawn); a skipped block inside `mask_xor` leaves 32 bytes under a public
+  or poison keystream until the copy check wipes and counts it; the C
+  signer makes the top layer's WOTS signature before it checks the cache
+  unchanged ([H7](hardening.md#h7-the-top-cache-hashed)'s wording: nothing is hidden by it); the WOTS digits are
+  checked before the chains use them, not again after (a flip of a stored
+  digit between: one shot a computation where no ECC is, route E's gap in
+  time).
 - **TAMPPRIV** ([H14](hardening.md#h14-tamper-configuration-secure)): not set yet, and the tamper setting is skipped if
   the tamper clock does not start (secmon ignores that result).
 - **SLH defines public** ([H18](hardening.md#h18-integration)): only `SLH_*` names are accepted, but the
   defines still reach every downstream library.
 
-### G31: the node below a layer root
+### G32: FORS trees built from one stream
 
-Found by the review of 2026-12-29 (shared values); read from the code, not
-yet reproduced by a host test or the fault simulation.
+Found by the review of 2026-12-29 (shared values); what
+[H30](hardening.md#h30-a-fors-trees-subtrees-in-a-random-order) leaves.
 
-**Where.** `slh_sign.c` `tree_shuffled` (Rust `core.rs` `Shuffled::tree`):
-each cut level's parents are computed in a random order (`shuffle(order,
-pairs)`), and the authentication path's sibling is copied from the level's
-buffer before the next level is computed.
+**Where.** `slh_steps.c` `fors_unit` (Rust `fors_sign_tree`): a set with
+bulk secrets (leanSPHINCS-160) draws a FORS tree's leaf secrets from one
+sequential SHAKE256 stream, in leaf order, and builds the tree bottom-up
+in index order (`tree_build`). The FORS shuffle orders the trees, not the
+work inside one.
 
-**The issue.** The last levels below a layer's root have two parents and
-one: the random order is one bit, or none. Skipping the same H call (or its
-store) in both passes, at the same instruction, leaves that parent's slot
-holding the node the alternating buffer held two levels down. The
-attacker chooses the moment; the passes' orders agree with probability 1/2
-and the stale node is the path's sibling with probability 1/2: 1/4 an
-attempt. The stale node goes into the authentication path and into the
-root alike, so both passes agree on a wrong layer root, the final
-verification climbs the released path to the same wrong root, and the
-layer above signs it: a WOTS key signs a foreign root. At layer d - 2 the
-top WOTS key is then used for two roots: the grafting route, a full
-forgery. Every set with d >= 2 (128s, 128f, SHRINCS, Bonsai,
-leanSPHINCS-160); the top layer itself is checked against PK.root.
+**The issue.** As for every set before H30: the same fault at the same
+moment of both passes lands on the same node whenever both build the same
+tree there, 1 in k (1/17). A wrong value off the revealed leaf's own path
+goes into the authentication path and the root alike: the passes agree,
+the verifier follows, and the bottom WOTS key signs a second FORS public
+key (the grafting route with an honest signature through the same bottom
+leaf: 2^20 kept leaves). One skipped squeeze of the stream also shifts
+every later secret by one leaf, the revealed one included: a secret of
+another index, in a signature that verifies. Two faults. The set's layer
+trees give the same kind of chance: a wrong leaf in a layer of 2^5 leaves,
+1/32 an attempt ([G30](#g30-what-the-hardening-leaves-open)).
 
-**Why the countermeasures miss it.** The redundancy compares the passes,
-which agree; the verifier recomputes from the released path, which carries
-the stale node; the shuffle that answers [H21](hardening.md#h21-the-layer-trees)'s route A has no room near
-the root ([shuffles](shuffles.md#what-remains) notes the effect, nothing rated it). A miss (the
-passes' orders differ) is counted: 3 a boot in RAM, cleared by a reset
-([G35](#g35-sessions-that-end-uncounted)).
+**What would close it.** To be chosen by measurement on the device:
 
-**What would close it.** Recompute every authentication-path node of the
-top two or three cut levels from its children at another moment (into the
-other buffer, after the level is done) and compare; a difference refuses
-and counts. At most 7 extra H calls a layer; the route then needs four
-faults. With the persistent store the misses are bounded too.
-
-### G32: a FORS tree's inner nodes
-
-Found by the review of 2026-12-29 (shared values); read from the code.
-
-**Where.** `slh_sign.c` `tree_build` (called by the FORS units in
-`slh_steps.c`, or the backend's `fors_tree`), Rust the same: a FORS tree is
-built bottom-up in index order. The FORS shuffle orders the trees, not the
-nodes inside one.
-
-**The issue.** One skipped `thash` (or store) at the same index in both
-passes leaves the slot of the node above holding a stale value; if that node
-is on the revealed leaf's authentication path, it goes into the path and
-into the tree's root alike. The passes agree, the verifier recomputes the
-same wrong FORS public key, and the bottom layer's WOTS key signs it: that
-key then signs two FORS keys (with an honest signature through the same
-bottom leaf), the grafting route. The two passes run the same tree at the
-same point with probability about 1/k (the FORS shuffle), the node is on the
-path about 1/2: about 1/35 an attempt. Practical where an honest signature
-through the same bottom leaf is cheap: Bonsai and leanSPHINCS-160 (2^20 to
-2^23 signatures, less with [G33](#g33-r-derived-twice-by-the-same-code)); not 128s, 128f or SHRINCS. [G4](#g4-the-fors-public-key-compression)'s
-route (the FORS public key's compression) is the same consequence through
-three faults.
-
-**What would not close it.** Hashing each inner node twice and comparing
-catches a skipped hash only: a skipped store onto the treehash stack (a
-stale left child), a skipped load of the left child into the pair and a
-wrong leaf in a sibling subtree each give a consistent wrong node that a
-second hash over the same inputs agrees with. The authentication path's
-sibling subtrees hold every leaf but the revealed one, so nearly the whole
-tree needs coverage (Codex's design review of 2026-12-29, checked against
-`tree_build`).
-
-**What would close it.** Two designs, to be chosen by measurement:
-
-- **D, an independent replay of the authentication path:** once a tree's
-  slice is written, rebuild every sibling subtree from scratch (its own
-  leaves, a separate stack, a separate entry point to the hash, the
-  addresses derived again from the tree and leaf index) and compare with
-  the serialized path; refuse and count a difference. Four faults,
-  deterministic, covering hashes, stores and leaves. Cost: about one more
-  FORS tree a tree and pass (2^a - 1 - a parents and 2^a - 1 leaves): an
-  estimated 10-25 % of a signature, more with the top cache; the hardware
-  `fors_tree` routine stays the producer.
-- **B, an order inside each FORS tree with a top recheck:** build each
-  tree's 2^4 subtrees in a random order (the backend's `fors_tree` at each
-  subtree's offset, so the hardware path stays) and combine the top four
-  levels in a buffer, recomputing them from their children at another
-  moment ([G31](#g31-the-node-below-a-layer-root)'s fix). Still two faults, but the passes must hit the same
-  subtree: about 1/16 x 1/k an attempt (1/290 for Bonsai, against 1/35),
-  misses counted; 15 extra H calls a tree. It relies on the lockout bounding
-  the attempts ([G35](#g35-sessions-that-end-uncounted)).
-
-Plan: build D behind a switch, measure it on the Safe 7 for 128s, Bonsai
-and leanSPHINCS-160 (with the flash column), adopt it if the cost is
-acceptable, else B.
-
-### G33: R derived twice by the same code
-
-Found by the review of 2026-12-29 (shared values); read from the code.
-
-**Where.** `slh_steps.c`: pass 1 derives R in `steps_digest` and pass 2
-again in `r_again`, both through `r_base` and the same message code
-(`slh_msg.c`, `zip_rnd_begin` for Bonsai, the PRF_msg of the other modes).
-
-**The issue.** [H2](hardening.md#h2-r-derived-twice) derives R twice so that one fault on R is caught, but
-both derivations run the same instructions on the same inputs. Skipping the
-absorption of the message (`blake2b_Update(b, mv->msg, mv->msg_len)`) at the
-same instruction in both makes R independent of the message; the two Rs
-agree, the signature is valid, nothing is counted. With R predictable the
-attacker steers messages onto one FORS instance (the attack H2 answers:
-about 2,000 such signatures, Li et al.). Two precise faults a signature,
-on Bonsai and leanSPHINCS-160 (R deterministic). The same holds for
-`h_msg`: its three computations run the same code.
-
-**What would close it, within the constraints.** Both passes keep SHA-2
-on the HASH peripheral (signing time), and there is no flash for a second
-BLAKE2b or Keccak (Bonsai, leanSPHINCS-160): a different implementation in
-pass 2, which would close every case, is not available. What is (design
-discussed with Codex, 2026-12-29):
-
-| skip defended | measure | faults then |
+| measure | an attempt succeeds | cost |
 |---|---|---|
-| a whole update of the message (the route above) | after absorbing, the hash state's own count against the expected total, into `r_diff` (into the error word for `h_msg`, `zip_digest` and leanSPHINCS-160's digest): the HMAC's inner `bitcount` before `hmac_sha256_Final` (which reuses the context for the outer hash), BLAKE2b's `t` plus `buflen`, a block count kept by the Keccak and SHAKE wrappers (their `pos` is only the position in a block), the peripheral's own input count where readable | 4 |
-| the call that processes one block, in the absorption loop | pass 2 absorbs through its own loop and call site into the same compression routine (that loop only duplicated, about 100-200 bytes), the message in other pieces (bit-exact: the same byte stream) | 4 |
-| a skip inside the shared compression routine or the peripheral's driver (its message-word load) | the same code in both passes: no structural defence; a random delay before each derivation (`SLH_RANDOM_DELAYS`) so that the same skip at the same moment needs a precise trigger | 2 (harder in practice) |
-
-The last row stays open for the deterministic-R sets: an R that no longer
-depends on part of the message lets the attacker vary that part and grind
-digests offline. The FIPS sets with a random `opt_rand` are not exposed (R
-stays unpredictable unless the draw is attacked too). Each row to be
-confirmed by a fault-simulation campaign that skips the same instruction in
-both derivations.
+| a third, independent build of each tree, its root compared with the released opening's ([H30](hardening.md#h30-a-fors-trees-subtrees-in-a-random-order), evaluated) | three faults, 1/17 | one more FORS pass: about 22% of a leanSPHINCS-160 signature with a cached top tree (from the hash counts); k half-roots in the session |
+| the subtree order with saved stream states: the stream squeezed once ahead, the sponge kept at each of 8 subtree starts | two faults, 1/136 | about 7% of the FORS work (3% of a signature), 1.4 KB of stack |
+| neither | two faults, 1/17 | none; the layer trees stand at 1/32 |
 
 ### G35: sessions that end uncounted
 
@@ -363,7 +304,7 @@ refuses uncounted whenever the caller has changed one byte of its buffer
 boot, cleared by a reset.
 
 **The issue.** Whatever only the final verification would catch (a fault
-repeated in both passes: [G31](#g31-the-node-below-a-layer-root), [G32](#g32-a-fors-trees-inner-nodes), the block route) can be tried without
+repeated on the same work in both passes: [G30](#g30-what-the-hardening-leaves-open)'s orders, [G32](#g32-fors-trees-built-from-one-stream), the block route) can be tried without
 being counted: abort before the last step, or change a byte so the final
 check blames the caller. Misses that are counted are cleared by a power
 cycle. Together with the step-refusal oracle of the benchmark interface,
@@ -451,9 +392,16 @@ checked against the core it will reuse.
   store it with its set digest, and never accept seeds, keys or PK.root
   from the caller. Bonsai (the mode in the derivation) and leanSPHINCS-160
   (the profile tag) are separated already.
+- **The approved message's digest compared.** R (three times), H_msg
+  (four times) and the message's own hash all read one descriptor, built
+  once at begin: a length faulted before it is built (the prefix's or the
+  message's, to 0) gives a valid, released, uncounted signature on the
+  message without its framing, or on a prefix of it. The interface passes
+  the digest of what the user approved and the signer compares it with the
+  hash it took at begin, into the error word: no extra hash.
 - **The message copied into secmon.** The message is hash-checked and then
   read again (`msg_unchanged` before pass 2's derivations, the
-  verification, `r_again`); a non-secure interrupt (they preempt the
+  verification, `r_replay`); a non-secure interrupt (they preempt the
   signer) or a non-secure DMA channel can swap it between the check and
   the read: M' between PRF_msg and H_msg, M back for the check, gives a
   valid signature on a ground M' under a known R with no fault. Copy the
@@ -479,6 +427,65 @@ checked against the core it will reuse.
   allows a nested begin from an interrupt); a skipped
   `probe_write_access` would let `sig` point into secure RAM, where the
   refusal's wipe and the release's XOR write about 7.8 KB (not verified).
+
+### G41: the store's marker cleared however a session ends
+
+Found by the review of 2026-12-30 (session); read from the code. Builds
+with the persistent store only (`SLH_FAULT_STORE`, off by default).
+
+**Where.** `bench/slh_secure_bench.c` (the dispatcher's
+`slh_fault_store_end` once no session is open), `slh_fault_store_optiga.c`.
+
+**The issue.** The pending marker ([H9](hardening.md#h9-the-persistent-stores-pending-marker)) answers a signature that never
+ended. It is cleared whenever an operation leaves no session open: also
+after a step that refused. Skip the one call that counts a pass-2
+mismatch, then cut the power: the step has returned, no session is open,
+the marker was cleared, and the RAM mark of `SLH_COUNT_REFUSALS` dies with
+the reset. Nothing persists, with both switches that [G35](#g35-sessions-that-end-uncounted) and [G38](#g38-the-production-gate) name
+as the closure. One more fault a try.
+
+**What would close it.** Clear the marker only after a finish that returned
+the signature's length, or when the count advanced in that operation;
+otherwise leave it for the next begin to count. That also counts the
+uncounted ends of G35 in the store, with no new state. A cancel then
+costs a persistent count (10 a wipe): the production interface has to
+decide which ends are the user's ([H9](hardening.md#h9-the-persistent-stores-pending-marker) asks for refusal counting off with
+the store for that reason; G35 and G38 ask for both).
+
+### G42: memory windows fail open
+
+Found by the review of 2026-12-30 (session); read from the code.
+
+**Where.** `stm32u5/slh_memory_ecc.c`: `slh_memory_begin` sets SEIE and DEIE
+(the flags rise only with them set, [H5](hardening.md#h5-memory-check-windows)); `slh_memory_errors` and
+`slh_memory_end` read the flags.
+
+**The issue.** One skipped store of IER at a window's start, or RAMCFG's
+clock off, and the flags never rise: the window reads 0 and the memory
+check sees nothing, for that operation. A laser flip in that window
+(between two faults that agree) is then uncounted.
+
+**What would close it.** The two reads return an error bit unless SEIE and
+DEIE read back set and the clock is on (about 20 B). Not built here: it
+cannot be tested off the device, and a readback that behaves otherwise on
+the part would refuse every signature.
+
+### G43: a count from the idle timer's interrupt
+
+Found by the review of 2026-12-30 (session); the driver not traced.
+
+**Where.** `slh_sign_abort` counts the memory flags a session collected
+([H27](hardening.md#h27-memory-errors-counted-when-a-session-ends)); the benchmark's idle timeout ends sessions from the SysTick
+handler (`idle_expired`, `end_all`), whose comment says no Optiga traffic
+runs there.
+
+**The issue.** In a build with the persistent store, that count writes the
+Optiga's counter from inside the SysTick handler, where the I2C handlers
+cannot run: a failed count (signing refused until a reboot) or a hang.
+Only with a memory error collected in the session that timed out.
+
+**What would close it.** The abort leaves a pending mark; the next
+operation's entry counts it.
 
 ## Cost
 

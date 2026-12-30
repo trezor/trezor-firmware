@@ -91,7 +91,7 @@ so:
 |---|---|---|---|
 | one blind glitch (Li et al.) | [recomputation](recomputation.md) | nothing gets out: a single faulty computation never matches its recomputation | closed |
 | skip the comparison (Bozzato, μ-Glitch) | [verdict words, infective release, copy check, release token](comparison.md) | no single glitch of 1-8 instructions and no pair of one-instruction skips releases (simulated); a third skip still has to beat the [final verification](recomputation.md#the-finished-signature-verified) | closed for 1-2 skips; 3 skips: [3 skips plus a corrupted block](#three-faults-and-a-corrupted-block) |
-| the same random fault in both passes | [shuffles](shuffles.md) | 0.5% of fault pairs land on the same work instead of 88.6%; misses are counted | reduced 175× |
+| the same random fault in both passes | [shuffles](shuffles.md), the levels above a tree's parts hashed twice | about 0.03% of fault pairs land on the same work instead of 88.6% (0 of 1,000 measured); misses are counted | reduced about 3,000× |
 | skip the final verification | [the verification's verdict as two folds](recomputation.md#the-finished-signature-verified) | was **one** skipped instruction (found by the final step's simulation, now fixed): now no glitch of 1-8 instructions and no pair of one-instruction skips sets the release token on a signature that does not verify (simulated) | closed for 1-2 skips |
 | the same deterministic fault in pass 1, pass 2 and the verifier on the WOTS digits or the leaf positions | [both decoded a second way](#deterministic-faults-in-every-computation), a difference counted | six coordinated faults (the fault and a skipped check, in each of the three) | reduced: 3 → 6 faults |
 | **the same deterministic fault in pass 1, pass 2 and the verifier on a root hash** | the lockout, and timing jitter | three one-instruction faults at fixed offsets; see [below](#deterministic-faults-in-every-computation) | **open** |
@@ -158,9 +158,14 @@ refuses (`digits_diff`, `positions_diff`): one bit at a time from the
 message or the encoding, the checksum digits straight from the sum without
 the shift (WOTS) or the sum checked (WOTS+C), the whole index read again
 and walked layer by layer. A repeated fault there now needs a second fault
-in each of the three computations, six in all. Cost: about 0.15 ms per
+in each of the three computations, six in all. (WOTS+C, Bonsai and
+leanSPHINCS, copied the value once into its encoding's input: three faults
+until [H32](hardening.md#h32-the-wotsc-encoding-hashed-again) hashed the accepted encoding again.) Cost: about 0.15 ms per
 signature (estimate), about 300-400 B per signer. The route through the
-root hash stays open:
+root hash took three faults; since [H29](hardening.md#h29-every-level-of-a-shuffled-tree-hashed-twice) each pass makes a root's last
+hash twice and compares (a layer's root below the top, the FORS public
+key, a pruned level's hash), so steps 1 and 3 below each take two faults
+that agree: five in all. The route as it was found:
 
 1. Skip the permutation, or the loop that absorbs the children, in the
    root hash of layer L in pass 1. The root comes out wrong but
@@ -174,7 +179,7 @@ root hash stays open:
 
 What it costs the attacker:
 
-- **Faults**: three one-instruction faults per attempt. Per shot, the
+- **Faults**: three one-instruction faults per attempt then, five now. Per shot, the
   papers measured 12-89% (Wang et al., per Keccak attack and chip) and
   45% (μ-Glitch, a single skip). Per attempt that is 0.2% to 70%.
 - **Timing**: each shot sits a fixed time after a step boundary. The step
