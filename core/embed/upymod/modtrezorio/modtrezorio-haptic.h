@@ -32,10 +32,39 @@ static mp_obj_t mod_trezorio_haptic_set_enabled(mp_obj_t enable) {
 static MP_DEFINE_CONST_FUN_OBJ_1(mod_trezorio_haptic_set_enabled_obj,
                                  mod_trezorio_haptic_set_enabled);
 
+/// def haptic_play(effect: int) -> None:
+///     """
+///     Play a haptic effect with the given number.
+///     """
+static mp_obj_t mod_trezorio_haptic_play(mp_obj_t effect) {
+  haptic_play((int8_t)mp_obj_get_int(effect));
+  return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(mod_trezorio_haptic_play_obj,
+                                 mod_trezorio_haptic_play);
+
+/// def haptic_play_custom(amplitude_pct: int, duration_ms: int) -> None:
+///     """
+///     Play a haptic pulse with the given amplitude (in percent) and duration
+///     (in milliseconds).
+///     """
+static mp_obj_t mod_trezorio_haptic_play_custom(mp_obj_t amplitude_pct,
+                                                mp_obj_t duration_ms) {
+  haptic_play_custom((int8_t)mp_obj_get_int(amplitude_pct),
+                     (uint16_t)mp_obj_get_int(duration_ms));
+  return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_2(mod_trezorio_haptic_play_custom_obj,
+                                 mod_trezorio_haptic_play_custom);
+
 static const mp_rom_map_elem_t mod_trezorio_haptic_globals_table[] = {
     {MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR_haptic)},
     {MP_ROM_QSTR(MP_QSTR_haptic_set_enabled),
      MP_ROM_PTR(&mod_trezorio_haptic_set_enabled_obj)},
+    {MP_ROM_QSTR(MP_QSTR_haptic_play),
+     MP_ROM_PTR(&mod_trezorio_haptic_play_obj)},
+    {MP_ROM_QSTR(MP_QSTR_haptic_play_custom),
+     MP_ROM_PTR(&mod_trezorio_haptic_play_custom_obj)},
 
 };
 static MP_DEFINE_CONST_DICT(mod_trezorio_haptic_globals,
