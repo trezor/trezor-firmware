@@ -80,48 +80,11 @@ static uint32_t step_units(const slh_sign_session *s, unsigned step) {
 #define SINGLE_W 0x3CA5C35Au
 #define CHECKED_W 0xC35AA53Cu
 
-static uint32_t g_faults;  // detections since boot
-
-__attribute__((weak)) void slh_fault_detected(uint32_t count) { (void)count; }
-
-__attribute__((weak)) uint32_t slh_fault_persisted(void) { return 0; }
-
-__attribute__((weak)) bool slh_fault_store_begin(void) { return true; }
-
-__attribute__((weak)) void slh_fault_store_end(void) {}
-
 __attribute__((weak)) void slh_memory_begin(void) {}
 
 __attribute__((weak)) uint32_t slh_memory_errors(void) { return 0; }
 
 __attribute__((weak)) uint32_t slh_memory_end(void) { return 0; }
-
-#if SLH_HARDEN_LOCKOUT
-// 0 while signing is allowed, all ones once a limit is reached: the RAM
-// count against SLH_FAULT_LIMIT and (`store`, SLH_FAULT_STORE) the
-// persistent count against its limit, without a branch (hardening.md H3). Read
-// at begin, at every step and in the final check's verdict and token, so a
-// skipped branch at begin does not unlock the signer; what no check can see
-// is a skipped count itself.
-static uint32_t lockout_word(bool store) {
-  // In 64 bits: in 32, a count with its top bit set (one flipped bit) read
-  // as under the limit.
-  uint32_t w =
-      (uint32_t)((int64_t)((int64_t)SLH_FAULT_LIMIT - 1 - (int64_t)g_faults) >>
-                 63);
-#if SLH_FAULT_STORE
-  if (store) {
-    uint32_t c = slh_fault_persisted();
-    w |= (uint32_t)((int64_t)((int64_t)SLH_FAULT_LIMIT_PERSISTENT - 1 -
-                              (int64_t)c) >>
-                    63);
-  }
-#else
-  (void)store;
-#endif
-  return w;
-}
-#endif
 
 // The memory errors of the signature so far (SLH_MEMORY_CHECK), 0 without
 // the check: the windows of its earlier operations (begin, the steps),
@@ -132,53 +95,10 @@ static uint32_t lockout_word(bool store) {
 #define MEMORY_ERRORS(s) 0u
 #endif
 
-#if SLH_COUNT_REFUSALS
-// A detection marked at the start of every step, cleared by a step that
-// completes or by the detection counted.
-#define PENDING_W 0xA53C5AC3u
-static uint32_t g_pending;
-// Set by the detection a step (or slh_sign_begin) counted, cleared when
-// either starts: each counts at most once, and a glitch on that check can
-// only count twice, never not at all.
-#define COUNTED_W 0x3CA55AC3u
-static uint32_t g_counted;
-#endif
-
-uint32_t slh_fault_count(void) {
-#if SLH_COUNT_REFUSALS
-  return g_faults + (g_pending != 0);
-#else
-  return g_faults;
-#endif
-}
-
-void slh_fault_reset(void) {
-  g_faults = 0;
-#if SLH_COUNT_REFUSALS
-  g_pending = 0;
-  g_counted = 0;
-#endif
-}
-
-// The count lives in RAM, so a reset clears it. It could instead be kept
-// as a persistent detection (written only when a fault is detected, never
-// in normal use) that refuses signing until some other event clears it
-// (not yet specified or agreed; possibly a wipe); slh_fault_detected is
-// the place for that.
-static void fault_detected(void) {
-#if SLH_COUNT_REFUSALS
-  g_pending = 0;                       // this detection is the pending one
-  if (g_counted == COUNTED_W) return;  // this step counted already
-  g_counted = COUNTED_W;
-#endif
-  g_faults++;
-  slh_fault_detected(g_faults);
-}
-
 // Host tests: faults the hash wrapper cannot inject: bit 128 pass 1's
-// derivation of R, bit 256 the lockout's branch at begin, bit 512 the store
-// of pass 2's derivation of R, bit 2048 the top unit's root (computed
-// wrong), bit 32768 the second pass's draw of the FORS order.
+// derivation of R, bit 512 the store of pass 2's derivation of R, bit 2048
+// the top unit's root (computed wrong), bit 32768 the second pass's draw of
+// the FORS order.
 // slh_test_hits: the bits whose hooks acted (a test checks its fault was
 // injected).
 #ifdef SLH_TEST_HOOKS
@@ -433,9 +353,6 @@ static bool steps_digest(slh_sign_session *s, const slh_params *p,
 // agree. Each replays the whole search: a fault that made pass 1 pass over
 // its first acceptable candidate (a valid signature under the next) has to
 // be repeated in both replays.
-//   The R in the caller's buffer is not compared here: a caller may change
-// it between steps, and that is not a fault (hardening.md H6);
-// caller_changed compares it with r1 in the final check.
 // `poison`: this derivation's patterns (r_search). Not inlined: the
 // derivations are separate executions of one copy of the code.
 __attribute__((noinline)) static uint32_t r_replay(const slh_sign_session *s,
@@ -484,16 +401,6 @@ static bool steps_redigest(slh_sign_session *s, slh_sign_pass *ps,
   return in_kept(p, &pos);
 }
 
-// SHA-256 of a message's prefix and bytes: to tell that the caller changed
-// it between the passes.
-__attribute__((unused)) static void msgv_sha(const slh_msgv *mv,
-                                             uint8_t out[32]) {
-  SHA256_CTX c;
-  sha256_Init(&c);
-  sha256_Update(&c, mv->pre, mv->pre_len);
-  sha256_Update(&c, mv->msg, mv->msg_len);
-  sha256_Final(&c, out);
-}
 #endif
 
 bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
@@ -523,19 +430,12 @@ bool slh_sign_begin_pre(slh_sign_session *s, const slh_params *p,
                         slh_sign_steps steps) {
 #if SLH_MEMORY_CHECK
   slh_memory_begin();
-  uint32_t faults = g_faults;
 #endif
   bool ok = begin_body(s, p, vt, key, pre, pre_len, msg, msg_len, opt_rand,
                        top_cache, sig, steps);
 #if SLH_MEMORY_CHECK
   uint32_t e = slh_memory_end();
-  if (ok) {
-    s->mem_err |= e;
-  } else if (e != 0 && g_faults == faults) {
-    // Refused with a memory error in the window: counted here, as no final
-    // check will see it (hardening.md H27).
-    fault_detected();
-  }
+  if (ok) s->mem_err |= e;
 #endif
   return ok;
 }
@@ -548,19 +448,13 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
                        slh_sign_steps steps) {
   memzero(s, sizeof(*s));
   const slh_msgv mv = msgv(pre, pre_len, msg, msg_len);
-#if SLH_COUNT_REFUSALS
-  // A refusal whose count a fault skipped.
-  g_counted = 0;
-  if (g_pending != 0) fault_detected();
-  g_counted = 0;
-#endif
   // The parameter set (hardening.md H24): stored first, then checked as
   // stored, and only the stored pointer used from here on, so that what is
   // checked is what every computation reads (a fault between a check of the
   // argument and its store went unseen: the store's own pointer then made
   // p_inv). Admissible (one of the build's sets, with its digest) and the
   // key's (the digest keygen recorded): a set the key was not made for is
-  // refused and counted. The final check hashes it again.
+  // refused. The final check hashes it again.
   s->p = p;
   p = *(const slh_params *const volatile *)&s->p;
   if (!slh_params_valid(p)) return false;
@@ -570,31 +464,10 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
     for (size_t i = 0; i < sizeof(dg); i++) bad |= dg[i] ^ key->set_digest[i];
     if (bad != 0) {
       memzero(s, sizeof(*s));
-      fault_detected();
       return false;
     }
     memcpy(s->set_digest, key->set_digest, sizeof(s->set_digest));
   }
-#if SLH_HARDEN_LOCKOUT
-  if (g_faults >= SLH_FAULT_LIMIT) {  // too many detected
-#ifdef SLH_TEST_HOOKS
-    if (TEST_SKIP(256)) {  // host tests: this branch skipped
-      TEST_HIT(256);
-    } else
-#endif
-      return false;
-  }
-#endif
-#if SLH_FAULT_STORE
-  // Too many detected since the last wipe (or the store unreadable): read
-  // twice, through two calls, apart from the RAM count's check.
-  if (slh_fault_persisted() >= SLH_FAULT_LIMIT_PERSISTENT) return false;
-#endif
-#if SLH_HARDEN_LOCKOUT
-  // Read again, as a word: one skipped branch above does not let a locked
-  // signer begin (hardening.md H3).
-  if (lockout_word(true) != 0) return false;
-#endif
   // A build that ships a signer can refuse anything but redundant signing.
   if (SLH_REQUIRE_REDUNDANT && !(steps & SLH_STEPS_REDUNDANT)) return false;
   if ((steps & ~(SLH_STEPS_FORS_ONCE | SLH_STEPS_REDUNDANT)) != 0 ||
@@ -611,29 +484,6 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
   }
   s->top_cache = top_cache;
   memcpy(s->pk_root, key->pk_root, n);
-  // The cache as given now: one changed later is the caller's (refused
-  // before the top unit, uncounted), not a fault.
-  if (top_cache != NULL) {
-    sha256_Raw(top_cache, slh_top_cache_bytes(p), s->cache_sha);
-  }
-  // The top cache leads to PK.root before anything is signed: a wrong one
-  // is refused here, uncounted (the caller's), so that a mismatch at the top
-  // unit later, with the cache unchanged (cache_unchanged), is a fault and
-  // counts. Without this a top-unit refusal of pass 1 was never counted: free
-  // tries to calibrate a fault on the layer trees (hardening.md H21, route C).
-  // One top root from the cached leaves a signature (2^live H calls).
-  if (top_cache != NULL) {
-    uint8_t root[SLH_MAX_N];
-    bool good = layer_root(p, &s->hc, p->d - 1, 0, 0, NULL, root, NULL,
-                           top_cache, false) &&
-                memcmp(root, key->pk_root, n) == 0;
-    memzero(root, sizeof(root));
-    if (!good) {
-      memzero(s, sizeof(*s));
-      memzero(sig, n);  // R, written by steps_digest
-      return false;
-    }
-  }
   s->sig = sig;
   s->off = n;
   s->fors_steps = (steps & SLH_STEPS_FORS_ONCE) ? 1 : p->k;
@@ -644,9 +494,6 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
     s->redundant = true;
     s->steps = (uint16_t)(2 * s->pass_steps);
     s->mv = mv;
-#if !SLH_COUNT_REFUSALS
-    msgv_sha(&mv, s->msg_sha);  // to tell a changed message
-#endif
 #if SLH_R_TWICE
     // What pass 2 derives R again from.
     memcpy(s->r_sk_prf, key->sk_prf, sizeof(s->r_sk_prf));
@@ -672,7 +519,6 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
   // No order until one is drawn: see the switch to pass 2.
   memset(s->fors_perm, 0xFF, sizeof(s->fors_perm));
   if (!shuffle(s->fors_perm, p->k)) {  // the first pass's order
-    fault_detected();
     memzero(s, sizeof(*s));
     memzero(sig, n);  // R, written by steps_digest (hardening.md H12)
     return false;
@@ -692,7 +538,7 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
 
 // Layer j's tree and leaf, read from the pass's own digest each time (not
 // kept: a fault on the digest changes them in that pass alone), and read a
-// second way (positions_diff): a difference is counted and refuses.
+// second way (positions_diff): a difference refuses.
 static bool pass_pos(const slh_params *p, const slh_sign_pass *ps, unsigned j,
                      uint64_t *tree, uint32_t *leaf) {
   positions pos;
@@ -701,7 +547,6 @@ static bool pass_pos(const slh_params *p, const slh_sign_pass *ps, unsigned j,
   *leaf = pos.leaf[j];
 #if SLH_DECODE_TWICE
   if (positions_diff(p, ps->digest, &pos) != 0) {
-    fault_detected();
     return false;
   }
 #endif
@@ -794,7 +639,6 @@ static bool fors_unit(slh_sign_session *s, slh_sign_pass *ps, unsigned i,
     memzero(again, sizeof(again));
     ps->node[0] ^= (uint8_t)d;  // by value too, past a skipped branch
     if (d != 0) {
-      fault_detected();
       return false;
     }
 #endif
@@ -836,19 +680,6 @@ static size_t unit_place(const slh_sign_session *s, unsigned u) {
   return s->off;
 }
 
-// Whether the top cache is the one begin hashed; a different one marks the
-// session changed by its caller (its refusal uncounted). Checked before the
-// top layer's unit is computed, never after a mismatch.
-static bool cache_unchanged(slh_sign_session *s) {
-  if (s->top_cache == NULL) return true;
-  uint8_t d[32];
-  sha256_Raw(s->top_cache, slh_top_cache_bytes(s->p), d);
-  bool same = memcmp(d, s->cache_sha, sizeof(d)) == 0;
-  memzero(d, sizeof(d));
-  if (!same) s->changed = true;
-  return same;
-}
-
 // The pass's next unit into out (at most room bytes), its length in *len.
 // Not inlined: each pass loads the parameters and its count itself, so
 // one faulted load or register cannot steer both passes alike.
@@ -868,7 +699,6 @@ __attribute__((noinline)) static bool unit(slh_sign_session *s,
     // Each tree once per pass, and only the signature's: a faulted order
     // fails before it computes or writes anything.
     if (t >= p->k || ((ps->fors_done >> t) & 1u)) {
-      fault_detected();
       return false;
     }
     ps->fors_done |= (uint32_t)1 << t;
@@ -892,7 +722,6 @@ __attribute__((noinline)) static bool unit(slh_sign_session *s,
                       true);
   // The top layer: its path (from the cache, or rebuilt) is released only
   // if it leads to PK.root, so a wrong cached node never leaves.
-  if (!cache_unchanged(s)) return false;
   uint8_t path[SLH_MAX_TREE_H * SLH_MAX_N];
   bool built = layer_root(p, &s->hc, j, tree, leaf, path, ps->node, NULL,
                           s->top_cache, true);
@@ -904,10 +733,6 @@ __attribute__((noinline)) static bool unit(slh_sign_session *s,
 #endif
   bool ok = built && memcmp(ps->node, s->pk_root, p->n) == 0;
   if (ok) memcpy(auth, path, (size_t)p->height[j] * p->n);
-  // A mismatch is a fault: the cache led to PK.root at begin and is
-  // unchanged since (without a cache the tree is the key's), so only a
-  // fault makes the root differ now. A failed build counted itself.
-  if (built && !ok) fault_detected();
   memzero(path, sizeof(path));
   return ok;
 }
@@ -978,10 +803,6 @@ static bool single_confirmed(const slh_sign_session *s) {
 // Recomputation with per-root comparison: Genet's two passes (TCHES 2023),
 // each unit's root compared before release (Castelnovi, Martinelli, Prest
 // 2018; BIP 363).
-#if !SLH_COUNT_REFUSALS
-static bool msg_unchanged(const slh_sign_session *s);
-#endif
-
 // A unit of either pass through the unit buffer. The first pass keeps its
 // digest; the second compares its own with it (the verdict a word, checked
 // twice; the bytes infected by any difference) and only then writes the
@@ -998,10 +819,8 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
   // A faulted FORS order indexes no digest and places no byte outside the
   // signature.
   if ((u < p->k && id >= p->k) || place > total) {
-    fault_detected();
     return false;
   }
-  uint32_t faults = g_faults;  // one fault, counted once
   size_t l = 0;
   bool ok;
   JITTER(&s->hc, SLH_JITTER_UNIT_BITS);
@@ -1025,9 +844,6 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
         memcpy(s->unit_sha[id], h, DIGEST_LEN);  // its first bytes are kept
         s->off += l;
       }
-#if !SLH_COUNT_REFUSALS
-      if (!ok && g_faults == faults) fault_detected();
-#endif
       memzero(h, sizeof(h));
     }
     memzero(s->unit_buf, sizeof(s->unit_buf));
@@ -1052,7 +868,6 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
   // load of the literal, made all three agree on a faulty unit.
   static const volatile uint32_t ok_word = OK_WORD;
   volatile uint32_t w2 = w;  // checked again, from memory
-  bool copy_bad = false;
   ok = ok && w == OK_WORD;
   if (ok && w2 == ok_word) {
     uint8_t *dst = s->sig + place;
@@ -1066,7 +881,6 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
     if (agree_word(hc2, s->unit_sha[id]) + miss_c != ok_word) {
       memzero(dst, l);
       ok = false;
-      copy_bad = true;
     }
     memzero(hc2, sizeof(hc2));
 #endif
@@ -1074,22 +888,6 @@ static bool run_unit_checked(slh_sign_session *s, size_t room) {
   } else {
     ok = false;
   }
-  // A message the caller changed between the passes is not a fault; a copy
-  // that differs from what was compared always is.
-#if SLH_COUNT_REFUSALS
-  // A copy that differs from what was compared; any other refusal the step
-  // counts.
-  if (!ok && g_faults == faults && copy_bad) fault_detected();
-#else
-  // Every mismatch counts but where the caller changed what the unit reads
-  // (its top cache), told before the unit was computed; pass 2 does not
-  // read the message (its digest was derived at the switch, after the
-  // message was checked).
-  if (!ok && g_faults == faults &&
-      (copy_bad || ((w != OK_WORD || w2 != ok_word) && !s->changed))) {
-    fault_detected();
-  }
-#endif
   memzero(s->unit_buf, sizeof(s->unit_buf));
   memzero(h, sizeof(h));
   return ok;
@@ -1108,7 +906,6 @@ static bool run_unit(slh_sign_session *s) {
   // unchecked path at all.
   if (s->mode_w != SINGLE_W) return run_unit_checked(s, total - s->off);
   if (SLH_REQUIRE_REDUNDANT || !single_confirmed(s)) {
-    fault_detected();
     return false;
   }
 #endif
@@ -1116,7 +913,6 @@ static bool run_unit(slh_sign_session *s) {
   // A shuffled FORS tree goes to its place: the room is counted from there.
   size_t place = unit_place(s, s->a.unit);
   if (place > total) {
-    fault_detected();
     return false;
   }
   if (!unit(s, &s->a, s->sig + place, total - place, &l)) {
@@ -1127,47 +923,6 @@ static bool run_unit(slh_sign_session *s) {
 }
 
 #if SLH_HAVE_REDUNDANT
-#if !SLH_COUNT_REFUSALS
-// Whether the caller's message is still the one begin hashed.
-static bool msg_unchanged(const slh_sign_session *s) {
-  uint8_t d[32];
-  msgv_sha(&s->mv, d);
-  bool same = memcmp(d, s->msg_sha, sizeof(d)) == 0;
-  memzero(d, sizeof(d));
-  return same;
-}
-#endif
-
-#if !SLH_COUNT_REFUSALS
-// Whether the caller changed what it was given or holds (hardening.md H6): the
-// message, R or a released unit in its buffer against pass 1's digests: a
-// refusal it causes is the caller's, uncounted.
-static bool caller_changed(slh_sign_session *s) {
-  const slh_params *p = s->p;
-  size_t n = p->n;
-  bool changed = !msg_unchanged(s);
-  uint8_t r[SLH_MAX_N];
-  memcpy(r, s->sig, n);
-  changed |= memcmp(r, s->r, n) != 0;
-  memzero(r, sizeof(r));
-  size_t place = n;
-  for (unsigned id = 0; id < p->k + p->d; id++) {
-    size_t l = unit_bytes(p, id);
-    memcpy(s->unit_buf, s->sig + place, l);
-    uint8_t h[32];
-    uint32_t miss = MISS_UNSET;
-    memset(h, UNSET_COPY, sizeof(h));
-    unit_digest(id, 0, s->unit_buf, l, h, &miss);
-    changed |= agree_word(h, s->unit_sha[id]) + miss != OK_WORD;
-    memzero(h, sizeof(h));
-    place += l;
-  }
-  memzero(s->unit_buf, sizeof(s->unit_buf));
-  if (changed) s->changed = true;
-  return changed;
-}
-#endif
-
 // 0 when the set the session signed with, hashed again now through the
 // session's pointer, is the key's (the digest begin copied from the key),
 // else nonzero (hardening.md H24): checked where the set was used, not only
@@ -1187,46 +942,23 @@ static bool final_check(slh_sign_session *s) {
   (void)p;
   // The set, hashed again (set_word); a difference is a fault.
   uint32_t sw = set_word(s);
-  // One fault, counted once.
-  uint32_t faults = g_faults;
-  (void)faults;
   // The verdict's terms are ORed into one error word, then added to
   // OK_WORD once: summed, two of them cancelled (a corrected memory error,
   // 1, plus R's difference, all ones, is 0), and a signature under a
   // faulted R was released. An error word is 0 only if every term is.
-  // What only a fault changes, never the caller: the second pass's count
-  // and length, a memory error, R as derived twice. Counted before the
-  // caller's changes are told, so none of them ends as an uncounted
-  // refusal (hardening.md H5: that would be a free probe).
+  // The second pass's count and length, a memory error, R as derived twice.
   uint32_t me = MEMORY_ERRORS(s);
   uint32_t e = (uint32_t)(s->a.unit ^ (uint16_t)(p->k + p->d)) |
                (uint32_t)(s->off ^ slh_sig_bytes(p)) | me | sw;
 #if SLH_R_TWICE
   e |= s->r_diff;  // R as derived twice
 #endif
-#if !SLH_COUNT_REFUSALS
-  if (e != 0) fault_detected();
-  // The caller's changes, told next: refused, uncounted.
-  if (caller_changed(s)) return false;
-#endif
 #if SLH_R_THRICE
-  // R derived a third time, its search replayed (r_replay). It reads the
-  // message, so it comes after the caller's changes were told: a difference
-  // now is a fault, counted below, and enters the release key.
-  uint32_t r3 = r_replay(s, s->r, 0x63B49Cu);
-  e |= r3;
-#else
-  uint32_t r3 = 0;
+  // R derived a third time, its search replayed (r_replay).
+  e |= r_replay(s, s->r, 0x63B49Cu);
 #endif
-  (void)r3;
-#if SLH_HARDEN_LOCKOUT
-  e |= lockout_word(true);  // still under the limits, the store read again
-#endif
-  // The memory errors again, after the slow part (the caller's changes,
-  // the store): an error raised there is a fault too, counted below, not
-  // only a spoiled token (an uncounted refusal: hardening.md H5).
-  uint32_t me2 = MEMORY_ERRORS(s);
-  e |= me2;
+  // The memory errors again, after the slow part.
+  e |= MEMORY_ERRORS(s);
   uint32_t w = OK_WORD + e;
   // The second check compares with OK_WORD read from memory (as in
   // run_unit_checked: as a literal the optimizer compared it with the
@@ -1234,12 +966,6 @@ static bool final_check(slh_sign_session *s) {
   static const volatile uint32_t ok_word = OK_WORD;
   volatile uint32_t w2 = w;
   bool ok = w == OK_WORD && units_done(s, &s->a) && w2 == ok_word;
-#if !SLH_COUNT_REFUSALS
-  // Every unit agreed with its first pass, and R's third derivation
-  // differs or memory flipped while it was checked: a fault (with
-  // SLH_COUNT_REFUSALS the step counts it), once.
-  if ((me2 | r3) != 0 && g_faults == faults) fault_detected();
-#endif
   if (ok) {  // the token, gated by value as well
     s->checked_w = token_word(w2, 0, 0, MEMORY_ERRORS(s));
   }
@@ -1247,54 +973,23 @@ static bool final_check(slh_sign_session *s) {
 }
 #endif
 
-// A refusal of a started session: counted (once per step).
-#if SLH_COUNT_REFUSALS
-#define REFUSED() fault_detected()
-#else
-#define REFUSED() ((void)0)
-#endif
-
 static int step_body(slh_sign_session *s);
 
 int slh_sign_step(slh_sign_session *s) {
 #if SLH_MEMORY_CHECK
   slh_memory_begin();
-  uint32_t faults = g_faults;
-  // What the earlier windows saw: a step that ends the session zeroes it.
-  uint32_t before = s->active ? s->mem_err : 0;
 #endif
   int r = step_body(s);
 #if SLH_MEMORY_CHECK
-  uint32_t e = slh_memory_end() | before;
-  if (s->active) {
-    s->mem_err |= e;
-  } else if (e != 0 && g_faults == faults) {
-    // The step ended the session with a memory error in its window, and
-    // counted nothing for it: counted here (hardening.md H27). It was
-    // dropped with the session: a double-bit flip made at the same step
-    // boundary in both passes was never counted.
-    fault_detected();
-  }
+  uint32_t e = slh_memory_end();
+  if (s->active) s->mem_err |= e;
 #endif
   return r;
 }
 
 static int step_body(slh_sign_session *s) {
   if (!s->active) return -1;
-#if SLH_HARDEN_LOCKOUT
-  // The lockout read at every step too (hardening.md H3): reached since begin
-  // (by this session's or another's detection), the session ends,
-  // uncounted (the detections were counted).
-  if (lockout_word(false) != 0) {
-    if (s->sig != NULL && session_intact(s)) {
-      memzero(s->sig, slh_sig_bytes(s->p));
-    }
-    memzero(s, sizeof(*s));
-    return -1;
-  }
-#endif
   if (!session_intact(s)) {
-    fault_detected();
     // Wiped only through pointers that are still the ones begin set: a
     // flipped sig would zero memory elsewhere.
     if (s->sig != NULL && ((uintptr_t)s->p ^ s->p_inv) == UINTPTR_MAX &&
@@ -1305,10 +1000,6 @@ static int step_body(slh_sign_session *s) {
     return -1;
   }
   const slh_params *p = s->p;
-#if SLH_COUNT_REFUSALS
-  g_counted = 0;
-  g_pending = PENDING_W;  // cleared only by a step that completes
-#endif
   unsigned step = s->step;
   bool ok = true;
 #if SLH_HAVE_REDUNDANT
@@ -1323,7 +1014,6 @@ static int step_body(slh_sign_session *s) {
     ok = run_unit(s);
   }
   if (!ok) {
-    REFUSED();
     memzero(s->sig, slh_sig_bytes(p));
     memzero(s, sizeof(*s));
     return -1;
@@ -1332,7 +1022,6 @@ static int step_body(slh_sign_session *s) {
   s->step++;
 #if SLH_HAVE_REDUNDANT
   if (s->mode_w == REDUNDANT_W && s->step == s->steps && !final_check(s)) {
-    REFUSED();
     memzero(s->sig, slh_sig_bytes(p));
     memzero(s, sizeof(*s));
     return -1;
@@ -1371,24 +1060,9 @@ static int step_body(slh_sign_session *s) {
       drawn = shuffle(s->fors_perm, p->k);  // the second pass's own order
     TEST_ORDER(1, s->fors_perm, p->k);
 #endif
-#if !SLH_COUNT_REFUSALS
-    // The message checked before pass 2 derives anything from it (hardening.md
-    // H4): changed, the caller's doing, refused uncounted; unchanged, every
-    // difference after this is a fault.
-    if (!msg_unchanged(s)) {
-      memzero(s->sig, slh_sig_bytes(p));
-      memzero(s, sizeof(*s));
-      return -1;
-    }
-#endif
     bool again =
         drawn && first_done && steps_redigest(s, &s->a, r, s->pk_root, &s->mv);
     if (!again) {
-#if SLH_COUNT_REFUSALS
-      REFUSED();
-#else
-      fault_detected();
-#endif
       memzero(s->sig, slh_sig_bytes(p));
       memzero(s, sizeof(*s));
       return -1;
@@ -1402,9 +1076,6 @@ static int step_body(slh_sign_session *s) {
 #endif
     s->off = p->n;
   }
-#endif
-#if SLH_COUNT_REFUSALS
-  g_pending = 0;  // the step completed
 #endif
   return s->step < s->steps ? 1 : 0;
 }
@@ -1421,23 +1092,11 @@ size_t slh_sign_finish(slh_sign_session *s) {
 #endif
   // The caller's buffer holds only what the steps released, and its
   // pointer may be stale by now: an unfinished signature is not wiped here.
-#if SLH_COUNT_REFUSALS
-  // Finished before its last step (slh_sign_abort cancels): a refusal.
-  if (!done && s->active) {
-    g_counted = 0;
-    fault_detected();
-  }
-#elif SLH_MEMORY_CHECK
-  // Finished early with memory errors collected (hardening.md H27).
-  if (!done && s->active && s->mem_err != 0) fault_detected();
-#endif
 #if SLH_MEMORY_CHECK
-  // Done, with a memory error raised after the final check (the release
-  // runs in the last step, after it; the last window closed later): counted
-  // and refused, as the released bytes may be wrong (hardening.md H27). A
+  // Done, with a memory error raised after the final check (the last
+  // window closed later): refused, as the released bytes may be wrong. A
   // flag present at the final check already refused there.
   if (done && s->active && s->mem_err != 0) {
-    fault_detected();
     done = false;
     memzero(s->sig, slh_sig_bytes(s->p));
   }
@@ -1450,14 +1109,7 @@ size_t slh_sign_finish(slh_sign_session *s) {
   return len;
 }
 
-void slh_sign_abort(slh_sign_session *s) {
-#if SLH_MEMORY_CHECK
-  // Memory errors the session collected and no final check will count
-  // (hardening.md H27).
-  if (s->active && s->mem_err != 0) fault_detected();
-#endif
-  memzero(s, sizeof(*s));
-}
+void slh_sign_abort(slh_sign_session *s) { memzero(s, sizeof(*s)); }
 
 bool slh_sign_set_output(slh_sign_session *s, uint8_t *sig) {
   if (!s->active) return false;

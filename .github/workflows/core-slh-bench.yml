@@ -109,7 +109,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      SLH_DEFINES_SECURE: SLH_COUNT_REFUSALS=1 SLH_SMALL=1
+      SLH_DEFINES_SECURE: SLH_SMALL=1
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:
@@ -159,7 +159,7 @@ jobs:
           - {model: T3T1, world: kernel, args: "--bootloader-devel"}
           - {model: T3W1, world: secmon, args: "--bootloader-devel"}
     env:
-      SLH_DEFINES_SECURE: SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1 SLH_SMALL=1
+      SLH_DEFINES_SECURE: SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1 SLH_SMALL=1
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:
@@ -287,10 +287,6 @@ jobs:
         with:
           nix-dev-shell: default
       - name: Build per feature
-        # CI's setting for every build: SLH_COUNT_REFUSALS on (its row turns
-        # it off).
-        env:
-          SLH_DEFINES: SLH_COUNT_REFUSALS=1
         # `python`, not the script path: uv runs a script under core/tools in
         # that project's own environment, whose trezorlib lacks slhdsa, and
         # the builds' headertool fails there. pipefail: a failing build fails
@@ -343,7 +339,7 @@ jobs:
       # each benchmark call has its own (SLH_BENCH_TIMEOUT, 2 h), the job 12 h.
       PYTEST_TIMEOUT: 0
       SLH_BENCH_TIMEOUT: 7200
-      SLH_DEFINES_SECURE: ${{ inputs.slh_defines_secure || 'SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1 SLH_COUNT_REFUSALS=1' }}
+      SLH_DEFINES_SECURE: ${{ inputs.slh_defines_secure || 'SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1' }}
       SLH_DEFINES: ${{ inputs.slh_defines }}
       BENCH_OPS: ${{ inputs.benchmarks || 'keygen,sign,sign-cached,sign-redundant-progress,sign-cached-redundant-progress,verify,known-answers' }}
       BENCH_SETS: ${{ inputs.sets || '128s,shrincs,bonsai,leansphincs160' }}

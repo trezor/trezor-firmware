@@ -24,13 +24,10 @@ SIGN_REF_SRCS := ref_sign.c $(REF)/address.c $(REF)/fors.c \
 	$(REF)/wots.c $(REF)/wotsx1.c
 PYTHON ?= python3
 
-test: test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_fault_store test_shrincs \
+test: test_slh_hash test_slh_sign test_shrincs \
 		test_shrincs_only test_secure_bench profiles production
 	./test_slh_hash | $(PYTHON) check_slh_hash.py
 	./test_slh_sign
-	./test_slh_sign_count fault
-	./test_slh_sign_store store
-	./test_fault_store
 	./test_shrincs
 	./test_shrincs_only x
 	./test_secure_bench
@@ -40,21 +37,6 @@ ref_sign.o: $(SIGN_REF_SRCS)
 
 test_slh_sign: $(SIGN_SRCS) ref_sign.o ../inc/sec/slh_sign.h
 	$(CC) $(CFLAGS) -o $@ $(filter %.c,$(SIGN_SRCS)) ref_sign.o
-
-# The Optiga store itself (slh_fault_store_optiga.c) against a model of the
-# Optiga's counter and data object (fake_inc/: its runtime and commands).
-test_fault_store: ../slh_fault_store_optiga.c test_fault_store.c fake_inc/sec/optiga_commands.h
-	$(CC) $(CFLAGS) -DSLH_FAULT_STORE=1 -Ifake_inc -o $@ ../slh_fault_store_optiga.c test_fault_store.c
-
-# SLH_FAULT_STORE=1: the count kept across reboots (a simulated store).
-test_slh_sign_store: $(SIGN_SRCS) ref_sign.o ../inc/sec/slh_sign.h
-	$(CC) $(CFLAGS) -DSLH_FAULT_STORE=1 -o $@ $(filter %.c,$(SIGN_SRCS)) \
-		ref_sign.o
-
-# SLH_COUNT_REFUSALS=1: every refusal of a started session counted.
-test_slh_sign_count: $(SIGN_SRCS) ref_sign.o ../inc/sec/slh_sign.h
-	$(CC) $(CFLAGS) -DSLH_COUNT_REFUSALS=1 -o $@ $(filter %.c,$(SIGN_SRCS)) \
-		ref_sign.o
 
 ref.o: $(REF_SRCS)
 	$(CC) $(REF_CFLAGS) -r -nostdlib -o $@ $(REF_SRCS)
@@ -169,7 +151,7 @@ cost_unicorn:
 	$(UV) run --no-project --with 'unicorn>=2.1,<2.2' --with pyelftools python -I cost_unicorn.py $(ELF) $(COST_ARGS)
 
 clean:
-	rm -f test_fault_store test_slh_production slip27_keygen slip28_vectors.json slip28_vectors.md tip899_sign tip899_vectors.json tip899_vectors.md tip899_vectors.txt test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_steps_fuzz test_bonsai test_leansphincs160 bonsai_kat.txt leansphincs160_vectors.txt acvp_vectors.txt ref.o ref_sign.o
+	rm -f test_slh_production slip27_keygen slip28_vectors.json slip28_vectors.md tip899_sign tip899_vectors.json tip899_vectors.md tip899_vectors.txt test_slh_hash test_slh_sign test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_steps_fuzz test_bonsai test_leansphincs160 bonsai_kat.txt leansphincs160_vectors.txt acvp_vectors.txt ref.o ref_sign.o
 
 # The build switches (slh_config.h, slh_hash_sha2_hw.c) on the secure
 # entry point: every combination must give the same known answers.
@@ -182,9 +164,6 @@ SWITCHES := \
 	"$(SECURE_PROFILE)" \
 	"$(SECURE_PROFILE) -DSLH_HAVE_LEANSPHINCS160=1 -DSLH_HAVE_BONSAI=1 -DSLH_HASH_KECCAK=1" \
 	"-DSLH_RANDOM_DELAYS=1" \
-	"-DSLH_COUNT_REFUSALS=1" \
-	"$(SECURE_PROFILE) -DSLH_COUNT_REFUSALS=1" \
-	"$(SECURE_PROFILE) -DSLH_FAULT_STORE=1" \
 	"-DSLH_SHUFFLE_LEAVES=0" \
 	"-DSLH_SHUFFLE_CHAINS=0" \
 	"$(SECURE_PROFILE) -DSLH_HAVE_BONSAI=1" \
@@ -194,7 +173,6 @@ SWITCHES := \
 	"-DSLH_HARDEN_COUNTS=0" \
 	"-DSLH_HARDEN_COPY=0" \
 	"-DSLH_HARDEN_POISON=0" \
-	"-DSLH_HARDEN_LOCKOUT=0" \
 	"-DSLH_DECODE_TWICE=0" \
 	"-DSLH_MEMORY_CHECK=0" \
 	"-DSLH_R_TWICE=0" \
@@ -229,7 +207,7 @@ production: test_slh_production
 	    | grep -q "sign redundantly only" || { echo "PRODUCTION=1 $$sw: built"; exit 1; }; \
 	  echo "PRODUCTION=1 $$sw: refused at build time, ok"; \
 	done
-	@$(CC) $(CFLAGS) -DPRODUCTION=1 -Ifake_inc -fsyntax-only ../bench/slh_secure_bench.c 2>&1 \
+	@$(CC) $(CFLAGS) -DPRODUCTION=1 -fsyntax-only ../bench/slh_secure_bench.c 2>&1 \
 	  | grep -q "not for production builds" || { echo "PRODUCTION=1 with the benchmark interface: built"; exit 1; }
 	@echo "PRODUCTION=1 with the benchmark interface: refused at build time, ok"
 
@@ -254,4 +232,4 @@ slip28: slip27_keygen
 	$(PYTHON) slip28_vectors.py --markdown slip28_vectors.md \
 		$(foreach v,$(SLIP27_VECTORS),--check-slip27 $(v)) > slip28_vectors.json
 
-.PHONY: test_fault_store_run stack_scrub_unicorn cost_unicorn test slip28 tip899 acvp bonsai leansphincs160 official vectors profiles switches clean production
+.PHONY: stack_scrub_unicorn cost_unicorn test slip28 tip899 acvp bonsai leansphincs160 official vectors profiles switches clean production

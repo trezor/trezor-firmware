@@ -175,8 +175,8 @@
 // run the same instructions on the same inputs at two known moments (begin
 // and the switch to pass 2): the same skip in both (the message's
 // absorption, one block's compression, the peripheral's word load) makes
-// them agree on an R that no longer depends on the message; the signature
-// verifies and nothing is counted (two faults a signature; gaps.md G33).
+// them agree on an R that no longer depends on the message, and the
+// signature verifies (two faults a signature; gaps.md G33).
 // The final check derives R once more, from fresh state, and replays its
 // search from candidate 0: the first acceptable candidate must be the one
 // pass 1 took, its R the one both passes signed with, and its digest the
@@ -212,26 +212,19 @@
 //   signature on the device, never a computation: the unit worth releasing
 //   (a one-time key's second signature, another FORS secret) holds values
 //   the attacker does not have, so its digest cannot be worked out ahead
-//   and no fault or message chosen for it; and a miss is a refusal, which
-//   the lockout counts (SLH_FAULT_LIMIT a boot). It is no collision search
-//   either: the stored digest is one given value, not one of a pair to be
-//   found. The same fault in both passes agrees at any length: the shuffles
-//   and the delays are there for that, not the digest. Reviewed
-//   independently (2026-12-23): no route found on which 8 bytes give more
-//   than 2^-64 a try.
+//   and no fault or message chosen for it; and a miss is a refusal. It is
+//   no collision search either: the stored digest is one given value, not
+//   one of a pair to be found. The same fault in both passes agrees at any
+//   length. Reviewed independently (2026-12-23): no route found on which 8
+//   bytes give more than 2^-64 a try.
 //   4 bytes is possible, and the range below takes it: a try is still a
 //   fault on the device, and 2^-32 a try is one release in about 136 years
 //   of nothing but faulted signatures at one a second (128s takes seven).
 //   Not recommended: that is near 1% a year against one device
-//   from single faults, where 8 bytes leave 2^-39; the lockout does not
-//   close the gap, as it counts a boot's refusals and a reset starts it
-//   again (the persistent count, SLH_FAULT_STORE, would: 10 tries a wipe);
-//   and it saves only 4 more bytes an entry (220 B of the 1,760). No
-//   production build compiles with fewer than 8.
-//   32 keeps every byte (the signer before this switch).
-// The digests that are not per unit (msg_sha, the signature recomputation's
-// first) stay 32 bytes: 64 B a session, and the message is the caller's
-// choice, where 8 bytes of a digest can be made to collide (2^32 work).
+//   from single faults, where 8 bytes leave 2^-39; and it saves only 4 more
+//   bytes an entry (220 B of the 1,760). No production build compiles with
+//   fewer than 8.
+//   32 keeps every byte.
 #ifndef SLH_UNIT_SHA_LEN
 #define SLH_UNIT_SHA_LEN 8
 #endif
@@ -245,8 +238,7 @@
 // Comparison hardening against a second fault that skips a computation or
 // the comparison: poison, unit counts, the verdict as a word checked twice,
 // release through an infective computation keyed with a per-signature nonce
-// (Gierlichs, Schmidt, Tunstall 2012), copy check, release token, and a
-// lockout after SLH_FAULT_LIMIT detected faults.
+// (Gierlichs, Schmidt, Tunstall 2012), copy check, release token.
 #ifndef SLH_FAULT_HARDENING
 #define SLH_FAULT_HARDENING 1
 #endif
@@ -255,7 +247,6 @@
 //   SLH_HARDEN_COUNTS   unit counts and lengths folded into the verdict word
 //   SLH_HARDEN_COPY     the released bytes hashed again after the copy
 //   SLH_HARDEN_POISON   the buffer poisoned before the second computation
-//   SLH_HARDEN_LOCKOUT  signing refused after SLH_FAULT_LIMIT detections
 // The verdict as a word read twice and the release token are always on.
 #ifndef SLH_HARDEN_INFECT
 #define SLH_HARDEN_INFECT SLH_FAULT_HARDENING
@@ -269,15 +260,9 @@
 #ifndef SLH_HARDEN_POISON
 #define SLH_HARDEN_POISON SLH_FAULT_HARDENING
 #endif
-#ifndef SLH_HARDEN_LOCKOUT
-#define SLH_HARDEN_LOCKOUT SLH_FAULT_HARDENING
-#endif
-#ifndef SLH_FAULT_LIMIT
-#define SLH_FAULT_LIMIT 3
-#endif
 // The WOTS digits and the leaf positions decoded a second, different way
 // in the signer (digits_diff, positions_diff, in slh_sign.c); a difference
-// refuses and counts. They are derived at a fixed point of each unit in
+// refuses. They are derived at a fixed point of each unit in
 // both passes, so a fault whose result depends only on its inputs (a
 // skipped shift, a skipped store) repeats in both and the passes agree;
 // with this each pass needs a second fault
@@ -288,50 +273,10 @@
 #endif
 // The platform's memory-error flags read over each redundant signature
 // (slh_memory_begin, slh_memory_errors: SRAM2's ECC on the STM32U5); an
-// error refuses and counts. A double-bit laser flip that ECC detects but
+// error refuses. A double-bit laser flip that ECC detects but
 // nothing reported went into the signature.
 #ifndef SLH_MEMORY_CHECK
 #define SLH_MEMORY_CHECK 1
-#endif
-// Every refusal of a started signing session counts toward the lockout,
-// fail-closed. Each step first marks a detection pending, cleared only by
-// a step that completes; a refusal counts it at once, and one whose count
-// a fault skipped is counted by the next slh_sign_begin; an unfinished
-// session counts at slh_sign_finish. No exemption: off, a mismatch the code
-// can blame on the caller (a message changed between the passes, a wrong
-// top cache) is not counted, and one more fault (fault simulation: 7% of
-// single glitches, 14% of register bit flips) can make a detection look
-// like it, a refusal the lockout never sees. On, it trusts the callers (the
-// kernel, the coreapp) not to change the message or the top cache during a
-// signature: that counts too. The top cache is checked against PK.root in
-// slh_sign_begin (a wrong one refused there, not counted). +108 B (T3W1
-// secmon, CI's default schemes), 8 B of RAM. Off by default: a decision
-// for production (docs/core/misc/slh-countermeasures/lockout.md).
-#ifndef SLH_COUNT_REFUSALS
-#define SLH_COUNT_REFUSALS 0
-#endif
-// The detections kept across resets: every detection is counted in a
-// persistent store (the Optiga's monotonic counter 0xE123 where the signer
-// runs with it, slh_fault_store_optiga.c) before the refusal returns, and
-// slh_sign_begin refuses once the store holds SLH_FAULT_LIMIT_PERSISTENT;
-// a wipe resets it (storage_wiped_hook). Fails closed: a count the store
-// cannot read, or a detection it could not count, refuses signing until
-// the next wipe or reboot. The RAM limit (SLH_FAULT_LIMIT, per boot) stays.
-// Off by default: a decision for production, with the counter's access
-// conditions provisioned as the PIN counters' are.
-#ifndef SLH_FAULT_STORE
-#define SLH_FAULT_STORE 0
-#endif
-#ifndef SLH_FAULT_LIMIT_PERSISTENT
-#define SLH_FAULT_LIMIT_PERSISTENT 10
-#endif
-#if SLH_FAULT_STORE && !SLH_HARDEN_LOCKOUT
-#error "SLH_FAULT_STORE keeps the lockout's count (SLH_HARDEN_LOCKOUT)"
-#endif
-#if SLH_COUNT_REFUSALS && !SLH_HARDEN_LOCKOUT
-// Counting is for the lockout: without it, there is nothing to count for.
-#undef SLH_COUNT_REFUSALS
-#define SLH_COUNT_REFUSALS 0
 #endif
 
 // Shuffling: a fresh random order every pass, so the same fault at the same

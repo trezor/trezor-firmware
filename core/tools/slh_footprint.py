@@ -138,16 +138,6 @@ BUILT_IN = (
     ),
     ("copy", "  copy check (the released bytes hashed again)", "SLH_HARDEN_COPY=0"),
     (
-        "lockout",
-        "  lockout after SLH_FAULT_LIMIT detections",
-        "SLH_HARDEN_LOCKOUT=0",
-    ),
-    (
-        "count_refusals",
-        "  every refusal counted (SLH_COUNT_REFUSALS; on in CI, off by default)",
-        "SLH_COUNT_REFUSALS=0",
-    ),
-    (
         "shuffles",
         "shuffles per pass, all of them",
         "SLH_SHUFFLE_FORS=0 SLH_SHUFFLE_WOTS=0 SLH_SHUFFLE_LEAVES=0 "
@@ -208,11 +198,6 @@ OPTIONAL = (
         "r_twice_only",
         "  without the final check's derivation (SLH_R_THRICE=0)",
         "SLH_R_TWICE=1 SLH_R_THRICE=0",
-    ),
-    (
-        "fault_store",
-        "detections kept in the Optiga, refused at 10 until a wipe",
-        "SLH_FAULT_STORE=1",
     ),
 )
 HARNESS = r"slh_(?:secure_bench|bench)"

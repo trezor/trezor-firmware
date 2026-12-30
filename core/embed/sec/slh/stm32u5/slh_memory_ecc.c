@@ -37,11 +37,10 @@
 // used: it holds until reset). Between the signer's operations nothing is
 // seen, and nothing there can clear what a window saw (the session keeps
 // it). Inside a window only the signer and secure code run on SRAM2 (the
-// non-secure world cannot reach it), so a corrected single error counts
-// too: its natural rate is far below one in a window, and uncounted it
-// would be a free probe of a laser's aim. Not covered: T3T2's secmon (its
-// RAM is SRAM3, ECC off), three or more bits in one word, and registers.
-// (docs/core/misc/slh-countermeasures/hardening.md, H5.)
+// non-secure world cannot reach it), so a corrected single error refuses
+// too: its natural rate is far below one in a window. Not covered: T3T2's
+// secmon (its RAM is SRAM3, ECC off), three or more bits in one word, and
+// registers. (docs/core/misc/slh-countermeasures/hardening.md, H5.)
 
 #include <trezor_bsp.h>
 

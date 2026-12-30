@@ -247,8 +247,6 @@ static void wots_adrs(const slh_hash_ctx *hc, slh_adrs *a, uint32_t type,
   slh_adrs_set_word(a, 1, keypair);
 }
 
-static void fault_detected(void);  // with the steps (slh_steps.c)
-
 #ifdef SLH_TEST_HOOKS
 // Host tests: the same fault in every computation of a signature (both
 // passes), as a fault whose result depends only on its inputs repeats: bit
@@ -336,7 +334,7 @@ static void wots_base_w(const slh_params *p, const uint8_t *msg,
 // Chain lengths for msg, as the signer takes them. WOTS: wots_base_w.
 // WOTS+C: grinds a 4-byte counter (written to ctr) until the encoding's
 // leading bits are zero and its digits sum to the target. Both decoded a
-// second way (digits_diff): a difference is counted as a fault and refuses.
+// second way (digits_diff): a difference refuses.
 static bool wots_digits(const slh_params *p, const slh_hash_ctx *hc,
                         unsigned layer, uint64_t tree, uint32_t keypair,
                         const uint8_t *msg, uint8_t *ctr, uint8_t *digits) {
@@ -346,7 +344,6 @@ static bool wots_digits(const slh_params *p, const slh_hash_ctx *hc,
     wots_base_w(p, msg, digits);
 #if SLH_DECODE_TWICE
     if (digits_diff(p, msg, 0, digits) != 0) {
-      fault_detected();
       return false;
     }
 #endif
@@ -399,7 +396,6 @@ static bool wots_digits(const slh_params *p, const slh_hash_ctx *hc,
 #endif
 #if SLH_DECODE_TWICE
       if (digits_diff(p, enc, WOTSC_ZERO(p), digits) != 0) {
-        fault_detected();
         return false;
       }
 #endif
@@ -439,7 +435,6 @@ static bool wots_sign(const slh_params *p, const slh_hash_ctx *hc,
   uint32_t done[(WOTS_MAX_LEN + 31) / 32] = {0};
   if (!bulk) {
     if (!shuffle(order, p->wots.len)) {
-      fault_detected();
       return false;
     }
     TEST_ORDER(2, order, p->wots.len);
@@ -451,7 +446,6 @@ static bool wots_sign(const slh_params *p, const slh_hash_ctx *hc,
     if (!bulk) {
       i = order[c];
       if (i >= p->wots.len || ((done[i / 32] >> (i % 32)) & 1u)) {
-        fault_detected();
         memzero(v, sizeof(v));
         return false;
       }
@@ -707,7 +701,6 @@ static bool tree_shuffled(shuffled *t, uint8_t *root, unsigned height,
   }
 #endif
   bool ok = shuffle(order, count);
-  if (!ok) fault_detected();
 #ifdef SLH_TEST_HOOKS
   test_order(t->kind, order, count);
 #endif
@@ -716,7 +709,6 @@ static bool tree_shuffled(shuffled *t, uint8_t *root, unsigned height,
     unsigned part = order[c];
     // Each part once, and only this subtree's.
     if (part >= count || ((done >> part) & 1u)) {
-      fault_detected();
       ok = false;
       break;
     }
@@ -751,7 +743,6 @@ static bool tree_shuffled(shuffled *t, uint8_t *root, unsigned height,
 #if SLH_TREE_RECHECK
   // Every part done: the loop was not left early.
   if (ok && done != (uint32_t)(((uint64_t)1 << count) - 1u)) {
-    fault_detected();
     ok = false;
   }
 #endif
@@ -777,7 +768,6 @@ static bool tree_shuffled(shuffled *t, uint8_t *root, unsigned height,
     unsigned sib = (((t->auth_leaf - first) >> level) ^ 1u) & (2 * pairs - 1);
     if (path) memcpy(t->auth + level * n, cur + sib * n, n);
     ok = shuffle(order, pairs);
-    if (!ok) fault_detected();
     done = 0;
 #ifdef SLH_TEST_HOOKS
     unsigned hooked = pairs;  // the parent a hook acted on (pairs: none)
@@ -786,7 +776,6 @@ static bool tree_shuffled(shuffled *t, uint8_t *root, unsigned height,
     for (unsigned c = 0; c < pairs && ok; c++) {
       unsigned k = order[c];
       if (k >= pairs || ((done >> k) & 1u)) {
-        fault_detected();
         ok = false;
         break;
       }
@@ -847,7 +836,6 @@ static bool tree_shuffled(shuffled *t, uint8_t *root, unsigned height,
   // Every level done (the root written), and nothing differed.
   diff |= lv ^ f;
   if (ok && diff != 0) {
-    fault_detected();
     ok = false;
   }
   // By value too (diff < 256): past a skipped branch above, the root is not
@@ -883,7 +871,6 @@ static bool tree_shuffled_all(shuffled *t, uint8_t *root, unsigned height,
   uint32_t d = (t->built ^ cnt) | (t->built_at ^ sum) | t->diff;
   root[0] ^= (uint8_t)(d | d >> 8 | d >> 16 | d >> 24);
   if (ok && d != 0) {
-    fault_detected();
     ok = false;
   }
 #endif
@@ -1053,7 +1040,6 @@ static bool prune_up(const slh_params *p, const slh_hash_ctx *hc, unsigned j,
   // the one the path leads to.
   root[0] ^= (uint8_t)diff;
   if (diff != 0) {
-    fault_detected();
     return false;
   }
   return true;

@@ -240,16 +240,6 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
         }
     }
 
-    // SLH_FAULT_STORE=1: the detection count in the Optiga's monotonic
-    // counter, where the signer's world drives the Optiga.
-    if define_is("SLH_FAULT_STORE", "1")
-        && cfg!(feature = "secure_mode")
-        && cfg!(feature = "optiga")
-        && cfg!(not(feature = "emulator"))
-    {
-        lib.add_sources_in_dir_with_attrs("slh", ["slh_fault_store_optiga.c"], Some(attrs.clone()));
-    }
-
     // SRAM2's ECC flags over a signature (slh_memory_begin and
     // slh_memory_errors; weak no-ops elsewhere): the secure worlds on the
     // STM32U5, where RAMCFG is reachable.

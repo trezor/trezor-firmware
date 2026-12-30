@@ -272,15 +272,9 @@ typedef struct {
   uint32_t mode_w;     // REDUNDANT_W or SINGLE_W
   uint32_t checked_w;  // CHECKED_W once the final comparison passed
   uint32_t mem_err;    // memory errors in the operations so far
-  // The top cache as begin found it (SHA-256), and whether the caller has
-  // changed what it gave (the cache, the message, the released units): a
-  // refusal then is no detection (hardening.md H6, H7), decided before the work
-  // that could be faulted, never after a detection.
-  uint8_t cache_sha[32];
-  bool changed;
-  uintptr_t p_inv;    // ~(uintptr_t)p, from the stored pointer
-  uintptr_t vt_inv;   // ~(uintptr_t)hc.vt, the same
-  uintptr_t sig_inv;  // ~(uintptr_t)sig
+  uintptr_t p_inv;     // ~(uintptr_t)p, from the stored pointer
+  uintptr_t vt_inv;    // ~(uintptr_t)hc.vt, the same
+  uintptr_t sig_inv;   // ~(uintptr_t)sig
   // The key's set digest as begin copied it: the final check compares the
   // set it signed with, hashed again, against it (hardening.md H24).
   uint8_t set_digest[32];
@@ -297,7 +291,6 @@ typedef struct {
   uint8_t nonce[32];
 #endif
 #if SLH_HAVE_REDUNDANT
-  uint8_t msg_sha[32];  // SHA-256 of the message, to tell it changed
   // SLH_STEPS_REDUNDANT: the second pass derives the message digest and
   // the positions again from R, the message and pk_root, so the passes
   // share none of them.
@@ -340,37 +333,16 @@ int slh_sign_step(slh_sign_session *s);
 
 size_t slh_sign_finish(slh_sign_session *s);
 
-// Faults the redundant computation detected since boot. At SLH_FAULT_LIMIT
-// (SLH_HARDEN_LOCKOUT) signing is refused: slh_sign_begin returns false.
-// slh_fault_detected, weak, is called with the new count on every
-// detection: the firmware can persist it across reboots and lock or wipe
-// (a count kept only in RAM restarts at every reset).
-uint32_t slh_fault_count(void);
-void slh_fault_detected(uint32_t count);
-// SLH_FAULT_STORE's pending marker (weak: none; slh_fault_store_optiga.c):
-// slh_fault_store_begin before a signature computes anything (false: the
-// store refuses, signing refused), slh_fault_store_end when it ends, however
-// it ends; a marker found set at the next begin counts (hardening.md H9).
-bool slh_fault_store_begin(void);
-void slh_fault_store_end(void);
 // Memory errors during a signature (weak: none). Each operation of a
 // session (slh_sign_begin, every slh_sign_step) is a window:
 // slh_memory_begin opens it, slh_memory_end closes it and returns what it
 // saw, which the session keeps; the final check (a redundant session) reads
 // the session's and the current window's (slh_memory_errors) twice, into
 // its verdict and into the release token, and anything but 0 refuses the
-// signature and counts a fault. On the STM32U5: SRAM2's ECC flags
-// (stm32u5/slh_memory_ecc.c).
+// signature. On the STM32U5: SRAM2's ECC flags (stm32u5/slh_memory_ecc.c).
 void slh_memory_begin(void);
 uint32_t slh_memory_errors(void);
 uint32_t slh_memory_end(void);
-// SLH_FAULT_STORE: the detections the persistent store holds (weak, 0 by
-// default; the Optiga counter's value where the signer runs with one;
-// UINT32_MAX when it cannot be read). slh_sign_begin refuses at
-// SLH_FAULT_LIMIT_PERSISTENT.
-uint32_t slh_fault_persisted(void);
-// Host tests only.
-void slh_fault_reset(void);
 
 void slh_sign_abort(slh_sign_session *s);
 
