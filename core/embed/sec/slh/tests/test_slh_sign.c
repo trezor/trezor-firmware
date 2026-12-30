@@ -350,6 +350,7 @@ static int repeat_fault_test(void) {
   } cases[] = {
       {"the checksum's shift skipped", 1},
       {"layer 1's leaf left 0", 2},
+      {"a FORS tree's index changed", 8},
   };
   for (size_t c = 0; c < sizeof(cases) / sizeof(*cases); c++) {
     memset(sig, 0, sizeof(sig));
@@ -812,28 +813,43 @@ static int params_test(void) {
 #if SLH_HAVE_REDUNDANT
   // Past begin's checks: the session's set swapped for one that computes
   // the same (sk_len given as n, which 0 means) and encodes differently, its
-  // inverse kept. Both passes run to the end and agree; the last step's
-  // digest of the set is what refuses.
+  // inverse kept, so the passes agree; the digest of the set is what
+  // refuses. Swapped in the first pass: at the switch, before the second
+  // pass writes anything. Swapped in the second pass: by the last step.
   slh_sign_session st;
-  bool c4 = false;
-  if (slh_sign_begin(&st, p, &slh_hash_sha2, &key, msg, sizeof(msg), seed, NULL,
-                     sig, SLH_STEPS_REDUNDANT)) {
-    lower = *p;
-    lower.sk_len = p->n;
-    st.p = &lower;
-    st.p_inv = ~(uintptr_t)&lower;
-    unsigned steps = 0, want = st.steps;
-    int r;
-    do {
-      r = slh_sign_step(&st);
-      steps++;
-    } while (r > 0);
-    size_t lf = r < 0 ? 0 : slh_sign_finish(&st);
-    c4 = lf == 0 && r == -1 && steps == want;
-    printf("the set changed past begin's checks: %s  %s\n",
-           lf ? "RELEASED"
-              : (steps == want ? "refused by the last step" : "refused early"),
-           c4 ? "ok" : "FAIL");
+  bool c4 = true;
+  lower = *p;
+  lower.sk_len = p->n;
+  for (int late = 0; late < 2; late++) {
+    bool good = false;
+    if (slh_sign_begin(&st, p, &slh_hash_sha2, &key, msg, sizeof(msg), seed,
+                       NULL, sig, SLH_STEPS_REDUNDANT)) {
+      unsigned steps = 0, half = st.pass_steps;
+      unsigned want = late ? st.steps : half;
+      int r = 1;
+      while (late && steps < half && r > 0) {
+        r = slh_sign_step(&st);
+        steps++;
+      }
+      st.p = &lower;
+      st.p_inv = ~(uintptr_t)&lower;
+      while (r > 0) {
+        r = slh_sign_step(&st);
+        steps++;
+      }
+      size_t lf = r < 0 ? 0 : slh_sign_finish(&st);
+      good = lf == 0 && r == -1 && steps == want;
+      printf("the set changed past begin's checks, in the %s pass: %s  %s\n",
+             late ? "second" : "first",
+             lf ? "RELEASED"
+                : (steps != want ? "refused elsewhere"
+                                 : (late ? "refused by the last step"
+                                         : "refused at the switch")),
+             good ? "ok" : "FAIL");
+    }
+    c4 = c4 && good;
+  }
+  {
     // The pointer alone changed (its inverse not): the next step refuses.
     bool c5 = false;
     if (slh_sign_begin(&st, p, &slh_hash_sha2, &key, msg, sizeof(msg), seed,
@@ -855,9 +871,9 @@ static int params_test(void) {
   // made on sha2): signs; (d) swapped past begin's checks, its inverse
   // kept, for a table that computes SHA-2's functions but names another
   // family (as a backend with the same tree hash and other message
-  // functions would): both passes run to the end and agree, the last step
-  // refuses; (e) the pointer alone changed, its inverse not: the next step
-  // refuses.
+  // functions would): the passes agree, and the switch refuses (swapped in
+  // the first pass) or the last step (in the second); (e) the pointer alone
+  // changed, its inverse not: the next step refuses.
   {
     static slh_hash_vt copy, other;
     copy = slh_hash_sha2;
@@ -872,21 +888,29 @@ static int params_test(void) {
                               sizeof(msg), seed, NULL, sig) == 0;
     bool c = slh_sign_checked(p, &slh_hash_sha2_opt, SLH_SIGN_REDUNDANT, &key,
                               msg, sizeof(msg), seed, NULL, sig) != 0;
-    bool d = false, e = false;
+    bool d = slh_keygen(p, &slh_hash_sha2, &k2, seed, NULL), e = false;
     slh_sign_session sb;
-    if (slh_keygen(p, &slh_hash_sha2, &k2, seed, NULL) &&
-        slh_sign_begin(&sb, p, &slh_hash_sha2, &k2, msg, sizeof(msg), seed,
-                       NULL, sig, SLH_STEPS_REDUNDANT)) {
-      sb.hc.vt = &other;
-      sb.vt_inv = ~(uintptr_t)&other;
-      unsigned steps = 0, want = sb.steps;
-      int r;
-      do {
-        r = slh_sign_step(&sb);
-        steps++;
-      } while (r > 0);
-      size_t lf = r < 0 ? 0 : slh_sign_finish(&sb);
-      d = lf == 0 && r == -1 && steps == want;
+    for (int late = 0; late < 2; late++) {
+      bool good = false;
+      if (slh_sign_begin(&sb, p, &slh_hash_sha2, &k2, msg, sizeof(msg), seed,
+                         NULL, sig, SLH_STEPS_REDUNDANT)) {
+        unsigned steps = 0, half = sb.pass_steps;
+        unsigned want = late ? sb.steps : half;
+        int r = 1;
+        while (late && steps < half && r > 0) {
+          r = slh_sign_step(&sb);
+          steps++;
+        }
+        sb.hc.vt = &other;
+        sb.vt_inv = ~(uintptr_t)&other;
+        while (r > 0) {
+          r = slh_sign_step(&sb);
+          steps++;
+        }
+        size_t lf = r < 0 ? 0 : slh_sign_finish(&sb);
+        good = lf == 0 && r == -1 && steps == want;
+      }
+      d = d && good;
     }
     if (slh_sign_begin(&sb, p, &slh_hash_sha2, &k2, msg, sizeof(msg), seed,
                        NULL, sig, SLH_STEPS_REDUNDANT)) {
@@ -899,7 +923,8 @@ static int params_test(void) {
         "pointer changed, the inverse not %s  %s\n",
         a ? "refused" : "ADMITTED", b ? "refused" : "NOT REFUSED",
         c ? "signs" : "REFUSED",
-        d ? "refused by the last step" : "RELEASED OR REFUSED EARLY",
+        d ? "refused at the switch or by the last step"
+          : "RELEASED OR REFUSED ELSEWHERE",
         e ? "refused at the next step" : "NOT REFUSED",
         a && b && c && d && e ? "ok" : "FAIL");
     ok &= a && b && c && d && e;

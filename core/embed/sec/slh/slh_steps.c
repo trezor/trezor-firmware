@@ -169,7 +169,7 @@ typedef uint8_t r_state;
 // its digest into digest (m bytes), its index into *cand; false if none is
 // found. One routine for every place that searches: slh_sign_begin, whose
 // result the passes sign with, and the replays at the switch to pass 2 and
-// in the last step (r_replay).
+// as pass 2 starts (r_replay).
 // `poison`: what the buffers start as, three bytes (R0, ZIP 274's base
 // state, a candidate), other values in each derivation, so that a skipped
 // derivation or copy leaves nothing another one repeats. `first` (host
@@ -246,7 +246,7 @@ static bool steps_digest(slh_sign_session *s, const slh_params *p,
 // that found nothing included, is a difference.
 //   Called at the switch to pass 2 (SLH_R_TWICE, hardening.md H2: one fault
 // that made R a constant gave valid signatures under an R the attacker
-// knows) and once more in the last step (SLH_R_THRICE, hardening.md H28).
+// knows) and once more as pass 2 starts (SLH_R_THRICE, hardening.md H28).
 // The first two derivations are the same instructions at two moments the
 // request fixes, so one skip repeated in both (the message's absorption, a
 // block's compression) left them agreeing on an R that does not depend on
@@ -413,8 +413,8 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
     memzero(s, sizeof(*s));
     return false;
   }
-  // A single pass writes R now. A redundant signature writes it at the
-  // switch to the second pass, after R was derived again (SLH_R_TWICE): a
+  // A single pass writes R now. A redundant signature writes it as the
+  // second pass starts, after R was derived again (SLH_R_TWICE): a
   // faulted first derivation can leave SK.prf itself in R (PRF_msg's
   // Keccak permutation skipped: the output is the input), so until R is
   // confirmed nothing derived from the key is in the caller's buffer.
@@ -493,6 +493,19 @@ static bool fors_unit(slh_sign_session *s, slh_sign_pass *ps, unsigned i,
   uint32_t l0;
   if (!pass_pos(p, ps, 0, &t0, &l0)) return false;
   uint32_t leaf = (uint32_t)bits(ps->digest, i * p->a, p->a);
+#ifdef SLH_TEST_HOOKS
+  if (slh_test_repeat & 8) {  // host tests: the index changed, in each pass
+    leaf ^= 1;
+    slh_test_repeat_hits |= 8;
+  }
+#endif
+#if SLH_DECODE_TWICE
+  // The tree's index read a second way, as the digits and the positions
+  // are: both passes read it by the same instructions, so a fault whose
+  // result depends only on its input gives them the same wrong index, and
+  // they agree on the secret of another leaf.
+  if (bits_slow(ps->digest, (size_t)i * p->a, p->a) != leaf) return false;
+#endif
   uint32_t offset = i << p->a;
   bool bulk = fts_bulk(p, &s->hc);
   if (!bulk) fts_secret(&s->hc, t0, l0, offset + leaf, out);
@@ -694,6 +707,18 @@ static int step_body(slh_sign_session *s) {
 #if SLH_HAVE_REDUNDANT
   if (s->redundant) step %= s->pass_steps;  // the second pass repeats the first
 #endif
+#if SLH_HAVE_REDUNDANT
+  if (s->redundant && s->step == s->pass_steps) {
+    // The second pass starts: nothing is in the caller's buffer yet.
+#if SLH_R_THRICE
+    // R derived a third time, its search replayed, in another call than
+    // the second: all three agree before anything is released.
+    if (r_replay(s, s->r, 0x63B49Cu) != 0) return refuse(s);
+#endif
+    // R to the caller only now: the first bytes of the signature.
+    memcpy(s->sig, s->r, p->n);
+  }
+#endif
   // The step says how many units; each pass's count says which.
   if (step < s->fors_steps && s->fors_steps == 1) {
     for (unsigned i = 0; i < p->k && ok; i++) ok = run_unit(s);
@@ -718,8 +743,9 @@ static int step_body(slh_sign_session *s) {
     // before anything is released.
     if (r_replay(s, s->r, 0xC32D59u) != 0) return refuse(s);
 #endif
-    // R to the caller only now: the first bytes of the signature.
-    memcpy(s->sig, s->r, p->n);
+    // The set and the backend family the first pass computed under are the
+    // key's (set_word), before the second pass releases anything.
+    if (set_word(s) != 0) return refuse(s);
     s->off = p->n;
   }
   if (s->redundant && s->step == s->steps) {
@@ -728,10 +754,6 @@ static int step_body(slh_sign_session *s) {
     // backend family the key was made for (set_word).
     bool whole =
         units_done(s, &s->a) && s->off == slh_sig_bytes(p) && set_word(s) == 0;
-#if SLH_R_THRICE
-    // R derived a third time, its search replayed.
-    whole = whole && r_replay(s, s->r, 0x63B49Cu) == 0;
-#endif
     if (!whole) return refuse(s);
   }
 #endif

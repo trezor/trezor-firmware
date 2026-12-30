@@ -157,7 +157,7 @@
 // signatures). Pass 2 derives R again from SK.prf, opt_rand and the
 // message, through its own call, and a difference from the R pass 1 used
 // refuses before anything is released: R itself is written to the caller's
-// buffer only then, at the switch to pass 2. Cost: one PRF_msg (4 SHA-256
+// buffer only as pass 2 starts. Cost: one PRF_msg (4 SHA-256
 // compressions for a 32-byte message) and, for the pruned sets, R's search once
 // more (see SLH_R_THRICE); SK.prf and opt_rand kept in the session.
 //   On for every set. Steering a signature onto a chosen FORS instance is
@@ -180,19 +180,22 @@
 // absorption, one block's compression, the peripheral's word load) makes
 // them agree on an R that no longer depends on the message, and the
 // signature verifies (two faults a signature; gaps.md G33).
-// The last step derives R once more, from fresh state, and replays its
-// search from candidate 0: the first acceptable candidate must be the one
-// pass 1 took, its R the one both passes signed with, and its digest the
-// one pass 2 signed. All three derivations must agree (two of three would
-// let the two faulted ones outvote the third); a difference refuses. A
-// wrong R then takes three
+// The second pass's first step derives R once more, from fresh state and
+// in another call than the second derivation, and replays its search from
+// candidate 0: the first acceptable candidate must be the one pass 1 took,
+// its R the one both passes sign with, and its digest the one pass 2
+// signs. All three derivations must agree (two of three would let the two
+// faulted ones outvote the third); a difference refuses, and only then is
+// R written to the caller's buffer, before the first unit. A wrong R then
+// takes three
 // faults whatever instruction is skipped, with no second implementation of
 // the hash (no flash for one, and SHA-2 stays on the peripheral). Pass 2's
 // derivation replays the search too (one routine for both, r_replay), which
 // ends the trust in pass 1's candidate: one fault that rejected the first
 // acceptable candidate gave a valid signature under the next (gaps.md G29,
-// route F); three now. Cost: R's search twice more, at the switch and in
-// the last step: one PRF_msg and one H_msg each where nothing is pruned;
+// route F); three now. Cost: R's search twice more, at the switch and as
+// the second pass starts: one PRF_msg and one H_msg each where nothing is
+// pruned;
 // Bonsai about 512 candidates a search, leanSPHINCS-160 about 1,024 (a
 // digest each).
 //   Not built: checks of each hash state's absorbed length. They catch a

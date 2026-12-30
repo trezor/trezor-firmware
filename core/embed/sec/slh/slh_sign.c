@@ -137,7 +137,8 @@ static void wots_adrs(const slh_hash_ctx *hc, slh_adrs *a, uint32_t type,
 // Host tests: the same fault in every computation of a signature (both
 // passes), as a fault whose result depends only on its inputs repeats: bit
 // 1 the checksum's shift skipped (wots_base_w), bit 2 layer 1's leaf left 0
-// (parse_positions, a skipped store).
+// (parse_positions, a skipped store), bit 8 a FORS tree's index changed
+// after it was read (fors_unit).
 // slh_test_repeat_hits: the bits whose hooks changed something.
 uint32_t slh_test_repeat, slh_test_repeat_hits;
 // Repeat bit 64: the WOTS+C zero test skipped in the search.
@@ -604,7 +605,8 @@ static void parse_positions(const slh_params *p, const uint8_t *digest,
 }
 
 #if SLH_DECODE_TWICE
-// nbits of digest from bit at, one bit at a time (positions_diff).
+// nbits of digest from bit at, one bit at a time (positions_diff, the FORS
+// indices).
 static uint64_t bits_slow(const uint8_t *digest, size_t at, unsigned nbits) {
   uint64_t v = 0;
   for (unsigned b = 0; b < nbits; b++, at++) {

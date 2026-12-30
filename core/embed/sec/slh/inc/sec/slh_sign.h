@@ -56,16 +56,19 @@ typedef struct {
   uint8_t msg_mode;  // slh_msg_mode: R and message digest
 } slh_params;
 
+// The numbers are part of a set's digest (slh_params_digest), which a key
+// commits to: they are the Rust signer's too, and 1 (a set no longer built)
+// is not reused.
 typedef enum {
   SLH_MSG_DEFAULT = 0,  // by hash family: FIPS 205 SHA-2 / SHAKE, else T
   // ZIP 274 Bonsai: the randomizer, digest, positions, digit hash and
   // derived siblings of the ZIP, on BLAKE2 whatever the backend; msg is M'
   // (slh_bonsai.c frames it); opt_rand is ignored, signing is deterministic.
-  SLH_MSG_ZIP274 = 1,
+  SLH_MSG_ZIP274 = 2,
   // leanSPHINCS-160 (EIP-8141; ethereum/lean-sphincs): FIPS 205's framing of M
   // under its context, R0 from SK.prf counted up until the top leaf is
   // kept, the digest Keccak-256 (Keccak backend with ADRSc).
-  SLH_MSG_LEANSPHINCS160 = 2,
+  SLH_MSG_LEANSPHINCS160 = 3,
 } slh_msg_mode;
 
 // The sets built depend on the profile (slh_config.h).
