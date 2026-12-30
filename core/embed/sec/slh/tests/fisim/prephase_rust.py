@@ -28,6 +28,7 @@ signature that verifies gives).
 
 usage: prephase_rust.py <secmon.elf> <stubs_dir> <out_dir> [J] [--final]
 """
+import hashlib
 import json
 import os
 import pathlib
@@ -136,6 +137,18 @@ def array_dims(member):
 DIMS = {}
 
 
+def set_digest(name):
+    """The admissible digest of set `name` (slh_params.c's DIGEST_<NAME>, as
+    slh_params_digest computes it): the key's set_digest, which begin checks
+    (hardening.md H24)."""
+    src = (pathlib.Path(__file__).resolve().parents[2] / "slh_params.c").read_text()
+    m = re.search(r"#define DIGEST_" + re.escape(name.upper()) + r" \\\n((?:  .*\n){4})", src)
+    assert m, f"no DIGEST_{name.upper()} in slh_params.c"
+    vals = re.findall(r"0x([0-9a-f]{2})", m.group(1))
+    assert len(vals) == 32, f"DIGEST_{name.upper()}: {len(vals)} bytes"
+    return bytes(int(v, 16) for v in vals)
+
+
 def struct_layouts():
     """Member offsets of the Rust structs the harness reads, from the DWARF."""
     want = {  # name test, members it must have
@@ -146,6 +159,7 @@ def struct_layouts():
         "state": (lambda n: n == "State", {"faults", "pending", "counted"}),
         "params": (lambda n: n == "Params", {"n", "d", "k", "a", "height", "wots", "wotsc_sum"}),
         "wots": (lambda n: n == "WotsParams", {"len"}),
+        "key": (lambda n: n == "Key", {"sk_seed", "pk_root", "set_digest"}),
     }
     out = {}
     for cu in elf.get_dwarf_info().iter_CUs():
@@ -289,6 +303,26 @@ SET_OF, BEGIN, STEP, FINISH = (syms[f"slh_rust_{f}"] for f in ("set_of", "sign_b
 def s32(v):
     return v - (1 << 32) if v & 0x80000000 else v
 uc.mem_write(KEY, bytes((i * 11 + 3) & 0xFF for i in range(64)))
+# The key bound to its set (SHA2-128s), as keygen leaves it (hardening.md
+# H24). Here SHA-256 is the stub (sha256_Transform), so begin computes the
+# set's digest with it: the key holds the stubbed digest, and the image's
+# admissible entry (the real digest's 32 bytes, found in its segments) is
+# replaced by it in this emulation (the final check compares with the key's
+# copy only, so the simulator's own image needs no patch).
+SET_ENC = (b"SLH set v1" + bytes([16, 7]) + bytes([9] * 7) + bytes([9] * 7)
+           + bytes([35, 16, 0, 0, 0]) + bytes([0, 0, 0, 14, 12, 0, 0]))
+REAL_DG, STUB_DG = set_digest("128s"), sha256_stubbed(SET_ENC)
+assert hashlib.sha256(SET_ENC).digest() == REAL_DG, "SET_ENC is not 128s's encoding"
+patched = 0
+for a, n, data, _ in segs:
+    at = data.find(REAL_DG)
+    while at >= 0:
+        uc.mem_write(a + at, STUB_DG)
+        patched += 1
+        at = data.find(REAL_DG, at + 1)
+assert patched, "the image holds no admissible entry for 128s"
+assert L["key"]["__size"] <= MSG - KEY, "the key overlaps the message"
+uc.mem_write(KEY + L["key"]["set_digest"], STUB_DG)
 uc.mem_write(MSG, b"SLH fault simulation message 32.")
 # harness_ctl (rust_stubs.c); k and units (at +52, +56) and len[] (+60) below
 ctl = [NONE, 0xA5, 0, 0, 0x12345678, 0, SO["a"] + L["pass"]["unit"], SO["a"] + L["pass"]["fors_done"],

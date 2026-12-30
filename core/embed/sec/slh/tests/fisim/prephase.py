@@ -30,6 +30,7 @@ usage: prephase.py <secmon.elf|kernel.elf> <stubs_dir> <out_dir> [J] [--final]
 import hashlib
 import json
 import pathlib
+import re
 import struct
 import sys
 
@@ -38,6 +39,10 @@ from unicorn import UC_ARCH_ARM, UC_HOOK_MEM_UNMAPPED, UC_MODE_MCLASS, UC_MODE_T
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_SP
 
 FINAL = "--final" in sys.argv
+# The final step verifies the whole signature, rechecks the set and
+# derives R again (hardening.md H24, H28): ten times a unit step's limit,
+# as the Rust harness (its clean run passed 400000 on Bonsai).
+MAX_INSN = 4_000_000 if FINAL else 400_000
 SET = "128s"
 ARGV = []
 _args = iter(sys.argv[1:])
@@ -77,6 +82,18 @@ PATCHES = {  # signer-world function -> stub
 }
 
 elf = ELFFile(open(elf_path, "rb"))
+
+
+def set_digest(name):
+    """The admissible digest of set `name` (slh_params.c's DIGEST_<NAME>, as
+    slh_params_digest computes it): the key's set_digest, which begin checks
+    (hardening.md H24)."""
+    src = (pathlib.Path(__file__).resolve().parents[2] / "slh_params.c").read_text()
+    m = re.search(r"#define DIGEST_" + re.escape(name.upper()) + r" \\\n((?:  .*\n){4})", src)
+    assert m, f"no DIGEST_{name.upper()} in slh_params.c"
+    vals = re.findall(r"0x([0-9a-f]{2})", m.group(1))
+    assert len(vals) == 32, f"DIGEST_{name.upper()}: {len(vals)} bytes"
+    return bytes(int(v, 16) for v in vals)
 
 
 def layout(typedef):
@@ -131,6 +148,16 @@ if FINAL:
         print("no final verification in this image: no final step campaign")
         sys.exit(0)
     PATCHES[VFN] = "reject_stub"
+    # R derived a third time (SLH_R_THRICE, hardening.md H28): r_replay
+    # returns 0 where it matches. Its search (for Bonsai, hundreds of BLAKE2b
+    # candidates) outran the step's limit in emulation; the final step's
+    # campaigns are about the gate, so it agrees here (movs r0, #0; bx lr),
+    # and how its word enters the error word stays simulated. R's
+    # derivation has its own tests (the host tests, pass 2's campaigns).
+    RFN = next((n_ for n_ in sorted(syms) if n_ == "r_replay" or n_.startswith("r_replay.")), None)
+    if RFN is not None:
+        (stubs_dir / "agree_stub.bin").write_bytes(bytes([0x00, 0x20, 0x70, 0x47]))
+        PATCHES[RFN] = "agree_stub"
 segs = [(seg["p_vaddr"], seg["p_memsz"], seg.data(), seg["p_flags"]) for seg in elf.iter_segments()
         if seg["p_type"] == "PT_LOAD"]
 
@@ -243,8 +270,10 @@ S = syms.get("slh_session_room", syms.get("g_session"))
 assert S, "no g_session or slh_session_room in the ELF"
 assert f"slh_params_{SET}" in syms, f"no slh_params_{SET} in the image"
 P = syms[f"slh_params_{SET}"]
-_, KEY_SIZE = layout("slh_key")
+KEY_OFF, KEY_SIZE = layout("slh_key")
 uc.mem_write(KEY, bytes((i * 11 + 3) & 0xFF for i in range(KEY_SIZE)))
+# The key bound to its set, as keygen and slh_key_bind leave it.
+uc.mem_write(KEY + KEY_OFF["set_digest"], set_digest(SET))
 uc.mem_write(MSG, b"SLH fault simulation message 32.")
 uc.mem_write(OPTR, bytes(range(16)))
 uc.mem_write(CTL, struct.pack("<6I", NONE, 0xA5, 0, 0, 0x12345678, 0))
@@ -391,7 +420,7 @@ def config(name, success, failure, ram_override=None):
 {{
   elf: "{sim_elf}",
   no_check: true,
-  max_instructions: 400000,
+  max_instructions: {MAX_INSN},
   initial_registers: {{ PC: "slh_sign_step", R0: "0x{S:08x}", SP: "0x{SP0:08x}", LR: "slh_sign_finish+1" }},
   memory_regions: [
 {chr(10).join(regs)}
@@ -439,7 +468,7 @@ sweep = dict(
     regs=dict(pc=syms["slh_sign_step"], r0=S, sp=SP0, lr=syms["slh_sign_finish"] | 1),
     trap=syms["slh_sign_finish"],
     leak=leak_words,
-    max_instructions=400000,
+    max_instructions=MAX_INSN,
     stubs=[
         [syms[fn], syms[fn] + (stubs_dir / f"{st}.bin").stat().st_size]
         for fn, st in PATCHES.items()
