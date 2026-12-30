@@ -723,6 +723,37 @@ static int top_root_test(void) {
 }
 #endif
 
+#if SLH_HAVE_REDUNDANT
+// The session's pointer to the set changed after begin's checks, inside
+// begin (hook 8192): its complement was made before the checks, so begin
+// refuses at its end and nothing is in the caller's buffer.
+static int begin_pointer_test(void) {
+  const slh_params *p = &FAULT_SET;
+  fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
+  fault_vt.msg_family = FAULT_BACKEND.msg_family;
+  uint8_t seed[3 * SLH_MAX_N];
+  for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 13 + 4);
+  const uint8_t msg[] = "SPHINCS-family benchmark message";
+  static uint8_t sig[SLH_MAX_SIG_BYTES];
+  slh_key key;
+  slh_keygen(p, &fault_vt, &key, seed, NULL);
+  g_fault_at = UINT64_MAX;
+  memset(sig, 0, sizeof(sig));
+  slh_test_hits = 0;
+  slh_test_skip = 8192;
+  slh_sign_session st;
+  bool began = slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed,
+                              NULL, sig, SLH_STEPS_REDUNDANT);
+  slh_test_skip = 0;
+  bool written = false;
+  for (size_t j = 0; j < sizeof(sig); j++) written |= sig[j] != 0;
+  bool ok = !began && !written && (slh_test_hits & 8192) != 0;
+  printf("the set's pointer changed after begin's checks: %s  %s\n",
+         began ? "BEGAN" : "refused by begin", ok ? "ok" : "FAIL");
+  return !ok;
+}
+#endif
+
 // hardening.md H24, the parameter set:
 //   - each built set's digest is the table's (a mismatch prints the line to
 //     put in slh_params.c);
@@ -1132,6 +1163,7 @@ int main(int argc, char **argv) {
 #endif
 #if SLH_HAVE_REDUNDANT
     failed += top_root_test();
+    failed += begin_pointer_test();
 #endif
     failed += params_test();
   }

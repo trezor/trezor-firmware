@@ -82,7 +82,8 @@ __attribute__((weak)) uint32_t slh_memory_end(void) { return 0; }
 
 // Host tests: faults the hash wrapper cannot inject: bit 128 pass 1's
 // derivation of R, bit 2048 the top unit's root (computed wrong), bit 4096
-// the hash context set up from a wrong SK.seed.
+// the hash context set up from a wrong SK.seed, bit 8192 the session's
+// pointer to the set changed after begin's checks.
 // slh_test_hits: the bits whose hooks acted (a test checks its fault was
 // injected).
 #ifdef SLH_TEST_HOOKS
@@ -309,6 +310,7 @@ bool slh_sign_begin(slh_sign_session *s, const slh_params *p,
                             top_cache, sig, steps);
 }
 
+static bool session_intact(const slh_sign_session *s);
 static bool begin_body(slh_sign_session *s, const slh_params *p,
                        const slh_hash_vt *vt, const slh_key *key,
                        const uint8_t *pre, size_t pre_len, const uint8_t *msg,
@@ -362,6 +364,12 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
   s->hc.vt = vt;
   p = *(const slh_params *const volatile *)&s->p;
   vt = *(const slh_hash_vt *const volatile *)&s->hc.vt;
+  // Their complements now, before the checks: made at the end of begin, a
+  // pointer changed after the checks got a complement that agreed with it,
+  // one fault; now such a change disagrees with its complement, at the end
+  // of begin and at every step (hardening.md H33).
+  s->p_inv = ~(uintptr_t)p;
+  s->vt_inv = ~(uintptr_t)vt;
   if (!slh_params_valid(p)) return false;
   {
     uint8_t dg[32], cm[32];
@@ -375,6 +383,12 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
     }
     memcpy(s->set_digest, key->set_digest, sizeof(s->set_digest));
   }
+#ifdef SLH_TEST_HOOKS
+  if (TEST_SKIP(8192)) {  // host tests: the pointer changed after the checks
+    s->p = (const slh_params *)((uintptr_t)s->p ^ 4u);
+    TEST_HIT(8192);
+  }
+#endif
   // A build that ships a signer can refuse anything but redundant signing.
   if (SLH_REQUIRE_REDUNDANT && !(steps & SLH_STEPS_REDUNDANT)) return false;
   if ((steps & ~(SLH_STEPS_FORS_ONCE | SLH_STEPS_REDUNDANT)) != 0 ||
@@ -428,11 +442,13 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
   }
 #endif
   memzero(r, sizeof(r));
-  // From the stored pointers, read back (a pointer faulted on its way to
-  // the store is then caught by the commitment above, not agreed with
-  // here).
-  s->p_inv = ~(uintptr_t)*(const slh_params *const volatile *)&s->p;
-  s->vt_inv = ~(uintptr_t)*(const slh_hash_vt *const volatile *)&s->hc.vt;
+  // The complements were made before the checks (above): the pointers must
+  // still agree with them, not be agreed with again here.
+  if (!session_intact(s)) {
+    memzero(s, sizeof(*s));
+    memzero(sig, n);  // R, if a single pass wrote it
+    return false;
+  }
   for (unsigned i = 0; i < s->steps; i++) s->total += step_units(s, i);
   s->active = true;
   return true;
