@@ -509,7 +509,9 @@ jobs:
     # countermeasure, not every push.
     if: github.event_name == 'workflow_dispatch' && inputs.mutants
     runs-on: ubuntu-latest
-    timeout-minutes: 170
+    # The whole-signature modes too: their final check runs in no other set,
+    # so its changes were unreached (about 50 % more time).
+    timeout-minutes: 260
     strategy:
       fail-fast: false
       matrix:
@@ -525,7 +527,7 @@ jobs:
       - name: The removals
         run: |
           $NIX_RUN make -C core/embed/sec/slh/tests mutants PYTHON="uv run python" \
-            SIGNER=${{ matrix.signer }} MUTATE_ARGS="--jobs 4 --max-minutes 150 --gate --out $PWD/mutants"
+            SIGNER=${{ matrix.signer }} MUTATE_ARGS="--jobs 4 --max-minutes 240 --sets 128f,128s,whole --gate --out $PWD/mutants"
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
         if: always()
         with:
