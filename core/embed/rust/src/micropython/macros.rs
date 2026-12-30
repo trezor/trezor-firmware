@@ -224,8 +224,12 @@ macro_rules! obj_type {
 }
 
 /// Construct an upymod definition.
+///
+/// A member preceded by `#[cfg(...)]` is only exposed when the predicate holds,
+/// e.g. when a feature is enabled. Otherwise it is left out of the module and
+/// not compiled at all.
 macro_rules! obj_module {
-    ($($key:expr => $val:expr),*) => ({
+    ($($(#[$attr:meta])* $key:path => $val:expr),* $(,)?) => ({
         #[allow(unused_unsafe)]
         #[allow(unused_doc_comments)]
         unsafe {
@@ -237,7 +241,7 @@ macro_rules! obj_module {
                     type_: unsafe { &ffi::mp_type_dict },
                 },
                 map: Map::from_fixed_static(const {
-                    &[ $( Map::at(Attribute::from_qstr_value($key), $val), )* ]
+                    &[ $( $(#[$attr])* Map::at(Attribute::from_qstr_value($key), $val), )* ]
                 })
             };
             ffi::mp_obj_module_t {
@@ -250,9 +254,6 @@ macro_rules! obj_module {
                 globals: &DICT as *const _ as *mut _,
             }
     }});
-    ($($key:expr => $val:expr),* ,) => ({
-        obj_module!($($key => $val),*)
-    });
 }
 
 macro_rules! attr_tuple {
@@ -304,3 +305,32 @@ pub(crate) use obj_fn_var;
 pub(crate) use obj_map;
 pub(crate) use obj_module;
 pub(crate) use obj_type;
+
+#[cfg(test)]
+mod tests {
+    use crate::micropython::module::Module;
+    use crate::micropython::obj::Obj;
+    use crate::micropython::qstr::Qstr;
+
+    #[test]
+    fn obj_module_cfg() {
+        static MODULE: Module = obj_module! {
+            /// get: bool
+            Qstr::MP_QSTR_get => Obj::const_true(),
+
+            /// set: bool
+            #[cfg(all())]
+            Qstr::MP_QSTR_set => Obj::const_true(),
+
+            /// encode: bool
+            #[cfg(any())]
+            Qstr::MP_QSTR_encode => not_compiled(),
+        };
+        // SAFETY: `globals` points to the static dict of the module.
+        let map = unsafe { &(*MODULE.globals).map };
+        assert_eq!(map.len(), 2);
+        assert!(map.contains_key(Qstr::MP_QSTR_get));
+        assert!(map.contains_key(Qstr::MP_QSTR_set));
+        assert!(!map.contains_key(Qstr::MP_QSTR_encode));
+    }
+}

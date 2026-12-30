@@ -878,7 +878,11 @@ impl FirmwareUI for UIDelizia {
         description: TString<'static>,
         allow_cancel: bool,
         _time_ms: u32,
+        hint: Option<TString<'static>>,
     ) -> Result<Gc<LayoutObj>, Error> {
+        if hint.is_some() {
+            return Err(Error::NotImplementedError);
+        }
         let content = Paragraphs::new(Paragraph::new(&theme::TEXT_MAIN_GREY_LIGHT, description));
         let frame = if allow_cancel {
             Frame::with_header(
@@ -1018,8 +1022,10 @@ impl FirmwareUI for UIDelizia {
         _button: Option<(TString<'static>, bool)>,
         _time_ms: u32,
         external_menu: bool, // TODO: will eventually replace the internal menu
+        hint: Option<TString<'static>>,
+        cancel: bool,
     ) -> Result<Gc<LayoutObj>, Error> {
-        if external_menu {
+        if external_menu || hint.is_some() || cancel {
             return Err(Error::NotImplementedError);
         }
         let content = Paragraphs::new(Paragraph::new(&theme::TEXT_MAIN_GREY_LIGHT, description));
@@ -1028,6 +1034,15 @@ impl FirmwareUI for UIDelizia {
                 .with_swipeup_footer(None),
         ))?;
         Ok(obj)
+    }
+
+    fn show_nfc_tap(
+        _title: TString<'static>,
+        _description: TString<'static>,
+        _warning: bool,
+        _highlight: bool,
+    ) -> Result<Gc<LayoutObj>, Error> {
+        Err::<Gc<LayoutObj>, Error>(Error::NotImplementedError)
     }
 
     fn show_info_with_cancel(
@@ -1217,9 +1232,14 @@ impl FirmwareUI for UIDelizia {
         title: TString<'static>,
         button: TString<'static>,
         description: TString<'static>,
-        _allow_cancel: bool,
+        allow_cancel: bool,
         time_ms: u32,
+        subtext: Option<TString<'static>>,
+        muted: bool,
     ) -> Result<Gc<LayoutObj>, Error> {
+        if allow_cancel || subtext.is_some() || muted {
+            return Err(Error::NotImplementedError);
+        }
         let instruction = if button.is_empty() {
             TR::instructions__tap_to_continue.into()
         } else {

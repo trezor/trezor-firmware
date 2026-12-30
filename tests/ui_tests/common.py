@@ -34,6 +34,7 @@ import pytest
 from PIL import Image
 from typing_extensions import Self
 
+from trezorlib import messages
 from trezorlib.debuglink import TrezorTestContext as Client
 
 UI_TESTS_DIR = Path(__file__).resolve().parent
@@ -260,8 +261,13 @@ class TestCase:
         full_language = client.features.language
         assert full_language
         language = full_language[:2]
+        # builds with K1N1 enabled have their own fixtures
+        if messages.Capability.K1N1 in client.features.capabilities:
+            model = "K1N1"
+        else:
+            model = client.model.internal_name
         return cls(
-            model=client.model.internal_name,
+            model=model,
             name=name,
             group=group,
             language=language,

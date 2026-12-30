@@ -565,8 +565,8 @@ def show_success(
     )
 
 
-def show_continue_in_app(content: str) -> None:
-    return
+def show_continue_in_app(*args: Any, **kwargs: Any) -> None:
+    pass
 
 
 async def confirm_payment_request(

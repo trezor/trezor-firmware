@@ -32,10 +32,10 @@ class ThresholdReached(WordValidityResult):
         super().__init__(show_group_threshold)
 
 
-def check(backup_type: BackupType | None, partial_mnemonic: list[str]) -> None:
+def check(
+    backup_type: BackupType | None, mnemonic: list[str], partial: bool = True
+) -> None:
     from trezor.enums import BackupType
-
-    from apps.common import backup_types
 
     from . import recover
 
@@ -50,6 +50,20 @@ def check(backup_type: BackupType | None, partial_mnemonic: list[str]) -> None:
     if previous_mnemonics is None:
         # this should not happen if backup_type is set
         raise RuntimeError
+
+    if partial:
+        _check_partial(backup_type, mnemonic, previous_mnemonics)
+    else:
+        for prefix_len in range(1, 1 + len(mnemonic)):
+            _check_partial(backup_type, mnemonic[:prefix_len], previous_mnemonics)
+
+
+def _check_partial(
+    backup_type: BackupType,
+    partial_mnemonic: list[str],
+    previous_mnemonics: list[list[str]],
+) -> None:
+    from apps.common import backup_types
 
     if backup_types.is_slip39_backup_type(backup_type):
         if backup_types.is_slip39_advanced_backup_type(backup_type):

@@ -328,7 +328,11 @@ class RecoveryFlow:
             assert TR.recovery__you_have_entered in self._text_content()
         self.debug.press_yes()
 
-    def success_wallet_recovered(self) -> BRGeneratorType:
+    def success_wallet_recovered(
+        self, method: messages.BackupMethod = messages.BackupMethod.Display
+    ) -> BRGeneratorType:
+        if method is messages.BackupMethod.K1N1:
+            return  # "Done" closes by itself, without a ButtonRequest
         br = yield
         assert br.code == B.Success
         assert TR.recovery__wallet_recovered in self._text_content()
@@ -343,7 +347,11 @@ class RecoveryFlow:
             assert TR.recovery__dry_run_bip39_valid_match in text
         self.debug.press_yes()
 
-    def success_slip39_dryrun_valid(self) -> BRGeneratorType:
+    def success_slip39_dryrun_valid(
+        self, method: messages.BackupMethod = messages.BackupMethod.Display
+    ) -> BRGeneratorType:
+        if method is messages.BackupMethod.K1N1:
+            return  # "Done" closes by itself, without a ButtonRequest
         br = yield
         assert br.code == B.Success
         text = get_text_possible_pagination(self.debug, br)
@@ -381,6 +389,20 @@ class RecoveryFlow:
         if click_ok:
             self.debug.press_yes()
 
+    def k1n1_more_cards_needed(self, dry_run: bool = False) -> BRGeneratorType:
+        """Shown once, after the first K1N1: "Continue with checking?" in a backup
+        check, the multiple cards information in a recovery."""
+        br = yield
+        if dry_run:
+            assert br.name == "check_continue"
+            text = self._text_content()
+            assert TR.k1n1__card_ok in text
+            assert TR.k1n1__continue_checking in text
+        else:
+            assert br.name == "recovery"
+            assert TR.k1n1__backup_on_multiple in self._text_content()
+        self.debug.press_yes()
+
     def input_mnemonic(
         self,
         mnemonic: list[str],
@@ -406,21 +428,24 @@ class RecoveryFlow:
         has_groups: bool = False,
         click_info: bool = False,
         method: messages.BackupMethod = messages.BackupMethod.Display,
+        dry_run: bool = False,
     ) -> BRGeneratorType:
         for index, share in enumerate(shares):
             mnemonic = share.split(" ")
             yield from self.input_mnemonic(mnemonic, method)
 
-            # Caesar and the K1N1 recovery state screen do not have the info button
-            if (
-                self.client.layout_type is LayoutType.Caesar
-                or method is messages.BackupMethod.K1N1
-            ):
+            # Caesar does not have the info button
+            if self.client.layout_type is LayoutType.Caesar:
                 click_info = False
 
             if index < len(shares) - 1:
                 if has_groups:
                     yield from self.success_share_group_entered()
+
+                if method is messages.BackupMethod.K1N1:
+                    if index == 0:
+                        yield from self.k1n1_more_cards_needed(dry_run)
+                    continue
 
                 yield from self.success_more_shares_needed(click_ok=not click_info)
                 if click_info:
@@ -794,10 +819,30 @@ def k1n1_backup_intro(debug: DebugLink) -> BRGeneratorType:
 
 
 def k1n1_write_share(
-    debug: DebugLink,
+    debug: DebugLink, card_ready: bool = True
 ) -> t.Generator[None, messages.ButtonRequest, str]:
-    """Write a share to an empty K1N1 and confirm the success screen."""
+    """Write a share to an empty K1N1.
+
+    `card_ready`: confirm the "card is ready" screen, shown after every card except
+    the last one of a single-group backup.
+    """
     br = yield
     assert br.name == "backup_write"
     share = k1n1_handle_write(debug).decode()
+    if card_ready:
+        br = yield
+        assert br.name == "backup_nfc_success"
+        debug.press_yes()
     return share
+
+
+def k1n1_backup_done(debug: DebugLink, card_count: int) -> BRGeneratorType:
+    """Finish a single-group K1N1 backup of `card_count` cards.
+
+    Several cards end with "All cards ready" (Continue). The final "Done" screen
+    closes by itself, without a ButtonRequest.
+    """
+    if card_count > 1:
+        br = yield
+        assert br.name == "success_backup"
+        debug.press_yes()

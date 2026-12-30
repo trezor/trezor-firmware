@@ -141,6 +141,9 @@ def core_emulator(
     ) as emu:
         # Modifying emu.client to add screen recording (when --ui=test is used)
         _check_protocol(request, emu.client)
+        # Skip before screen recording starts, so that skipped tests don't
+        # record a UI result.
+        _check_capabilities(request, emu.client.capabilities)
         # core_emulator bypasses the client/session fixtures that normally sync
         # TR's per-thread layout type, so TR.translate() would otherwise resolve
         # per-model strings against the default (Bolt) instead of this emulator's
@@ -413,9 +416,7 @@ def _prepared_test_ctx(
     if request.node.get_closest_marker("altcoin") and is_btc_only:
         pytest.skip("Skipping altcoin test")
 
-    if (capabilities := request.node.get_closest_marker("capabilities")) is not None:
-        if missing := set(capabilities.args) - set(_raw_test_ctx.capabilities):
-            pytest.skip(f"Skipping test - missing {missing}")
+    _check_capabilities(request, _raw_test_ctx.capabilities)
 
     if (
         request.node.get_closest_marker("xfail_if_no_optiga")
@@ -531,6 +532,17 @@ def _check_protocol(request: pytest.FixtureRequest, client: TrezorTestContext) -
         pytest.skip(
             f"Test does not support protocol '{client.protocol_version.value}'."
         )
+
+
+def _check_capabilities(
+    request: pytest.FixtureRequest, capabilities: t.Iterable[messages.Capability]
+) -> None:
+    marker = request.node.get_closest_marker("capabilities")
+    if marker is None:
+        return
+
+    if missing := set(marker.args) - set(capabilities):
+        pytest.skip(f"Skipping test - missing {missing}")
 
 
 def _is_main_runner(session_or_request: pytest.Session | pytest.FixtureRequest) -> bool:

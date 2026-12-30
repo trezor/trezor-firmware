@@ -24,3 +24,7 @@
 bool nfc_poll_init(void);
 
 void nfc_poll_deinit(void);
+
+// Forget the connected card and unreported events, e.g. when the discovery
+// is stopped.
+void nfc_poll_reset(void);

@@ -186,6 +186,9 @@ include_icon!(ICON_SEVEN, "layout_eckhart/res/bootloader/7.toif");
 include_icon!(ICON_TROPIC, "layout_eckhart/res/tropic.toif");
 include_icon!(ICON_SECURED, "layout_eckhart/res/secured.toif");
 
+// NFC tap screen
+include_icon!(ICON_NFC_TAG, "layout_eckhart/res/nfc_tag.toif");
+
 // Regulatory screen icons
 include_icon!(
     ICON_ARGENTINA,
@@ -226,6 +229,8 @@ include_icon!(
 
 // Square icon for BLE connection items
 include_icon!(ICON_SQUARE, "layout_eckhart/res/square.toif");
+
+pub const NFC_ICON_OFFSET: Offset = Offset::y(53);
 
 // Common text styles and button styles must use fonts accessible from both
 // bootloader and firmware
