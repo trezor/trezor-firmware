@@ -275,7 +275,6 @@
       "lockscreen__title_not_connected",
       "reset__check_share_title_template",
       "reset__recovery_share_title_template",
-      "reset__title_set_threshold",
       "wipe_code__invalid",
       "words__really_wanna"
     ],
@@ -302,6 +301,7 @@
       "reset__title_set_group_threshold",
       "reset__title_set_number_of_groups",
       "reset__title_set_number_of_shares",
+      "reset__title_set_threshold",
       "reset__total_number_of_shares_in_group_template",
       "send__to_the_total_amount",
       "send__you_are_contributing"
