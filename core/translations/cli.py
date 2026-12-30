@@ -9,6 +9,7 @@ import typing as t
 from pathlib import Path
 
 import click
+from trezor_core_tools.layout_parser import find_value
 
 from trezorlib import cosi, merkle_tree, models
 from trezorlib._internal import translations
@@ -232,12 +233,10 @@ def build_all_blobs(
     signature: bytes,
     production: bool = False,
 ) -> None:
-    max_sizes = {}
-    for model in ALL_MODELS:
-        parser_output = subprocess.check_output(
-            args=["layout_parser", model.internal_name, "ASSETS_MAXSIZE"]
-        )
-        max_sizes[model.internal_name] = int(parser_output.decode().strip())
+    max_sizes = {
+        model.internal_name: find_value(model.internal_name, "ASSETS_MAXSIZE", False)
+        for model in ALL_MODELS
+    }
 
     sizes = []
     for blob in all_blobs:
