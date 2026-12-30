@@ -90,8 +90,7 @@ SCHEMES = {
     "+bonsai": "SLH_HAVE_BONSAI=1 SLH_MAX_N=20 SLH_MAX_K=18 SLH_MAX_TREE_H=20 "
     "SLH_MAX_WOTS_LEN=53",
 }
-# Each against "baseline", the build with every scheme (R derived again only
-# where Bonsai or leanSPHINCS-160 is built).
+# Each against "baseline", the build with every scheme.
 COUNTERMEASURES = {
     "baseline": "",
     "redundant-off": "SLH_HAVE_REDUNDANT=0",
