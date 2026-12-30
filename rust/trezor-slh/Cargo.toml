@@ -21,6 +21,7 @@ default = [
     "final-verify",
     "mask-output",
     "r-twice",
+    "r-thrice",
     "harden-infect",
     "harden-counts",
     "harden-copy",
@@ -29,6 +30,8 @@ default = [
     "shuffle-fors",
     "shuffle-wots",
     "shuffle-leaves",
+    "tree-recheck",
+    "shuffle-subtrees",
     "shuffle-chains",
     "decode-twice",
     "wotsc-first",
@@ -130,6 +133,9 @@ mask-output = []
 # SLH_R_TWICE: R derived again in pass 2 (slh_config.h; hardening.md H2), for
 # the sets it matters for (Bonsai, leanSPHINCS) where they are built.
 r-twice = []
+# SLH_R_THRICE: R derived a third time in the final check, its search
+# replayed (slh_config.h; hardening.md H28), with r-twice.
+r-thrice = []
 # SLH_HARDEN_*: the hardening of the comparisons.
 harden-infect = []
 harden-counts = []
@@ -154,6 +160,13 @@ shuffle-fors = []
 shuffle-wots = []
 shuffle-leaves = []
 shuffle-chains = []
+# SLH_TREE_RECHECK: every level of a shuffled tree hashed a second time and
+# compared (slh_config.h; hardening.md H29), with shuffle-leaves or
+# shuffle-subtrees.
+tree-recheck = []
+# SLH_SHUFFLE_SUBTREES: each FORS tree's 2^5 subtrees in a random order, the
+# levels above them as a layer tree's (slh_config.h; hardening.md H30).
+shuffle-subtrees = []
 # SLH_RANDOM_DELAYS: dummy hash calls.
 random-delays = []
 # SLH_PROGRESS_BY_WORK=0 in a fast build: progress by steps.

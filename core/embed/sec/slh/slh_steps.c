@@ -104,9 +104,11 @@ __attribute__((weak)) uint32_t slh_memory_end(void) { return 0; }
 // skipped branch at begin does not unlock the signer; what no check can see
 // is a skipped count itself.
 static uint32_t lockout_word(bool store) {
-  uint32_t w = (uint32_t)((int32_t)((uint32_t)SLH_FAULT_LIMIT - 1u -
-                                    (uint32_t)g_faults) >>
-                          31);
+  // In 64 bits: in 32, a count with its top bit set (one flipped bit) read
+  // as under the limit.
+  uint32_t w =
+      (uint32_t)((int64_t)((int64_t)SLH_FAULT_LIMIT - 1 - (int64_t)g_faults) >>
+                 63);
 #if SLH_FAULT_STORE
   if (store) {
     uint32_t c = slh_fault_persisted();
@@ -189,7 +191,10 @@ static void fault_detected(void) {
 // route leaves: the final verification's to refuse), bit 64 the final
 // check's refusal, bit 128 pass 1's derivation of R, bit 256 the lockout's
 // branch at begin, bit 512 the store of pass 2's derivation of R, bit 1024
-// the final verification, bit 2048 the top unit's root (computed wrong).
+// the final verification, bit 2048 the top unit's root (computed wrong),
+// bit 4096 the mask key's draw, bit 8192 the absorption of its seed, bit
+// 16384 the derivation of the keystream's key, bit 32768 the second pass's
+// draw of the FORS order.
 // slh_test_hits: the bits whose hooks acted (a test checks its fault was
 // injected).
 #ifdef SLH_TEST_HOOKS
@@ -299,9 +304,28 @@ static void infect(const slh_hash_ctx *hc, const uint8_t nonce[32],
 // base once per grind (r_base: PRF_msg, or ZIP 274's keyed state), then
 // each candidate (r_candidate: ZIP 274's own keyed hash; leanSPHINCS-160's
 // R0 + c, big-endian modulo 2^(8 n); else c XORed into the last bytes).
+#ifdef SLH_TEST_HOOKS
+// Host tests: the message's absorption skipped in the next slh_test_r_skip
+// derivations of R (the same skip at the same instruction of each:
+// gaps.md G33), slh_test_r_skipped counting them; slh_test_r_reject makes
+// pass 1's search pass over its first acceptable candidate (gaps.md G29,
+// route F).
+uint32_t slh_test_r_skip, slh_test_r_skipped, slh_test_r_reject;
+#endif
+
 static void r_base(const slh_params *p, const slh_hash_ctx *hc,
                    const slh_key *key, const uint8_t *opt_rand,
                    const slh_msgv *mv, uint8_t r[SLH_MAX_N], void *rnd) {
+#ifdef SLH_TEST_HOOKS
+  slh_msgv none = *mv;
+  if (slh_test_r_skip != 0) {
+    slh_test_r_skip--;
+    slh_test_r_skipped++;
+    none.pre_len = 0;
+    none.msg_len = 0;
+    mv = &none;
+  }
+#endif
 #if SLH_HAVE_BONSAI
   if (zip274(p)) {
     zip_rnd_begin((blake2b_state *)rnd, hc, key->sk_prf, mv);
@@ -343,44 +367,79 @@ typedef blake2b_state r_state;
 typedef uint8_t r_state;
 #endif
 
+// The search for R: the base from SK.prf, opt_rand and the message, then
+// the candidates in order until one's digest keeps every layer's leaf (the
+// pruned sets; the first candidate elsewhere). That candidate's R into rc,
+// its digest into digest (m bytes), its index into *cand; false if none is
+// found. One routine for every place that searches: slh_sign_begin, whose
+// result the passes sign with, and the replays at the switch to pass 2 and
+// in the final check (r_replay).
+// `poison`: what the buffers start as, three bytes (R0, ZIP 274's base
+// state, a candidate), other values in each derivation, so that a skipped
+// derivation or copy leaves nothing another one repeats. `first` (host
+// tests): begin's search, which the hooks act on.
+__attribute__((noinline)) static bool r_search(
+    const slh_params *p, const slh_hash_ctx *hc, const slh_key *key,
+    const uint8_t *opt_rand, const slh_msgv *mv, uint32_t poison, bool first,
+    uint8_t rc[SLH_MAX_N], uint8_t *digest, uint32_t *cand) {
+  size_t m = digest_bytes(p);
+  positions pos;
+  uint8_t r[SLH_MAX_N];
+  memset(r, (uint8_t)poison, sizeof(r));
+  bool found = false;
+  r_state rnd;
+  memset(&rnd, (uint8_t)(poison >> 8), sizeof(rnd));
+  (void)first;
+  if (!(first && TEST_SKIP(128))) {
+    r_base(p, hc, key, opt_rand, mv, r, &rnd);
+  } else {  // host tests: the first derivation skipped
+    TEST_HIT(128);
+    memset(&rnd, 0, sizeof(rnd));
+  }
+  uint32_t c;
+  for (c = 0; c < R_MAX_TRIES; c++) {
+    memset(rc, (uint8_t)(poison >> 16), SLH_MAX_N);
+    r_candidate(p, r, &rnd, c, rc);
+    h_msg(p, hc, rc, key->pk_root, mv, digest, m);
+    parse_positions(p, digest, &pos);
+#ifdef SLH_TEST_HOOKS
+    if (first && slh_test_r_reject != 0 && in_kept(p, &pos)) {
+      slh_test_r_reject = 0;  // host tests: this candidate passed over
+      continue;
+    }
+#endif
+    if (in_kept(p, &pos)) {
+      found = true;
+      break;
+    }
+  }
+  *cand = c;
+  memzero(r, sizeof(r));
+  memzero(&rnd, sizeof(rnd));
+  memzero(&pos, sizeof(pos));
+  return found;
+}
+
 // R, the message digest and the positions into the session, R into sig.
 static bool steps_digest(slh_sign_session *s, const slh_params *p,
                          const slh_key *key, const slh_msgv *mv,
                          const uint8_t *opt_rand, uint8_t *sig,
                          uint8_t *r_out) {
-  size_t n = p->n, m = digest_bytes(p);
-  positions pos;
-  uint8_t r[SLH_MAX_N];
+  size_t n = p->n;
+  uint8_t rc[SLH_MAX_N];
+  uint32_t c = 0;
   // Poisoned, not left to the stack: a skipped derivation or copy gives a
   // value pass 2's derivation (another poison) does not repeat.
-  memset(r, 0xA6, sizeof(r));
-  bool found = false;
-  r_state rnd;
-  memset(&rnd, 0xD2, sizeof(rnd));  // ZIP 274's base state: poisoned too
-  if (!TEST_SKIP(128)) {
-    r_base(p, &s->hc, key, opt_rand, mv, r, &rnd);
-  } else {  // host tests: the first derivation skipped
-    TEST_HIT(128);
-    memset(&rnd, 0, sizeof(rnd));
-  }
-  for (uint32_t c = 0; c < R_MAX_TRIES; c++) {
-    uint8_t rc[SLH_MAX_N];
-    memset(rc, 0x3A, sizeof(rc));
-    r_candidate(p, r, &rnd, c, rc);
-    h_msg(p, &s->hc, rc, key->pk_root, mv, s->a.digest, m);
-    parse_positions(p, s->a.digest, &pos);
-    if (in_kept(p, &pos)) {
-      memcpy(sig, rc, n);
-      memcpy(r_out, rc, n);
+  bool found = r_search(p, &s->hc, key, opt_rand, mv, 0x3AD2A6u, true, rc,
+                        s->a.digest, &c);
+  if (found) {
+    memcpy(sig, rc, n);
+    memcpy(r_out, rc, n);
 #if SLH_R_TWICE
-      s->r_cand = c;
+    s->r_cand = c;
 #endif
-      found = true;
-      break;
-    }
   }
-  memzero(r, sizeof(r));
-  memzero(&rnd, sizeof(rnd));
+  memzero(rc, sizeof(rc));
   return found;
 }
 
@@ -393,34 +452,53 @@ static bool steps_digest(slh_sign_session *s, const slh_params *p,
 // What r_diff holds until pass 2 derives R again: a difference.
 #define R_UNSET 0xA55AC33Cu
 
-// R derived again, from scratch, through its own calls (SLH_R_TWICE): its
-// difference from `r1` (the R pass 1 used) as a word, 0 only when they
-// agree. The R in the caller's buffer is not compared here: a caller may
-// change it between steps, and that is not a fault (hardening.md H6);
-// caller_changed compares it with r1 before the final verification, which
-// signs nothing else.
-static uint32_t r_again(const slh_sign_session *s, const uint8_t *r1) {
+// R derived again, from fresh state: its search replayed from candidate 0
+// through the routine begin searched with (r_search). 0 only if the search
+// ends at the candidate pass 1 took (r_cand), with the R both passes sign
+// with (`r1`) and the digest pass 2 signs with; anything else, a search
+// that found nothing included, is a difference.
+//   Called at the switch to pass 2 (SLH_R_TWICE, hardening.md H2: one fault
+// that made R a constant gave valid signatures under an R the attacker
+// knows) and once more in the final check (SLH_R_THRICE, hardening.md H28).
+// The first two derivations are the same instructions at two moments the
+// request fixes, so one skip repeated in both (the message's absorption, a
+// block's compression) left them agreeing on an R that does not depend on
+// the message; the third then still derives the real R, and all three must
+// agree. Each replays the whole search: a fault that made pass 1 pass over
+// its first acceptable candidate (a valid signature under the next) has to
+// be repeated in both replays.
+//   The R in the caller's buffer is not compared here: a caller may change
+// it between steps, and that is not a fault (hardening.md H6);
+// caller_changed compares it with r1 before the final verification.
+// `poison`: this derivation's patterns (r_search). Not inlined: the
+// derivations are separate executions of one copy of the code.
+__attribute__((noinline)) static uint32_t r_replay(const slh_sign_session *s,
+                                                   const uint8_t *r1,
+                                                   uint32_t poison) {
   const slh_params *p = s->p;
-  size_t n = p->n;
+  size_t n = p->n, m = digest_bytes(p);
   slh_key k;
   memzero(&k, sizeof(k));
   memcpy(k.sk_prf, s->r_sk_prf, sizeof(k.sk_prf));
-  uint8_t r[SLH_MAX_N], r2[SLH_MAX_N];
-  memset(r, 0x59, sizeof(r));
-  memset(r2, 0xC3, sizeof(r2));
-  r_state rnd;
-  memset(&rnd, 0x2D, sizeof(rnd));  // another poison than pass 1's
-  r_base(p, &s->hc, &k, s->r_opt, &s->mv, r, &rnd);
-  r_candidate(p, r, &rnd, s->r_cand, r2);
-  uint32_t d = 0;
+  memcpy(k.pk_root, s->pk_root, sizeof(k.pk_root));
+  uint8_t rc[SLH_MAX_N], dg[MAX_DIGEST];
+  memset(dg, (uint8_t)~poison, sizeof(dg));
+  uint32_t c = 0;
+  // "Differ" unless the search ends at an acceptable candidate.
+  uint32_t d =
+      r_search(p, &s->hc, &k, s->r_opt, &s->mv, poison, false, rc, dg, &c)
+          ? 0
+          : R_UNSET;
+  d |= c ^ s->r_cand;  // the first acceptable candidate is the one taken
   volatile size_t i;
-  for (i = 0; i < n; i++) d |= (uint32_t)(r2[i] ^ r1[i]);
-  d |= (uint32_t)(i ^ n);  // the loop ran to its end (d < 256 either way)
+  for (i = 0; i < n; i++) d |= (uint32_t)(rc[i] ^ r1[i]);
+  d |= (uint32_t)(i ^ n);  // each loop ran to its end
+  for (i = 0; i < m; i++) d |= (uint32_t)(dg[i] ^ s->a.digest[i]);
+  d |= (uint32_t)(i ^ m);
   memzero(&k, sizeof(k));
-  memzero(r, sizeof(r));
-  memzero(r2, sizeof(r2));
-  memzero(&rnd, sizeof(rnd));
-  return d * 0x01010101u;  // nonzero for any difference
+  memzero(rc, sizeof(rc));
+  memzero(dg, sizeof(dg));
+  return d * 0x01010101u;  // odd: nonzero for any difference
 }
 #endif
 
@@ -724,6 +802,24 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
       sha256_Final(&c2, k2);
       uint32_t kd = 0;
       for (size_t i = 0; i < sizeof(k2); i++) kd |= s->mask_base[i] ^ k2[i];
+      // K_m, the key the keystream uses, twice as well. Derived once, into
+      // the zeroed session, one skipped call left it zero (the hash's last
+      // step) or public (K's absorption): the caller then unmasked every
+      // unit as it was written, and the session ended uncounted, its output
+      // noise (the release key is derived apart). Each derivation starts
+      // from its own pattern, K's bytes and a constant: left underived they
+      // differ.
+      memcpy(s->mask_key, s->mask_base, sizeof(s->mask_key));
+#ifdef SLH_TEST_HOOKS
+      if (TEST_SKIP(16384)) {  // host tests: K_m's derivation skipped
+        TEST_HIT(16384);
+        memzero(s->mask_key, sizeof(s->mask_key));
+      } else
+#endif
+        mask_key(s->mask_key, s->mask_base, key->pk_root, n, 0);
+      memset(k2, 0x6D, sizeof(k2));
+      mask_key(k2, s->mask_base, key->pk_root, n, 0);
+      for (size_t i = 0; i < sizeof(k2); i++) kd |= s->mask_key[i] ^ k2[i];
       memzero(seed, sizeof(seed));
       memzero(k2, sizeof(k2));
       memzero(&c, sizeof(c));
@@ -734,7 +830,6 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
         fault_detected();
         return false;
       }
-      mask_key(s->mask_key, s->mask_base, key->pk_root, n, 0);
       // Until the final verification computes one: no root's key.
       for (size_t i = 0; i < n; i++) s->vroot[i] = (uint8_t)~key->pk_root[i];
       // Until the final check stores its word: an error, so a skipped
@@ -764,6 +859,8 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
 #endif
 #endif
 #if SLH_SHUFFLE_FORS
+  // No order until one is drawn: see the switch to pass 2.
+  memset(s->fors_perm, 0xFF, sizeof(s->fors_perm));
   if (!shuffle(s->fors_perm, p->k)) {  // the first pass's order
     fault_detected();
     memzero(s, sizeof(*s));
@@ -801,6 +898,19 @@ static bool pass_pos(const slh_params *p, const slh_sign_pass *ps, unsigned j,
   return true;
 }
 
+// The FORS public key: T over the pass's k roots.
+__attribute__((noinline)) static void fors_pk(const slh_sign_session *s,
+                                              const slh_sign_pass *ps,
+                                              const slh_adrs *roots,
+                                              uint8_t *out) {
+  slh_stream st;
+  slh_t_begin(&st, &s->hc, roots);
+  for (unsigned t = 0; t < s->p->k; t++) {
+    slh_t_absorb(&st, ps->roots[t], s->p->n);
+  }
+  slh_t_finish(&st, out);
+}
+
 // FORS tree i: its secret leaf and auth path into out, its root kept in
 // the pass; the pass's last tree also hashes the roots into the FORS
 // public key.
@@ -815,8 +925,18 @@ static bool fors_unit(slh_sign_session *s, slh_sign_pass *ps, unsigned i,
   uint32_t offset = i << p->a;
   bool bulk = fts_bulk(p, &s->hc);
   if (!bulk) fts_secret(&s->hc, t0, l0, offset + leaf, out);
-  if (!fts_tree_slot(&s->hc, ps->roots[i], p->a, t0, l0, offset, bulk, out + n,
-                     leaf, bulk ? out : NULL)) {
+#if SLH_SHUFFLE_SUBTREES
+  // The tree's subtrees in a random order, the levels above them hashed
+  // twice (hardening.md H30); a stream of bulk secrets has one order.
+  if (!bulk) {
+    if (!fts_tree_shuffled(&s->hc, ps->roots[i], p->a, t0, l0, offset, out + n,
+                           leaf)) {
+      return false;
+    }
+  } else
+#endif
+      if (!fts_tree_slot(&s->hc, ps->roots[i], p->a, t0, l0, offset, bulk,
+                         out + n, leaf, bulk ? out : NULL)) {
     fts_leaf_ctx f;
     fts_leaf_init(&f, &s->hc, t0, l0, offset, bulk);
     f.want = leaf;
@@ -830,10 +950,44 @@ static bool fors_unit(slh_sign_session *s, slh_sign_pass *ps, unsigned i,
   if (last) {  // the pass's last tree, whichever it is: every root is in
     slh_adrs roots;
     fts_adrs(&s->hc, &roots, SLH_ADRS_FORS_ROOTS, t0, l0);
-    slh_stream st;
-    slh_t_begin(&st, &s->hc, &roots);
-    for (unsigned t = 0; t < p->k; t++) slh_t_absorb(&st, ps->roots[t], n);
-    slh_t_finish(&st, ps->node);
+    fors_pk(s, ps, &roots, ps->node);
+#ifdef SLH_TEST_HOOKS
+    // Host tests (repeat bit 2048): this hash wrong in every computation
+    // (the verifier's too: verify_root); bit 4096: its second hash alike.
+    if (slh_test_repeat & 2048) {
+      ps->node[0] ^= 1;
+      slh_test_repeat_hits |= 2048;
+    }
+#endif
+#if SLH_TREE_RECHECK
+    // Hashed again (hardening.md H29): the FORS public key is the last hash
+    // of a pass's FORS units, at a fixed point no order moves, and the
+    // verifier makes it with the same code: the same skip in both passes
+    // and in the verifier had the bottom WOTS key sign a wrong FORS public
+    // key (gaps.md G4: three faults). A second hash into a poisoned node,
+    // compared; a difference refuses, counts and spoils the key.
+    slh_adrs roots2;  // built word by word, not by fts_adrs
+    slh_adrs_init(&roots2, s->hc.vt->adrs_layout);
+    slh_adrs_set_tree(&roots2, t0);
+    slh_adrs_set_type(&roots2, SLH_ADRS_FORS_ROOTS);
+    slh_adrs_set_word(&roots2, 1, l0);
+    uint8_t again[SLH_MAX_N];
+    memset(again, 0xE7, sizeof(again));
+    fors_pk(s, ps, &roots2, again);
+#ifdef SLH_TEST_HOOKS
+    if ((slh_test_repeat & 2048) && (slh_test_repeat & 4096)) {
+      again[0] ^= 1;
+      slh_test_repeat_hits |= 4096;
+    }
+#endif
+    uint32_t d = node_diff(again, ps->node, n);
+    memzero(again, sizeof(again));
+    ps->node[0] ^= (uint8_t)d;  // by value too, past a skipped branch
+    if (d != 0) {
+      fault_detected();
+      return false;
+    }
+#endif
   }
   return true;
 }
@@ -909,6 +1063,9 @@ __attribute__((noinline)) static bool unit(slh_sign_session *s,
       return false;
     }
     ps->fors_done |= (slh_fors_set)1 << t;
+#endif
+#if defined(SLH_TEST_HOOKS) && SLH_SHUFFLE_SUBTREES
+    slh_test_fors_first = u == 0;  // host tests: the pass's first FORS unit
 #endif
     return fors_unit(s, ps, t, out, u + 1u == p->k);
   }
@@ -1013,6 +1170,9 @@ __attribute__((noinline)) static bool part(slh_sign_session *s,
   if (u >= p->k + p->d || i >= unit_parts(p, u)) return false;
   if (u < p->k) {
     *len = unit_bytes(p, u);
+#if defined(SLH_TEST_HOOKS) && SLH_SHUFFLE_SUBTREES
+    slh_test_fors_first = u == 0;  // host tests: the pass's first FORS unit
+#endif
     if (!fors_unit(s, ps, u, out, u + 1u == p->k)) return false;
     ps->unit = (uint16_t)(u + 1);
     return true;
@@ -1620,6 +1780,16 @@ static bool final_check(slh_sign_session *s) {
   // The caller's changes, told next: refused, uncounted.
   if (caller_changed(s)) return false;
 #endif
+#if SLH_R_THRICE
+  // R derived a third time, its search replayed (r_replay). It reads the
+  // message, so it comes after the caller's changes were told: a difference
+  // now is a fault, counted below, and enters the release key.
+  uint32_t r3 = r_replay(s, s->r, 0x63B49Cu);
+  e |= r3;
+#else
+  uint32_t r3 = 0;
+#endif
+  (void)r3;
 #if SLH_HARDEN_LOCKOUT
   e |= lockout_word(true);  // still under the limits, the store read again
 #endif
@@ -1659,19 +1829,17 @@ static bool final_check(slh_sign_session *s) {
   // signature does not verify, or memory flipped while it was checked: a
   // fault (with SLH_COUNT_REFUSALS the step counts it), once.
 #if SLH_FINAL_VERIFY
-  if ((vw != vr || me2 != 0) && g_faults == faults) fault_detected();
+  if ((vw != vr || (me2 | r3) != 0) && g_faults == faults) fault_detected();
 #else
-  if (me2 != 0 && g_faults == faults) fault_detected();
+  if ((me2 | r3) != 0 && g_faults == faults) fault_detected();
 #endif
 #endif
 #if SLH_MASK_OUTPUT
-  // The release key's word (hardening.md H1): what only a fault changes and a
-  // verifying signature does not show, as this check saw it.
-#if SLH_R_TWICE
-  s->rel_e = me2 | s->r_diff | sw;
-#else
-  s->rel_e = me2 | sw;
-#endif
+  // The release key's word (hardening.md H1): the error word itself, every
+  // term of the verdict as this check saw it. It held only what a verifying
+  // signature does not show (R, memory errors, the set): the lockout and
+  // the pass's counts then gated the bytes through one branch.
+  s->rel_e = e;
 #endif
   if (ok) {  // the token, gated by value as well
 #if SLH_FINAL_VERIFY
@@ -1709,6 +1877,9 @@ static bool final_check(slh_sign_session *s) {
   e |= MEMORY_ERRORS(s);
 #if SLH_R_TWICE
   e |= s->r_diff;  // R as derived twice
+#endif
+#if SLH_R_THRICE
+  e |= r_replay(s, s->sig, 0x63B49Cu);  // and a third time
 #endif
 #if SLH_HARDEN_LOCKOUT
   e |= lockout_word(true);  // still under the limits, the store read again
@@ -1770,10 +1941,12 @@ int slh_sign_step(slh_sign_session *s) {
 #if SLH_MEMORY_CHECK
   slh_memory_begin();
   uint32_t faults = g_faults;
+  // What the earlier windows saw: a step that ends the session zeroes it.
+  uint32_t before = s->active ? s->mem_err : 0;
 #endif
   int r = step_body(s);
 #if SLH_MEMORY_CHECK
-  uint32_t e = slh_memory_end();
+  uint32_t e = slh_memory_end() | before;
   if (s->active) {
     s->mem_err |= e;
   } else if (e != 0 && g_faults == faults) {
@@ -1907,7 +2080,18 @@ static int step_body(slh_sign_session *s) {
     s->a.fors_done = 0;
     bool drawn = true;
 #if SLH_SHUFFLE_FORS
-    drawn = shuffle(s->fors_perm, p->k);  // the second pass's own order
+    // No order until one is drawn. The session still held pass 1's, a valid
+    // one: a skipped draw here had pass 2 build its trees in pass 1's
+    // order, and the same fault at the same moment of both passes landed on
+    // the same tree every time, not 1 time in k. Left undrawn it now names
+    // no tree, refused and counted at the first FORS unit.
+    memset(s->fors_perm, 0xFF, sizeof(s->fors_perm));
+#ifdef SLH_TEST_HOOKS
+    if (TEST_SKIP(32768)) {  // host tests: the second pass's draw skipped
+      TEST_HIT(32768);
+    } else
+#endif
+      drawn = shuffle(s->fors_perm, p->k);  // the second pass's own order
     TEST_ORDER(1, s->fors_perm, p->k);
 #endif
 #if !SLH_COUNT_REFUSALS
@@ -1934,7 +2118,7 @@ static int step_body(slh_sign_session *s) {
     }
 #if SLH_R_TWICE
     // R derived again (SLH_R_TWICE), against the R pass 1 used.
-    s->r_diff = TEST_SKIP(512) ? s->r_diff : r_again(s, r);
+    s->r_diff = TEST_SKIP(512) ? s->r_diff : r_replay(s, r, 0xC32D59u);
 #ifdef SLH_TEST_HOOKS
     if (TEST_SKIP(512)) TEST_HIT(512);  // host tests: the store skipped
 #endif
@@ -2101,7 +2285,11 @@ int slh_keygen_step(slh_keygen_session *s) {
       return -1;
     }
     memcpy(s->key.pk_root, s->th[0], p->n);
-    prune_up(p, &s->hc, top, 0, s->key.pk_root, NULL);
+    // False: a surrogate derived two ways differed (counted): no key.
+    if (!prune_up(p, &s->hc, top, 0, s->key.pk_root, NULL)) {
+      memzero(s, sizeof(*s));
+      return -1;
+    }
   }
   s->next = end;
   s->done += keygen_step_units(s, s->step);

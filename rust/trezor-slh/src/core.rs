@@ -195,26 +195,112 @@ fn fresh_order<P: Platform + ?Sized>(plat: Option<&mut P>, order: &mut [u8], cou
     ok
 }
 
-/// A layer tree built in the shuffled orders: its leaves (with the
-/// platform), the tree address and the path wanted (`auth` empty: none).
-struct Shuffled<'a, 'x, B: ?Sized, P: ?Sized> {
-    x: &'a mut Xmss<'x, B, P>,
+/// The bytes two nodes differ in, ORed into a word below 256: 0 only if
+/// they agree over their whole length and the loop ran to its end.
+#[cfg(slh_tree_recheck)]
+#[inline(never)]
+pub(crate) fn node_diff(x: &[u8], y: &[u8]) -> u32 {
+    let n = x.len();
+    let mut d = (n ^ y.len()) as u32;
+    let mut i = 0usize;
+    while *black_box(&i) < n {
+        d |= u32::from(x[i] ^ y.get(i).copied().unwrap_or(!x[i]));
+        i += 1;
+    }
+    let e = d | (*black_box(&i) ^ n) as u32;
+    (e & 0xFF) | u32::from(e != 0)
+}
+
+/// What a shuffled build takes its parts from: a layer tree's leaves, a
+/// FORS tree's subtrees. A trait object, so the build is one copy.
+trait Parts<P: ?Sized> {
+    /// The platform: the orders' RNG and the fault count.
+    fn plat(&mut self) -> Option<&mut P>;
+    /// The node at the parts' height over leaf index `at`, with the path's
+    /// nodes inside it written by the part itself.
+    fn part(&mut self, at: u32, out: &mut [u8]);
+}
+
+/// A tree built in the shuffled orders: its parts (with the platform), the
+/// tree address and the path wanted above the parts (`auth` empty: none;
+/// its first node is the one at height `leaf_h`). `leaf_h`: the height of
+/// what a part gives (0: a leaf). `recheck` (`tree-recheck`): every level
+/// hashed again.
+struct Shuffled<'a, B: ?Sized, P: ?Sized> {
+    b: &'a B,
+    hc: &'a HashCtx,
+    x: &'a mut (dyn Parts<P> + 'a),
     adrs: &'a mut Adrs,
     auth: &'a mut [u8],
     auth_leaf: u32,
+    leaf_h: u32,
+    #[cfg(slh_tree_recheck)]
+    recheck: bool,
+    /// The same address built another way, for the second hashes: built
+    /// once and shared, one skipped store in it (the tree word left 0) gave
+    /// a node and its second hash the same wrong address, and the verifier,
+    /// which builds its own as the first is built, a third.
+    #[cfg(slh_tree_recheck)]
+    adrs2: &'a mut Adrs,
+    /// What `part` was called for: how many, and the sum of their indices.
+    #[cfg(slh_tree_recheck)]
+    built: u32,
+    #[cfg(slh_tree_recheck)]
+    built_at: u32,
+    /// What the second hashes found in any part of the tree (below 256).
+    #[cfg(slh_tree_recheck)]
+    diff: u32,
+    /// Host tests: the kind of the part orders (`test_order`: 3 a layer
+    /// tree, 5 a FORS tree), and the height of the call the repeat hooks
+    /// act on (0: none).
+    #[cfg(slh_test_hooks)]
+    kind: u32,
+    #[cfg(slh_test_hooks)]
+    hook_h: u32,
 }
 
-impl<B: Backend + ?Sized, P: Platform + ?Sized> Shuffled<'_, '_, B, P> {
+impl<B: Backend + ?Sized, P: Platform + ?Sized> Shuffled<'_, B, P> {
     /// Root of the subtree of 2^height leaves from `first` (a multiple of
     /// 2^height), with auth's nodes inside it, in a random two-level order
     /// (Prest, Thillard): the subtree cut into 2^f parts (f <= 5) built in
     /// a random order, each the same way down to the leaves; then the cut's
     /// levels, each level's H calls in a random order too. False on a
-    /// faulted order (counted).
+    /// faulted order or a level that differs when hashed again (counted).
+    ///
+    /// Every level hashed again (`tree-recheck`, hardening.md H29): near
+    /// the root a level has few parents (16, 8, 4, 2, 1), so its random
+    /// order hides little. The same H call skipped, or its output wrong, in
+    /// both passes lands on the same parent with probability 1/parents, and
+    /// unless that parent lies above the signing leaf (1/parents again) the
+    /// wrong node reaches the authentication path and the root alike: both
+    /// passes agree, the final verification climbs the released path to the
+    /// same root, and the layer above signs a foreign root (the grafting
+    /// route). That was 1/4 an attempt one level below the root, then 3/16,
+    /// 7/64 and 15/256, for two faults and nothing counted on a success
+    /// (gaps.md G31). Now, once a level's parents are written, each is
+    /// hashed again from its two children: in index order, through its own
+    /// call, into a poisoned scratch node, and compared with the parent
+    /// where the next level (or, for the root, the caller) reads it; the
+    /// path's sibling is compared where it was copied to. A difference
+    /// refuses and counts, and goes into the root by value, so a skipped
+    /// verdict leaves a root the released path does not lead to (the final
+    /// verification refuses it). A wrong inner node then takes two faults a
+    /// pass, four in all, at every level and in every part. The root is
+    /// hashed into its place: a copy of it, skipped in both passes, left
+    /// what the buffer held. What the orders still decide is a wrong leaf,
+    /// the same in both passes with probability 2^-height: the shuffle's
+    /// limit, not this check's. The top layer is left out (its root is
+    /// compared with PK.root). Cost: 2^height - 1 H calls a tree.
     fn tree(&mut self, root: &mut [u8], height: u32, first: u32) -> bool {
-        let n = self.x.hc.n();
-        let f = height.min(CUT_BITS);
+        let n = self.hc.n();
+        // (`all` below: the whole tree, and that every part of it was
+        // built.)
+        // The levels above what a part gives.
+        let f = height.saturating_sub(self.leaf_h).min(CUT_BITS);
         let sub = height - f;
+        if f == 0 || root.len() != n {
+            return false; // no level to hash the root: not a tree
+        }
         // The cut's nodes, a level's parents and an order: one buffer,
         // zeroed and wiped in one call each.
         const NODES: usize = (1 << CUT_BITS) * MAX_N;
@@ -222,6 +308,18 @@ impl<B: Backend + ?Sized, P: Platform + ?Sized> Shuffled<'_, '_, B, P> {
         let mut buf = [0u8; NODES + UP + (1 << CUT_BITS)];
         let (nodes, rest) = buf.split_at_mut(NODES);
         let (up, order) = rest.split_at_mut(UP);
+        // The parts' nodes start as a fresh random value. A part never
+        // built (its call skipped, its levels cut short) left the buffer's
+        // zeros, the same in both passes whenever they built the same part
+        // there, 1 in 32 (not the 2^-height of a leaf). It leaves another
+        // value in each pass now, which the passes' comparison refuses.
+        #[cfg(slh_tree_recheck)]
+        if let Some(plat) = self.x.plat() {
+            let fresh = plat.rand32().to_le_bytes();
+            for (i, x) in nodes.iter_mut().take((n << f).min(NODES)).enumerate() {
+                *x = fresh[i & 3];
+            }
+        }
         // A level's parents go into the other buffer, which then holds the
         // level (`flip`): each parent is written only by its own H call, in
         // the level's random order. The level was copied from one buffer to
@@ -231,19 +329,31 @@ impl<B: Backend + ?Sized, P: Platform + ?Sized> Shuffled<'_, '_, B, P> {
         // final verification agreed on a wrong root, and the layer above
         // signed it (hardening.md H21, route A).
         let mut flip = false;
-        // The path's leaf within this subtree, if it is here.
+        // The path's leaf within this subtree, if it is here and a path is
+        // wanted.
         let rel = self.auth_leaf.wrapping_sub(first);
-        let path = rel >> height == 0;
+        let path = rel >> height == 0 && !self.auth.is_empty();
+        // The levels hashed again: what differed (below 256).
+        #[cfg(slh_tree_recheck)]
+        let mut diff = 0u32;
         // Round 0: the parts, each into its node of the cut. Round l + 1:
-        // level l of the cut, each pair of nodes into its parent in `up`.
+        // level l of the cut, each pair of nodes into its parent in `up`
+        // (the last level's one parent, the root, into its place).
         let mut round = 0;
         let mut count = 1usize << f;
         let ok = loop {
             let level = sub + round;
+            // The path's sibling among this level's 2 count nodes, and its
+            // place in the path.
+            let (sib, at) = if round != 0 {
+                (
+                    ((rel >> (level - 1)) ^ 1) as usize % (1 << CUT_BITS) * n,
+                    (level - 1).wrapping_sub(self.leaf_h) as usize * n,
+                )
+            } else {
+                (0, 0)
+            };
             if round != 0 {
-                // The path's sibling among this level's 2 count nodes.
-                let sib = ((rel >> (level - 1)) ^ 1) as usize % (1 << CUT_BITS) * n;
-                let at = (level as usize - 1) * n;
                 let cur: &[u8] = if flip { &*up } else { &*nodes };
                 if path
                     && let Some(a) = self.auth.get_mut(at..at + n)
@@ -253,31 +363,60 @@ impl<B: Backend + ?Sized, P: Platform + ?Sized> Shuffled<'_, '_, B, P> {
                 }
                 self.adrs.set_word(2, level);
             }
-            if !fresh_order(self.x.plat.as_deref_mut(), order, count) {
+            if !fresh_order(self.x.plat(), order, count) {
                 break false;
             }
             #[cfg(slh_test_hooks)]
             if round == 0
-                && let Some(plat) = self.x.plat.as_deref_mut()
+                && let Some(plat) = self.x.plat()
             {
-                test_order(plat, 3, &mut order[..count]);
+                test_order(plat, self.kind, &mut order[..count]);
             }
+            // Host tests (repeat bits 8, 128, 256), at the first cut
+            // level of the hooked tree's outermost call, a fixed point of
+            // every computation: the parent a hook acted on (count: none).
+            #[cfg(slh_test_hooks)]
+            let at_hook = round == 1 && height == self.hook_h;
+            #[cfg(slh_test_hooks)]
+            let mut hooked = count;
             let mut done = 0u32;
-            // `_c`: the H call's place in the level's order (the test hook's).
+            // `_c`: the H call's place in the level's order (the test hooks').
+            #[cfg_attr(not(slh_test_hooks), allow(clippy::unused_enumerate_index))]
             for (_c, &o) in order.iter().take(count).enumerate() {
                 let k = usize::from(o);
                 // Each one once, and only this subtree's.
                 if k >= count || (done >> k) & 1 != 0 {
-                    if let Some(plat) = self.x.plat.as_deref_mut() {
+                    if let Some(plat) = self.x.plat() {
                         fault_detected(plat);
                     }
                     break;
                 }
                 if round == 0 {
-                    let at = first + ((k as u32) << sub);
+                    #[allow(unused_mut)]
+                    let mut at = first + ((k as u32) << sub);
+                    // Host tests, the first part the hooked tree's
+                    // outermost call builds, at a fixed point of every
+                    // computation: never built (repeat bit 32768: its node
+                    // keeps what the buffer held), or built from its
+                    // neighbour's leaves (65536).
+                    #[cfg(slh_test_hooks)]
+                    if height == self.hook_h && _c == 0 {
+                        if test_repeat(32768) {
+                            done |= 1 << k;
+                            continue;
+                        }
+                        if test_repeat(65536) {
+                            at = first + (((k as u32) ^ 1) << sub);
+                        }
+                    }
                     let node = &mut nodes[k * n..k * n + n];
-                    if sub == 0 {
-                        self.x.leaf(at, node);
+                    if sub == self.leaf_h {
+                        #[cfg(slh_tree_recheck)]
+                        {
+                            self.built = self.built.wrapping_add(1);
+                            self.built_at = self.built_at.wrapping_add(at);
+                        }
+                        self.x.part(at, node);
                     } else if !self.tree(node, sub, at) {
                         break;
                     }
@@ -290,30 +429,85 @@ impl<B: Backend + ?Sized, P: Platform + ?Sized> Shuffled<'_, '_, B, P> {
                     };
                     let pair = &cur[2 * k * n..2 * k * n + 2 * n];
                     let mut lost = [0u8; MAX_N];
-                    // Host tests (repeat bit 8): the store of the first H
-                    // call of layer 0's outermost cut level skipped, at a
-                    // fixed point of every computation.
+                    // Host tests (repeat bit 8): the store of the level's
+                    // first H call skipped.
                     #[cfg(slh_test_hooks)]
-                    let skip = round == 1
-                        && _c == 0
-                        && self.x.layer == 0
-                        && height == u32::from(self.x.p.live(0))
-                        && test_repeat(8);
+                    let skip = at_hook && _c == 0 && test_repeat(8);
                     #[cfg(not(slh_test_hooks))]
                     let skip = false;
                     let parent = if skip {
                         &mut lost[..n]
+                    } else if count == 1 {
+                        &mut *root
                     } else {
                         &mut nxt[k * n..k * n + n]
                     };
-                    self.x.b.thash(self.x.hc, parent, self.adrs, pair);
+                    self.b.thash(self.hc, parent, self.adrs, pair);
+                    // Host tests (repeat bit 128): that call's output
+                    // wrong.
+                    #[cfg(slh_test_hooks)]
+                    if at_hook && _c == 0 && test_repeat(128) {
+                        parent[0] ^= 1;
+                        hooked = k;
+                    }
                 }
                 done |= 1 << k;
             }
             // Every one done (count >= 1): no fault above, none skipped.
+            // A loop left early is a fault too: counted (twice at most,
+            // where an order's fault above counted already).
             if done != u32::MAX >> (32 - count as u32) {
+                if let Some(plat) = self.x.plat() {
+                    fault_detected(plat);
+                }
                 break false;
             }
+            #[cfg(slh_tree_recheck)]
+            if round != 0 && self.recheck {
+                let (cur, nxt): (&[u8], &[u8]) = if flip {
+                    (&*up, &*nodes)
+                } else {
+                    (&*nodes, &*up)
+                };
+                let mut again = [0u8; MAX_N];
+                let mut k = 0usize;
+                while *black_box(&k) < count {
+                    // Poisoned: a skipped call leaves no node.
+                    again.fill(0xE7);
+                    self.adrs2.set_word(2, level);
+                    self.adrs2.set_word(3, (first >> level) + k as u32);
+                    self.b.thash(
+                        self.hc,
+                        &mut again[..n],
+                        self.adrs2,
+                        &cur[2 * k * n..2 * k * n + 2 * n],
+                    );
+                    // Host tests (repeat bit 256): the second hash of
+                    // the hooked parent wrong alike.
+                    #[cfg(slh_test_hooks)]
+                    if k == hooked && test_repeat(256) {
+                        again[0] ^= 1;
+                    }
+                    let stored: &[u8] = if count == 1 {
+                        &*root
+                    } else {
+                        &nxt[k * n..k * n + n]
+                    };
+                    diff |= node_diff(&again[..n], stored);
+                    k += 1;
+                }
+                // The loop ran to its end.
+                diff |= u32::from(*black_box(&k) != count);
+                if path {
+                    diff |= match (self.auth.get(at..at + n), cur.get(sib..sib + n)) {
+                        (Some(a), Some(x)) => node_diff(a, x),
+                        _ => 1,
+                    };
+                }
+                wipe(&mut again);
+            }
+            #[cfg(slh_test_hooks)]
+            let _ = hooked;
             if round != 0 {
                 flip = !flip;
             }
@@ -323,11 +517,58 @@ impl<B: Backend + ?Sized, P: Platform + ?Sized> Shuffled<'_, '_, B, P> {
             round += 1;
             count >>= 1;
         };
-        if ok {
-            let cur: &[u8] = if flip { &*up } else { &*nodes };
-            root.copy_from_slice(&cur[..n]);
-        }
+        #[cfg(slh_tree_recheck)]
+        let ok = {
+            let differs = ok && diff != 0;
+            if differs && let Some(plat) = self.x.plat() {
+                fault_detected(plat);
+            }
+            // By value too (diff < 256): past a skipped branch above, the
+            // root is not the one the path leads to. A part's root off the
+            // signing path is wrong already and reaches path and root
+            // alike, so the difference also goes up to the whole tree's
+            // root (`all`).
+            root[0] ^= diff as u8;
+            self.diff |= diff;
+            ok && !differs
+        };
         wipe(&mut buf);
+        ok
+    }
+
+    /// A whole shuffled tree ([`Shuffled::tree`]), and that every leaf
+    /// (FORS: every subtree) of it was built, once each: their count and
+    /// the sum of their indices. A part built from another part's leaves
+    /// (its first index wrong) is a valid subtree in the wrong place, the
+    /// same in both passes 1 time in 32, and hashing its parents twice
+    /// agrees with it; the sum does not. False (counted) otherwise, the
+    /// root spoiled.
+    fn all(&mut self, root: &mut [u8], height: u32, first: u32) -> bool {
+        #[cfg(slh_tree_recheck)]
+        {
+            self.built = 0;
+            self.built_at = 0;
+            self.diff = 0;
+        }
+        #[allow(unused_mut)]
+        let mut ok = self.tree(root, height, first);
+        #[cfg(slh_tree_recheck)]
+        {
+            let cnt = 1u32 << height.saturating_sub(self.leaf_h).min(31);
+            let sum = cnt
+                .wrapping_mul(first)
+                .wrapping_add(((u64::from(cnt) * u64::from(cnt - 1) / 2) << self.leaf_h) as u32);
+            let d = (self.built ^ cnt) | (self.built_at ^ sum) | self.diff;
+            if let Some(x) = root.first_mut() {
+                *x ^= (d | d >> 8 | d >> 16 | d >> 24) as u8;
+            }
+            if ok && d != 0 {
+                if let Some(plat) = self.x.plat() {
+                    fault_detected(plat);
+                }
+                ok = false;
+            }
+        }
         ok
     }
 }
@@ -604,9 +845,20 @@ pub static TEST_REPEAT: core::sync::atomic::AtomicU32 = core::sync::atomic::Atom
 #[cfg(slh_test_hooks)]
 pub static TEST_REPEAT_HITS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 
+/// Whether the repeated-fault hook `bit` is on (a selector: not marked).
+#[cfg(slh_test_hooks)]
+pub(crate) fn test_repeat_on(bit: u32) -> bool {
+    TEST_REPEAT.load(core::sync::atomic::Ordering::Relaxed) & bit != 0
+}
+
+/// Host tests: set by a pass's first FORS unit (steps.rs), for that tree.
+#[cfg(slh_test_hooks)]
+pub(crate) static TEST_FORS_FIRST: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
+
 /// Whether the repeated-fault hook `bit` is on; marks it as having acted.
 #[cfg(slh_test_hooks)]
-fn test_repeat(bit: u32) -> bool {
+pub(crate) fn test_repeat(bit: u32) -> bool {
     use core::sync::atomic::Ordering::Relaxed;
     let on = TEST_REPEAT.load(Relaxed) & bit != 0;
     if on {
@@ -672,6 +924,91 @@ pub(crate) fn digits_diff(p: &Params, src: &[u8], off: usize, digits: &[u8; MAX_
     d | (k ^ len2) as u32
 }
 
+/// Host tests: the value a WOTS+C encoding of the bottom layer's key
+/// hashes, as a copy that did not happen leaves it (zeros): repeat bit
+/// 131072 in the search and in the verifier's first hash, 262144 in the
+/// second hash of each (hardening.md H32).
+#[cfg(slh_test_hooks)]
+fn wotsc_value(msg: &[u8], layer: u32, bit: u32) -> &[u8] {
+    static NONE: [u8; MAX_N] = [0; MAX_N];
+    if layer == 0 && test_repeat(bit) {
+        &NONE[..msg.len()]
+    } else {
+        msg
+    }
+}
+
+#[cfg(not(slh_test_hooks))]
+#[inline(always)]
+fn wotsc_value(msg: &[u8], _layer: u32, _bit: u32) -> &[u8] {
+    msg
+}
+
+/// The WOTS+C encoding of `msg` under key (layer, tree, keypair) at counter
+/// `c`, from an input and an address of its own: nothing kept between
+/// counters. The verifier's hash, and the second hash of an encoding the
+/// search or the verifier accepted (`decode-twice`).
+///
+/// Why a second hash: the search ([`wots_digits`]) and the verifier each
+/// copied the value once into the encoding's input. That copy not made in
+/// pass 1, pass 2 and the verifier left all three agreeing on a counter and
+/// a digit vector that do not depend on the value: the key signed a second
+/// digit vector, three faults at the start of a unit, where no order moves
+/// them (hardening.md H32; the second decoding reads the encoding, not
+/// the value). The second hash copies the value by another call into a buffer
+/// with another poison, so a copy missing in both gives two encodings, and
+/// [`digits_diff`] refuses: six faults.
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn wotsc_enc<B: Backend + ?Sized>(
+    p: &Params,
+    b: &B,
+    hc: &HashCtx,
+    layer: u32,
+    tree: u64,
+    keypair: u32,
+    msg: &[u8],
+    c: u32,
+    poison: u8,
+    enc: &mut [u8; MAX_N],
+) {
+    let n = p.n();
+    #[cfg(slh_bonsai)]
+    if p.msg_mode == crate::MsgMode::Zip274 {
+        crate::msg::ZipDigits::new(hc, layer, tree, keypair, msg).hash(c, enc);
+        return;
+    }
+    let a = wots_adrs(b, types::WOTSC_ENCODE, layer, tree, keypair);
+    let mut input = [poison; MAX_N + 4];
+    input[..n].copy_from_slice(&msg[..n]);
+    input[n..n + 4].copy_from_slice(&c.to_be_bytes());
+    b.thash(hc, &mut enc[..n], &a, &input[..n + 4]);
+}
+
+/// What the digits of an accepted WOTS+C encoding differ by from those of
+/// the encoding hashed again ([`wotsc_enc`]): 0 when they agree.
+#[allow(clippy::too_many_arguments)]
+fn wotsc_again<B: Backend + ?Sized>(
+    p: &Params,
+    b: &B,
+    hc: &HashCtx,
+    layer: u32,
+    tree: u64,
+    keypair: u32,
+    msg: &[u8],
+    c: u32,
+    digits: &[u8; MAX_WOTS_LEN],
+) -> u32 {
+    if !config::DECODE_TWICE {
+        return 0;
+    }
+    // Poisoned: a skipped call leaves no encoding.
+    let mut again = [0x2Cu8; MAX_N];
+    let v = wotsc_value(msg, layer, 262144);
+    wotsc_enc(p, b, hc, layer, tree, keypair, v, c, 0xB4, &mut again);
+    digits_diff(p, &again, usize::from(p.wotsc_zero), digits)
+}
+
 /// Chain lengths for msg. WOTS: base-w digits and checksum, as FIPS 205.
 /// WOTS+C: grinds a counter until the encoding's leading bits are zero and
 /// its digits sum to the target. The counter (0 for plain WOTS);
@@ -724,12 +1061,13 @@ pub(crate) fn wots_digits<B: Backend + ?Sized>(
         };
     }
     let a = wots_adrs(b, types::WOTSC_ENCODE, layer, tree, keypair);
+    let v = wotsc_value(msg, layer, 131072);
     let mut input = [0u8; MAX_N + 4];
-    input[..n].copy_from_slice(msg);
+    input[..n].copy_from_slice(v);
     let mut enc = [0u8; MAX_N];
     #[cfg(slh_bonsai)]
     let mut zip = (p.msg_mode == crate::MsgMode::Zip274)
-        .then(|| crate::msg::ZipDigits::new(hc, layer, tree, keypair, msg));
+        .then(|| crate::msg::ZipDigits::new(hc, layer, tree, keypair, v));
     #[cfg(slh_test_hooks)]
     let mut passed_over = false;
     for c in 0..WOTSC_MAX_TRIES {
@@ -751,7 +1089,12 @@ pub(crate) fn wots_digits<B: Backend + ?Sized>(
             // passed over in every pass, a later one taken (hardening.md H23).
             #[cfg(slh_test_hooks)]
             Some(true) if !passed_over && test_repeat(32) => passed_over = true,
-            Some(true) => return Ok(c),
+            // Decoded a second way (wotsc_encode), and from the encoding
+            // hashed again.
+            Some(true) => {
+                let d = wotsc_again(p, b, hc, layer, tree, keypair, msg, c, digits);
+                return if d == 0 { Ok(c) } else { Err(Error::Fault) };
+            }
             Some(false) => {}
             None => return Err(Error::Fault),
         }
@@ -1041,39 +1384,20 @@ fn wots_pk_from_sig<B: Backend + ?Sized>(
         let Some((ctr, chains)) = sig.split_first_chunk::<4>() else {
             return false;
         };
+        let c = u32::from_be_bytes(*ctr);
         let mut enc = [0u8; MAX_N];
-        let zip = cfg!(slh_bonsai) && p.msg_mode == crate::MsgMode::Zip274;
-        if zip {
-            #[cfg(slh_bonsai)]
-            {
-                let c = u32::from_be_bytes(*ctr);
-                crate::msg::ZipDigits::new(hc, layer, tree, keypair, node).hash(c, &mut enc);
-            }
-        } else {
-            let e = wots_adrs(b, types::WOTSC_ENCODE, layer, tree, keypair);
-            let mut input = [0u8; MAX_N + 4];
-            input[..n].copy_from_slice(node);
-            input[n..n + 4].copy_from_slice(ctr);
-            b.thash(hc, &mut enc[..n], &e, &input[..n + 4]);
-        }
-        // Not acceptable, or its digits read a second way differ: rejected
-        // (the final check counts a verification that fails).
-        if wotsc_encode(p, &enc, &mut digits) != Some(true) {
+        let v = wotsc_value(node, layer, 131072);
+        wotsc_enc(p, b, hc, layer, tree, keypair, v, c, 0x3D, &mut enc);
+        // Not acceptable, or its digits read a second way or from the
+        // encoding hashed again differ: rejected (the final check counts a
+        // verification that fails).
+        if wotsc_encode(p, &enc, &mut digits) != Some(true)
+            || wotsc_again(p, b, hc, layer, tree, keypair, node, c, &digits) != 0
+        {
             return false;
         }
         #[cfg(slh_wotsc_first)]
-        if first
-            && wotsc_not_first(
-                p,
-                b,
-                hc,
-                layer,
-                tree,
-                keypair,
-                node,
-                u32::from_be_bytes(*ctr),
-            ) != 0
-        {
+        if first && wotsc_not_first(p, b, hc, layer, tree, keypair, node, c) != 0 {
             return false;
         }
         chains
@@ -1192,6 +1516,15 @@ impl<B: Backend + ?Sized, P: Platform + ?Sized> Leaves for Xmss<'_, B, P> {
     }
 }
 
+impl<B: Backend + ?Sized, P: Platform + ?Sized> Parts<P> for Xmss<'_, B, P> {
+    fn plat(&mut self) -> Option<&mut P> {
+        self.plat.as_deref_mut()
+    }
+    fn part(&mut self, at: u32, out: &mut [u8]) {
+        self.leaf(at, out);
+    }
+}
+
 /// Root of layer j's tree and, with auth, the path of leaf. The kept
 /// subtree (2^live leaves, the first ones) is built; above it the root is
 /// hashed with one surrogate per pruned level. The top layer's leaves come
@@ -1252,13 +1585,47 @@ fn layer_tree<B: Backend + ?Sized, P: Platform + ?Sized>(
     // The kept height of a valid set's layer.
     let live = p.live.get(j).map_or(0, |_| u32::from(p.live(j)));
     if config::SHUFFLE_LEAVES && sign {
+        // The second hashes' address: built word by word, not by wots_adrs.
+        #[cfg(slh_tree_recheck)]
+        let mut a2 = {
+            let mut a2 = Adrs::of(b);
+            a2.set_layer(layer);
+            a2.set_tree(tree);
+            a2.set_type(types::TREE);
+            a2
+        };
         let mut s = Shuffled {
+            b,
+            hc,
             x: &mut x,
             adrs: &mut a,
             auth: auth.as_deref_mut().unwrap_or(&mut []),
             auth_leaf: leaf,
+            leaf_h: 0,
+            // The top layer's root is compared with PK.root: no second
+            // hash there.
+            #[cfg(slh_tree_recheck)]
+            recheck: j + 1 < p.d(),
+            #[cfg(slh_tree_recheck)]
+            adrs2: &mut a2,
+            #[cfg(slh_tree_recheck)]
+            built: 0,
+            #[cfg(slh_tree_recheck)]
+            built_at: 0,
+            #[cfg(slh_tree_recheck)]
+            diff: 0,
+            #[cfg(slh_test_hooks)]
+            kind: 3,
+            // Host tests: layer 0's tree, unless repeat bit 512 moves the
+            // hooks to a FORS tree.
+            #[cfg(slh_test_hooks)]
+            hook_h: if j == 0 && !test_repeat_on(512) {
+                live
+            } else {
+                0
+            },
         };
-        if !s.tree(root, live, 0) {
+        if !s.all(root, live, 0) {
             return false;
         }
     } else {
@@ -1358,10 +1725,39 @@ pub(crate) fn prune_up<B: Backend + ?Sized>(
             au[o..o + n].copy_from_slice(&pair[n..2 * n]);
         }
         tree_node(b, hc, root, &pair[..2 * n], &mut a, z + 1, 0, 0);
+        // Host tests (repeat bit 8192): the last pruned level's hash wrong
+        // below the top layer, in every computation (the verifier's too:
+        // verify_root); bit 16384: its second hash wrong alike.
+        #[cfg(slh_test_hooks)]
+        let hooked = j + 1 < p.d() && z + 1 == p.h(j) && test_repeat(8192);
+        #[cfg(slh_test_hooks)]
+        if hooked {
+            root[0] ^= 1;
+        }
+        // Hashed again, below the top layer (hardening.md H29): this root
+        // is the one the layer above signs, at a fixed point after the
+        // kept subtree, and the verifier hashes it with the same code.
+        #[cfg(slh_tree_recheck)]
+        if j + 1 < p.d() {
+            // Its address built by another call than the first hash's.
+            let mut a2 = wots_adrs(b, types::TREE, j as u32, tree, 0);
+            chk[..n].fill(0xE7);
+            tree_node(b, hc, &mut chk[..n], &pair[..2 * n], &mut a2, z + 1, 0, 0);
+            #[cfg(slh_test_hooks)]
+            if hooked && test_repeat(16384) {
+                chk[0] ^= 1;
+            }
+            diff |= node_diff(&chk[..n], root);
+        }
     }
     wipe(&mut pair);
     wipe(&mut chk);
     st.wipe();
+    // By value too (diff < 256): past a skipped verdict, the root is not
+    // the one the path leads to.
+    if let Some(x) = root.first_mut() {
+        *x ^= diff as u8;
+    }
     diff == 0
 }
 
@@ -1395,7 +1791,7 @@ impl<B: Backend + ?Sized, P: Platform + ?Sized> Leaves for ForsLeaves<'_, B, P> 
         let mut sk = [0u8; MAX_N];
         let sk = &mut sk[..n];
         if config::RANDOM_DELAYS
-            && idx & 15 == 0
+            && li & 15 == 0
             && let Some(plat) = self.plat.as_deref_mut()
         {
             jitter(b, hc, plat, config::JITTER_LEAF_BITS);
@@ -1488,9 +1884,148 @@ fn fors_tree_walk<B: Backend + ?Sized, P: Platform + ?Sized>(
     }
 }
 
-/// FORS tree i of the key pair (tree t0, leaf l0): its secret leaf and auth
-/// path into out ((a + 1) n bytes), its root into root.
+/// A FORS tree (or a subtree of one) of 2^height leaves at offset: the
+/// root, and the nodes `auth` asks for (the path of leaf `auth_leaf` of
+/// it). The backend's slot (the core's walk by default) in a build that has
+/// the HASH backend's; without it, or with random delays (the platform's
+/// hook at the leaves), the core's walk.
 #[allow(clippy::too_many_arguments)]
+fn fors_tree_any<B: Backend + ?Sized, P: Platform + ?Sized>(
+    b: &B,
+    hc: &HashCtx,
+    plat: &mut P,
+    root: &mut [u8],
+    height: u32,
+    offset: u32,
+    prf_a: &Adrs,
+    leaf_a: &Adrs,
+    mut auth: Option<&mut [u8]>,
+    auth_leaf: u32,
+    mut sk_out: Option<&mut [u8]>,
+    bulk: bool,
+) {
+    if config::RANDOM_DELAYS || !cfg!(slh_hw_fors_tree) {
+        let slot_out = TreeOut {
+            auth,
+            auth_leaf,
+            sk_out,
+        };
+        let plat = Some(plat);
+        fors_tree_walk(
+            b, hc, plat, root, height, offset, prf_a, leaf_a, slot_out, bulk,
+        );
+        return;
+    }
+    let slot_out = TreeOut {
+        auth: auth.as_deref_mut(),
+        auth_leaf,
+        sk_out: sk_out.as_deref_mut(),
+    };
+    if !b.fors_tree(hc, root, height, offset, prf_a, leaf_a, slot_out, bulk) {
+        // Declined: the HASH backend's walk, for a tree higher than its
+        // stack of 24 nodes.
+        if FORS_DECLINED_GENERIC {
+            let slot_out = TreeOut {
+                auth,
+                auth_leaf,
+                sk_out,
+            };
+            fors_tree_generic(b, hc, root, height, offset, prf_a, leaf_a, slot_out, bulk);
+        } else {
+            wipe(root);
+        }
+    }
+}
+
+/// A FORS tree's subtrees for the shuffled build (`shuffle-subtrees`): each
+/// through [`fors_tree_any`], as a whole tree is.
+#[cfg(slh_shuffle_subtrees)]
+struct ForsParts<'a, B: ?Sized, P: ?Sized> {
+    b: &'a B,
+    hc: &'a HashCtx,
+    plat: &'a mut P,
+    /// The key pair (tree, leaf): each part builds its own addresses from
+    /// it. Built once for the tree, with the revealed secret's, one
+    /// skipped store in the secrets' address (the key pair word left 0)
+    /// gave the secret and every leaf of the tree the same wrong address:
+    /// a consistent tree of another key pair's secrets, whenever both
+    /// passes built the same tree there (1 in k, whatever the subtrees'
+    /// order), released with one of those secrets in it.
+    t0: u64,
+    l0: u32,
+    /// The height of a subtree, the path's nodes below it, and the revealed
+    /// leaf counted over the key pair's trees.
+    height: u32,
+    auth: &'a mut [u8],
+    want: u32,
+    /// Host tests: the next subtree built is a pass's first.
+    #[cfg(slh_test_hooks)]
+    hook: bool,
+}
+
+#[cfg(slh_shuffle_subtrees)]
+impl<B: Backend + ?Sized, P: Platform + ?Sized> Parts<P> for ForsParts<'_, B, P> {
+    fn plat(&mut self) -> Option<&mut P> {
+        Some(&mut *self.plat)
+    }
+    fn part(&mut self, at: u32, out: &mut [u8]) {
+        // The path's nodes inside this subtree, if the revealed leaf is
+        // here.
+        let here = (self.want ^ at) >> self.height == 0;
+        let (auth, leaf) = if here {
+            (Some(&mut *self.auth), self.want - at)
+        } else {
+            (None, 0)
+        };
+        let prf_a = wots_adrs(self.b, types::FORS_PRF, 0, self.t0, self.l0);
+        let leaf_a = wots_adrs(self.b, types::FORS_TREE, 0, self.t0, self.l0);
+        fors_tree_any(
+            self.b,
+            self.hc,
+            &mut *self.plat,
+            out,
+            self.height,
+            at,
+            &prf_a,
+            &leaf_a,
+            auth,
+            leaf,
+            None,
+            false,
+        );
+        // Host tests (repeat bit 1024): the first subtree a pass builds
+        // gets a wrong root, at a fixed point of every pass.
+        #[cfg(slh_test_hooks)]
+        {
+            if self.hook && test_repeat(1024) {
+                out[0] ^= 1;
+            }
+            self.hook = false;
+        }
+    }
+}
+
+/// FORS tree i of the key pair (tree t0, leaf l0): its secret leaf and auth
+/// path into out ((a + 1) n bytes), its root into root. False on a faulted
+/// order or a level that differs when hashed again (counted).
+///
+/// With `shuffle-subtrees` (hardening.md H30, gaps.md G32) the tree is built
+/// as a layer tree is: cut into 2^5 subtrees built in a random order (each
+/// by the backend's FORS routine, so SHA-2 stays on the peripheral), then
+/// the five levels above them, each level's H calls in a random order and
+/// hashed again (`tree-recheck`). It was built bottom-up in index order,
+/// and `shuffle-fors` orders only the trees: the same fault at the same
+/// moment of both passes landed on the same node whenever they built the
+/// same tree there, 1 in k. Any node off the revealed leaf's own path then
+/// goes into the authentication path and the root alike, the passes agree,
+/// the final verification follows them and the bottom WOTS key signs a
+/// second FORS key (the grafting route, where an honest signature through
+/// the same bottom leaf is to be had: Bonsai, leanSPHINCS-160, 128-24). Now
+/// the passes must also build the same subtree at that moment: 1 in 32 k.
+/// Not for bulk secrets (leanSPHINCS-160): one sequential stream a tree has
+/// one order.
+#[allow(clippy::too_many_arguments)]
+#[must_use]
 pub(crate) fn fors_sign_tree<B: Backend + ?Sized, P: Platform + ?Sized>(
     p: &Params,
     b: &B,
@@ -1502,58 +2037,98 @@ pub(crate) fn fors_sign_tree<B: Backend + ?Sized, P: Platform + ?Sized>(
     digest: &[u8],
     out: &mut [u8],
     root: &mut [u8],
-) {
+) -> bool {
     let n = p.n();
     let a = p.a();
     let want = bits(digest, i * a as usize, a as usize);
     let offset = (i as u32) << a;
     let bulk = p.bulk() && b.has_prf_stream();
     let (sk_part, auth) = out.split_at_mut(n);
-    let mut prf_a = wots_adrs(b, types::FORS_PRF, 0, t0, l0);
-    let leaf_a = wots_adrs(b, types::FORS_TREE, 0, t0, l0);
-    let mut sk_out = if bulk {
+    let sk_out = if bulk {
         Some(sk_part)
     } else {
-        // The signed leaf's secret.
-        prf_a.set_word(3, offset + want);
-        prf(b, hc, sk_part, &prf_a);
-        prf_a.set_word(3, 0);
+        // The signed leaf's secret, from an address of its own (see
+        // ForsParts): the tree's are built apart.
+        let mut sa = wots_adrs(b, types::FORS_PRF, 0, t0, l0);
+        sa.set_word(3, offset + want);
+        prf(b, hc, sk_part, &sa);
         None
     };
-    // The backend's slot (the core's walk by default) in a build that has
-    // the HASH backend's; without it, or with random delays (the platform's
-    // hook at the leaves), the core's walk.
-    if config::RANDOM_DELAYS || !cfg!(slh_hw_fors_tree) {
-        let slot_out = TreeOut {
-            auth: Some(auth),
-            auth_leaf: want,
-            sk_out,
+    #[cfg(slh_shuffle_subtrees)]
+    if !bulk {
+        let sub = a.saturating_sub(CUT_BITS);
+        let Some((below, above)) = auth.split_at_mut_checked(sub as usize * n) else {
+            return false;
         };
-        let plat = Some(plat);
-        fors_tree_walk(
-            b, hc, plat, root, a, offset, &prf_a, &leaf_a, slot_out, bulk,
-        );
-        return;
+        #[cfg(slh_test_hooks)]
+        let first = TEST_FORS_FIRST.swap(false, core::sync::atomic::Ordering::Relaxed);
+        let mut parts = ForsParts {
+            b,
+            hc,
+            plat,
+            t0,
+            l0,
+            height: sub,
+            auth: below,
+            want: offset + want,
+            #[cfg(slh_test_hooks)]
+            hook: first,
+        };
+        let mut node_a = wots_adrs(b, types::FORS_TREE, 0, t0, l0);
+        // The second hashes' address: built word by word.
+        #[cfg(slh_tree_recheck)]
+        let mut node_a2 = {
+            let mut a2 = Adrs::of(b);
+            a2.set_tree(t0);
+            a2.set_type(types::FORS_TREE);
+            a2.set_word(1, l0);
+            a2
+        };
+        let mut s = Shuffled {
+            b,
+            hc,
+            x: &mut parts,
+            adrs: &mut node_a,
+            auth: above,
+            auth_leaf: offset + want,
+            leaf_h: sub,
+            #[cfg(slh_tree_recheck)]
+            recheck: true,
+            #[cfg(slh_tree_recheck)]
+            adrs2: &mut node_a2,
+            #[cfg(slh_tree_recheck)]
+            built: 0,
+            #[cfg(slh_tree_recheck)]
+            built_at: 0,
+            #[cfg(slh_tree_recheck)]
+            diff: 0,
+            #[cfg(slh_test_hooks)]
+            kind: 5,
+            // Host tests (repeat bit 512): the layer tree's hooks act on
+            // the pass's first FORS tree.
+            #[cfg(slh_test_hooks)]
+            hook_h: if first && test_repeat_on(512) { a } else { 0 },
+        };
+        return s.all(root, a, offset);
     }
-    let slot_out = TreeOut {
-        auth: Some(&mut *auth),
-        auth_leaf: want,
-        sk_out: sk_out.as_deref_mut(),
-    };
-    if !b.fors_tree(hc, root, a, offset, &prf_a, &leaf_a, slot_out, bulk) {
-        // Declined: the HASH backend's walk, for a tree higher than its
-        // stack of 24 nodes.
-        if FORS_DECLINED_GENERIC {
-            let slot_out = TreeOut {
-                auth: Some(auth),
-                auth_leaf: want,
-                sk_out,
-            };
-            fors_tree_generic(b, hc, root, a, offset, &prf_a, &leaf_a, slot_out, bulk);
-        } else {
-            wipe(root);
-        }
-    }
+    // The tree's own addresses, built apart from the revealed secret's.
+    let prf_a = wots_adrs(b, types::FORS_PRF, 0, t0, l0);
+    let leaf_a = wots_adrs(b, types::FORS_TREE, 0, t0, l0);
+    fors_tree_any(
+        b,
+        hc,
+        plat,
+        root,
+        a,
+        offset,
+        &prf_a,
+        &leaf_a,
+        Some(auth),
+        want,
+        sk_out,
+        bulk,
+    );
+    true
 }
 
 // ---------------------------------------------------------------------------
@@ -1981,6 +2556,12 @@ fn verify_root<B: Backend + ?Sized>(
         b.t_absorb(&mut st, &node[..n]);
     }
     b.t_finish(&mut st, &mut node[..n]);
+    // Host tests (repeat bit 2048): the FORS public key's hash wrong, as
+    // in each pass (steps.rs fors_unit).
+    #[cfg(slh_test_hooks)]
+    if test_repeat_on(2048) {
+        node[0] ^= 1;
+    }
 
     // The hypertree: each layer's WOTS key from its signature, then up.
     for j in 0..p.d().min(MAX_D) {
@@ -2003,6 +2584,12 @@ fn verify_root<B: Backend + ?Sized>(
         }
         let auth = sig.take(p.h(j) as usize * n)?;
         climb(b, hc, &mut node[..n], leaf, auth, &mut adrs, 0);
+        // Host tests (repeat bit 8192): the last pruned level's hash wrong
+        // below the top layer, as in each pass (prune_up).
+        #[cfg(slh_test_hooks)]
+        if j + 1 < p.d() && u32::from(p.live(j)) < p.h(j) && test_repeat_on(8192) {
+            node[0] ^= 1;
+        }
     }
     root[..n].copy_from_slice(&node[..n]);
     Some(())

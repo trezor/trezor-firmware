@@ -52,6 +52,18 @@ impl<'a> Msg<'a> {
     pub(crate) fn plain(body: &'a [u8]) -> Self {
         Msg { pre: &[], body }
     }
+    /// The message, or none of it (`skip`: host tests, the hooks that
+    /// skip its absorption in a derivation of R).
+    pub(crate) fn unless(self, skip: bool) -> Self {
+        if skip {
+            Msg {
+                pre: &[],
+                body: &[],
+            }
+        } else {
+            self
+        }
+    }
     /// SHA-256 of the prefix and the bytes (to tell a changed message).
     pub(crate) fn sha256(&self) -> [u8; 32] {
         let mut h = crate::hash::sha256::Sha256::new();

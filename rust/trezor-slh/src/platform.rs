@@ -22,10 +22,13 @@ pub struct State {
     pool_bits: u32,
     /// Masked releases begun since boot (`mask-output`: in each key, so no
     /// two sessions' keys repeat).
+    #[cfg_attr(not(slh_mask_output), allow(dead_code))]
     pub(crate) mask_count: u32,
     /// A secret drawn once per boot, in each mask key (hardening.md H26),
     /// and `MASK_BOOT_W` once it is drawn.
+    #[cfg_attr(not(slh_mask_output), allow(dead_code))]
     pub(crate) mask_boot: [u8; 32],
+    #[cfg_attr(not(slh_mask_output), allow(dead_code))]
     pub(crate) mask_boot_w: u32,
     /// Fault injection for host tests.
     #[cfg(slh_test_hooks)]
@@ -128,7 +131,13 @@ pub struct TestHooks {
     /// Bit 1: skip the second computation; bit 2: the comparison's verdict;
     /// bit 4: every digest of a unit; bit 8: one byte of the released copy
     /// changed after it was made; bit 16: the update of the unit's bytes in
-    /// every digest of it.
+    /// every digest of it. The message's absorption skipped in a derivation
+    /// of R: bit 16384 pass 1's, 32768 pass 2's, 65536 the final check's
+    /// (the same skip at the same instruction of each: gaps.md G33); bit
+    /// 131072: pass 1's search passes over its first acceptable candidate
+    /// (gaps.md G29, route F). Bit 262144: the derivation of the
+    /// keystream's key skipped; bit 524288: the second pass's draw of the
+    /// FORS order skipped.
     pub skip: u32,
     /// The bits of `skip` whose hooks acted (a test checks its fault was
     /// injected).
@@ -307,7 +316,10 @@ pub(crate) fn shuffle<P: Platform + ?Sized>(plat: &mut P, perm: &mut [u8]) -> bo
         perm.swap(i, j);
         i -= 1;
     }
-    true
+    // Ran to its end (an empty order: nothing to run): cut short it left
+    // the plain order from there down, a valid order that is the same in
+    // both passes.
+    *core::hint::black_box(&i) == 0 || n == 0
 }
 
 /// n random bytes.

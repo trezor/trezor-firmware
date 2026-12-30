@@ -275,7 +275,8 @@
 // message, through its own call, and the difference from the R pass 1 used
 // and from the R in the signature enters the final check's verdict and the
 // release token. Cost: one PRF_msg (4 SHA-256 compressions for a 32-byte
-// message), SK.prf and opt_rand kept in the session. On by default only
+// message) and, for the pruned sets, R's search once more (see
+// SLH_R_THRICE); SK.prf and opt_rand kept in the session. On by default only
 // where a set it matters for is built: steering a signature onto a chosen
 // FORS instance is practical only for a small hypertree (Bonsai and
 // leanSPHINCS-160, 2^20-2^23 kept leaves; leanSPHINCS-128, 2^26 leaves:
@@ -287,6 +288,37 @@
 #endif
 #if SLH_R_TWICE && !(SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP)
 #error "SLH_R_TWICE needs a whole-signature redundant mode (its final check)"
+#endif
+// R derived a third time (hardening.md, H28). SLH_R_TWICE's two derivations
+// run the same instructions on the same inputs at two known moments (begin
+// and the switch to pass 2): the same skip in both (the message's
+// absorption, one block's compression, the peripheral's word load) makes
+// them agree on an R that no longer depends on the message; the signature
+// verifies and nothing is counted (two faults a signature; gaps.md G33).
+// The final check derives R once more, from fresh state, and replays its
+// search from candidate 0: the first acceptable candidate must be the one
+// pass 1 took, its R the one both passes signed with, and its digest the
+// one pass 2 signed. All three derivations must agree (two of three would
+// let the two faulted ones outvote the third), and the difference enters
+// the verdict and the release key by value. A wrong R then takes three
+// faults whatever instruction is skipped, with no second implementation of
+// the hash (no flash for one, and SHA-2 stays on the peripheral). Pass 2's
+// derivation replays the search too (one routine for both, r_replay), which
+// ends the trust in pass 1's candidate: one fault that rejected the first
+// acceptable candidate gave a valid signature under the next (gaps.md G29,
+// route F); three now. Cost: R's search twice more, at the switch and in
+// the last step: one PRF_msg and one H_msg each where nothing is pruned;
+// Bonsai about 512 candidates a search, leanSPHINCS-160 about 1,024 (a
+// digest each).
+//   Not built: checks of each hash state's absorbed length. They catch a
+//   skipped update call, not a skip inside the primitive, so the route
+//   stays at three faults with or without them, for code in every hash
+//   family of both signers.
+#ifndef SLH_R_THRICE
+#define SLH_R_THRICE SLH_R_TWICE
+#endif
+#if SLH_R_THRICE && !SLH_R_TWICE
+#error "SLH_R_THRICE adds a third derivation to SLH_R_TWICE's two"
 #endif
 
 #if SLH_MASK_OUTPUT && !(SLH_FINAL_VERIFY && SLH_HAVE_REDUNDANT && \
@@ -375,7 +407,11 @@
 // a fault whose result depends only on its inputs (a skipped shift, a
 // skipped store) repeats in all three and the comparisons agree; with this
 // each of the three needs a second fault
-// (docs/core/misc/slh-countermeasures/attacks.md).
+// (docs/core/misc/slh-countermeasures/attacks.md). The WOTS+C digits come
+// from a hash of the value, and its input was built once: an accepted
+// encoding is hashed again from an input of its own and the digits compared
+// with that one too (wotsc_enc; hardening.md H32). Cost: one more encoding
+// hash a WOTS+C signature and verification.
 #ifndef SLH_DECODE_TWICE
 #define SLH_DECODE_TWICE 1
 #endif
@@ -476,6 +512,60 @@
 #endif
 #if SLH_SHUFFLE_FORS && (SLH_REDUNDANT_PER_STEP || SLH_WHOLE_PASS1_HASH)
 #error "SLH_SHUFFLE_FORS needs a mode that releases FORS trees by place"
+#endif
+// Each FORS tree built as the layer trees are (hardening.md H30, gaps.md
+// G32): cut into 2^5 subtrees built in a random order (each by the
+// backend's FORS routine, so SHA-2 stays on the peripheral), then the five
+// levels above them, each level's H calls in a random order and hashed
+// again (SLH_TREE_RECHECK). A FORS tree was built bottom-up in index order,
+// and SLH_SHUFFLE_FORS orders only the trees: the same fault at the same
+// moment of both passes landed on the same node whenever they built the
+// same tree there, 1 in k. Any node off the revealed leaf's own path then
+// goes into the authentication path and the root alike, the passes agree,
+// the final verification follows them and the bottom WOTS key signs a
+// second FORS key: with an honest signature through the same bottom leaf
+// the grafting route (practical for Bonsai, leanSPHINCS-160 and 128-24,
+// whose hypertrees are small). Now the two passes must also build the same
+// subtree at that moment: 1 in 32 k (128s: 1 in 448, Bonsai: 1 in 576), as
+// rare as the same leaf of a layer tree, the misses counted; a wrong node
+// in the five levels above takes four faults. Not for the sets that draw a
+// tree's secrets from one sequential stream (leanSPHINCS-160: a subtree out
+// of order would squeeze the stream from its start); they keep the
+// sequential build and 1 in k.
+//   Evaluated, not built: a third, independent build of each tree, its root
+//   compared with the released opening's (three faults for any node, every
+//   set). It costs one more FORS pass a signature, about 18% of Bonsai's
+//   and 22% of leanSPHINCS-160's signing time with a cached top tree, while
+//   a wrong leaf of a layer tree stays at two faults (2^-height an
+//   attempt): it would raise one route above the rest.
+// Cost: 31 more H calls and 57 draws a tree; no session state.
+#ifndef SLH_SHUFFLE_SUBTREES
+#define SLH_SHUFFLE_SUBTREES 1
+#endif
+// The shuffled tree build (tree_shuffled, slh_sign.c): the layer trees' and
+// the FORS trees'.
+#define SLH_SHUFFLED_BUILD (SLH_SHUFFLE_LEAVES || SLH_SHUFFLE_SUBTREES)
+// Every inner node of a shuffled tree hashed a second time and compared
+// (hardening.md H29, gaps.md G31): near a root a level has 16, 8, 4, 2 or 1
+// parents, so its random order hides little, and the same H call skipped or
+// wrong in both passes put the same wrong node into the authentication
+// path and the root (1/4 an attempt one level below the root; both passes
+// and the final verification agree, the layer above signs a foreign root).
+// With it a wrong inner node takes two faults a pass, four in all; what the
+// orders still decide is a wrong leaf, 2^-height an attempt. tree_shuffled
+// says how. The same second hash for the two other last hashes of a root
+// that sit at a fixed point: the FORS public key and each pruned level
+// below the top layer (the root-hash route: the same skip in both passes
+// and the verifier, three faults; five with this). Cost: 2^height - 1 H
+// calls a layer tree and pass below the top layer (128s: 511 beside about
+// 300,000; under 0.3% for every set), one compression of the FORS roots,
+// one node of stack.
+#ifndef SLH_TREE_RECHECK
+#define SLH_TREE_RECHECK SLH_SHUFFLED_BUILD
+#endif
+#if SLH_TREE_RECHECK && !SLH_SHUFFLED_BUILD
+#error \
+    "SLH_TREE_RECHECK is the shuffled build's (SLH_SHUFFLE_LEAVES, SLH_SHUFFLE_SUBTREES)"
 #endif
 
 // Random delays, off by default: 0 .. 2^bits - 1 dummy F calls (random input,

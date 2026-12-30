@@ -729,28 +729,35 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         // leaf is kept.
         let opt = opt_rand.unwrap_or(&key.pk_seed[..n]);
         let sk_prf = &key.sk_prf[..p.sk_bytes()];
-        let mut r0 = if test_skip(plat, 128) {
-            // Host tests: the first derivation skipped (R the poison's).
-            RBase::Plain([0xA6; MAX_N])
-        } else {
-            RBase::begin(p, self.b, &self.d.hc, sk_prf, opt, msg, 0xA6)?
-        };
-        // Grinding only for pruned sets (where built): one candidate else.
-        let tries = if cfg!(slh_pruning) { R_MAX_TRIES } else { 1 };
-        let mut found = Err(Error::Grinding);
-        for c in 0..tries {
-            r0.candidate(p, c, &mut self.d.r[..n]);
-            found = self.digest_r(false, msg);
-            if found != Err(Error::Grinding) {
-                #[cfg(slh_r_twice)]
-                {
-                    self.d.r_cand = c;
-                }
-                break;
-            }
+        // (Host tests: bit 128 the base's derivation skipped, R the
+        // poison's; bit 16384 the message's absorption skipped in it; bit
+        // 131072 the first acceptable candidate passed over.)
+        let faults = RFaults::of(
+            plat,
+            [
+                (128, RFaults::NO_BASE),
+                (16384, RFaults::NO_MSG),
+                (131072, RFaults::REJECT),
+            ],
+        );
+        let d = &mut self.d;
+        let _cand = r_search(
+            p,
+            self.b,
+            &d.hc,
+            sk_prf,
+            opt,
+            &key.pk_root[..n],
+            msg,
+            0xA6,
+            faults,
+            &mut d.r[..n],
+            &mut d.a.digest,
+        )?;
+        #[cfg(slh_r_twice)]
+        {
+            d.r_cand = _cand;
         }
-        r0.wipe();
-        found?;
         #[cfg(slh_r_twice)]
         {
             // What pass 2 derives R again from.
@@ -887,9 +894,27 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 h2.update(&key.sk_prf);
                 let mut k2 = [0u8; 32];
                 h2.finalize_into(&mut k2);
-                let kd = self
+                let mut kd = self
                     .d
                     .mask_base
+                    .iter()
+                    .zip(&k2)
+                    .fold(0u32, |a, (x, y)| a | u32::from(x ^ y));
+                // K_m, the key the keystream uses, twice as well. Derived
+                // once, into the zeroed session, one skipped call left it
+                // zero or public (K's absorption): the caller then
+                // unmasked every unit as it was written, and the session
+                // ended uncounted, its output noise (the release key is
+                // derived apart).
+                // (Host tests, bit 262144: the first derivation skipped.)
+                if !test_skip(plat, 262144) {
+                    self.d.mask_key =
+                        crate::core::mask_key(&self.d.mask_base, &key.pk_root[..n], 0);
+                }
+                k2 = crate::core::mask_key(&self.d.mask_base, &key.pk_root[..n], 0);
+                kd |= self
+                    .d
+                    .mask_key
                     .iter()
                     .zip(&k2)
                     .fold(0u32, |a, (x, y)| a | u32::from(x ^ y));
@@ -901,7 +926,6 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                     fault_detected(plat);
                     return Err(Error::Fault);
                 }
-                self.d.mask_key = crate::core::mask_key(&self.d.mask_base, &key.pk_root[..n], 0);
                 // Until the final verification computes one: no root's key.
                 for (v, k) in self.d.vroot.iter_mut().zip(key.pk_root.iter()) {
                     *v = !*k;
@@ -914,7 +938,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 crate::core::mask_apply(&self.d.mask_key, 0, n, 0x5A, |i, k| r[i] ^= k);
             }
         }
-        if config::SHUFFLE_FORS && !self.draw_fors(plat) {
+        if config::SHUFFLE_FORS && !self.draw_fors(plat, false) {
             fault_detected(plat);
             wipe(&mut sig[..n]); // R (hardening.md H12)
             return Err(Error::Fault);
@@ -957,11 +981,19 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
 
     /// A fresh order of the FORS trees for the pass; false if a draw fell
     /// outside it.
-    fn draw_fors<P: Platform + ?Sized>(&mut self, plat: &mut P) -> bool {
+    ///
+    /// No order until one is drawn. At the switch the session still held
+    /// pass 1's, a valid one: a skipped draw there had pass 2 build its
+    /// trees in pass 1's order, and the same fault at the same moment of
+    /// both passes landed on the same tree every time, not 1 time in k.
+    /// Left undrawn (`skip`: host tests) it now names no tree, refused and
+    /// counted at the first FORS unit.
+    fn draw_fors<P: Platform + ?Sized>(&mut self, plat: &mut P, skip: bool) -> bool {
+        self.d.fors_perm.fill(0xFF);
         let Some(perm) = self.d.fors_perm.get_mut(..self.p.k()) else {
             return false;
         };
-        let drawn = shuffle(plat, perm);
+        let drawn = skip || shuffle(plat, perm);
         test_order(plat, 1, perm);
         drawn
     }
@@ -1102,9 +1134,12 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         if config::MEMORY_CHECK {
             plat.memory_begin();
         }
+        // What the earlier windows saw: a step that ends the session
+        // zeroes it.
+        let before = if self.d.active { self.d.mem_err } else { 0 };
         let r = self.step_body(plat, msg, sig);
         if config::MEMORY_CHECK {
-            let e = plat.memory_end();
+            let e = plat.memory_end() | before;
             if self.d.active {
                 self.d.mem_err |= e;
             } else if e != 0 && plat.state().faults == faults {
@@ -1243,7 +1278,11 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                     self.d.a = Pass::ZERO;
                     black_box(&mut self.d.a);
                     // Its own order.
-                    let drawn = !config::SHUFFLE_FORS || self.draw_fors(plat);
+                    // (Host tests, bit 524288: this draw skipped.)
+                    let drawn = !config::SHUFFLE_FORS || {
+                        let skip = test_skip(plat, 524288);
+                        self.draw_fors(plat, skip)
+                    };
                     // The message checked before pass 2 derives anything
                     // from it (hardening.md H4): changed, the caller's doing,
                     // refused uncounted; unchanged, every difference after
@@ -1259,7 +1298,10 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                     // (host tests, bit 512: its store skipped).
                     #[cfg(slh_r_twice)]
                     if !test_skip(plat, 512) {
-                        self.d.r_diff = self.r_again(msg);
+                        // (Host tests, bit 32768: the message's
+                        // absorption skipped.)
+                        let faults = RFaults::of(plat, [(32768, RFaults::NO_MSG), (0, 0), (0, 0)]);
+                        self.d.r_diff = self.r_replay(msg, 0x59, faults);
                     }
                     self.d.off = n;
                 }
@@ -1850,40 +1892,72 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         changed
     }
 
-    /// R derived again, from scratch, through its own calls (`r-twice`):
-    /// its difference from the R pass 1 used as a word, 0 only when they
-    /// agree. The R in the caller's buffer is not compared here: a caller
-    /// may change it between steps, and that is not a fault (hardening.md H6);
+    /// R derived again, from fresh state: its search replayed from
+    /// candidate 0 through the routine begin searched with ([`r_search`]).
+    /// 0 only if the search ends at the candidate pass 1 took (`r_cand`),
+    /// with the R both passes sign with and the digest pass 2 signs with;
+    /// anything else, a search that found nothing included, is a
+    /// difference.
+    ///
+    /// Called at the switch to pass 2 (`r-twice`, hardening.md H2: one fault
+    /// that made R a constant gave valid signatures under an R the attacker
+    /// knows) and once more in the final check (`r-thrice`, hardening.md
+    /// H28). The first two derivations are the same instructions at two
+    /// moments the request fixes, so one skip repeated in both (the
+    /// message's absorption, a block's compression) left them agreeing on
+    /// an R that does not depend on the message; the third then still
+    /// derives the real R, and all three must agree. Each replays the whole
+    /// search: a fault that made pass 1 pass over its first acceptable
+    /// candidate (a valid signature under the next) has to be repeated in
+    /// both replays.
+    ///
+    /// The R in the caller's buffer is not compared here: a caller may
+    /// change it between steps, and that is not a fault (hardening.md H6);
     /// `caller_changed` compares it with pass 1's before the final
-    /// verification.
+    /// verification. `poison`: this derivation's. Not inlined: the
+    /// derivations are separate executions of one copy of the code.
     #[cfg(slh_r_twice)]
-    fn r_again(&self, msg: Msg<'_>) -> u32 {
+    #[inline(never)]
+    fn r_replay(&self, msg: Msg<'_>, poison: u8, faults: RFaults) -> u32 {
         let (p, d) = (self.p, &self.d);
-        let n = p.n();
-        let mut r2 = [0xC3u8; MAX_N];
-        let Ok(mut base) = RBase::begin(
+        let (n, m) = (p.n(), p.digest_bytes());
+        let mut rc = [!poison; MAX_N];
+        let mut dg = [poison ^ 0x5A; MAX_DIGEST];
+        let found = r_search(
             p,
             self.b,
             &d.hc,
             &d.r_sk_prf[..p.sk_bytes()],
             &d.r_opt[..n],
+            &d.pk_root[..n],
             msg,
-            0x59,
-        ) else {
-            return u32::MAX;
+            poison,
+            faults,
+            &mut rc[..n],
+            &mut dg,
+        );
+        // "Differ" unless the search ends at an acceptable candidate, and
+        // that candidate is the one taken.
+        let mut x = match found {
+            Ok(c) => c ^ d.r_cand,
+            Err(_) => R_UNSET,
         };
-        base.candidate(p, d.r_cand, &mut r2[..n]);
-        base.wipe();
-        let mut x = 0u32;
         let mut i = 0usize;
         while *black_box(&i) < n {
-            x |= u32::from(r2[i] ^ d.r[i]);
+            x |= u32::from(rc[i] ^ d.r[i]);
             i += 1;
         }
-        // The loop ran to its end (x < 256 either way).
+        // Each loop ran to its end.
         x |= (*black_box(&i) ^ n) as u32;
-        wipe(&mut r2);
-        x.wrapping_mul(0x0101_0101) // nonzero for any difference
+        let mut i = 0usize;
+        while *black_box(&i) < m {
+            x |= u32::from(dg[i] ^ d.a.digest[i]);
+            i += 1;
+        }
+        x |= (*black_box(&i) ^ m) as u32;
+        wipe(&mut rc);
+        wipe(&mut dg);
+        x.wrapping_mul(0x0101_0101) // odd: nonzero for any difference
     }
 
     /// The verification of the finished signature as a word: the
@@ -2049,6 +2123,19 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             if !config::COUNT_REFUSALS && self.caller_changed(msg, sig) {
                 return false;
             }
+            // R derived a third time, its search replayed (r_replay). It
+            // reads the message, so it comes after the caller's changes
+            // were told: a difference now is a fault, counted below, and
+            // enters the release key.
+            // (Host tests, bit 65536: the message's absorption skipped.)
+            #[cfg(slh_r_thrice)]
+            let r3 = {
+                let faults = RFaults::of(plat, [(65536, RFaults::NO_MSG), (0, 0), (0, 0)]);
+                self.r_replay(msg, 0x9C, faults)
+            };
+            #[cfg(not(slh_r_thrice))]
+            let r3 = 0u32;
+            e |= r3;
             if config::HARDEN_LOCKOUT {
                 // Still under the limits (the store read again).
                 e |= lockout_word(plat, true);
@@ -2092,18 +2179,18 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             // and the signature does not verify, or memory flipped while it
             // was checked: a fault (with count-refusals the step counts it),
             // once.
-            if (differ || me2 != 0) && !config::COUNT_REFUSALS && plat.state().faults == faults {
+            let late = differ || (me2 | r3) != 0;
+            if late && !config::COUNT_REFUSALS && plat.state().faults == faults {
                 fault_detected(plat);
             }
-            // The release key's word (hardening.md H1): what only a fault changes and a
-            // verifying signature does not show, as this check saw it.
+            // The release key's word (hardening.md H1): the error word
+            // itself, every term of the verdict as this check saw it. It
+            // held only what a verifying signature does not show (R,
+            // memory errors, the set): the lockout and the pass's counts
+            // then gated the bytes through one branch.
             #[cfg(slh_mask_output)]
             {
-                self.d.rel_e = me2 | sw;
-                #[cfg(slh_r_twice)]
-                {
-                    self.d.rel_e |= self.d.r_diff;
-                }
+                self.d.rel_e = e;
             }
             if ok {
                 // The token, from fresh loads of the folds (token_word).
@@ -2141,6 +2228,12 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         #[cfg(slh_r_twice)]
         {
             e |= self.d.r_diff; // R as derived twice
+        }
+        #[cfg(slh_r_thrice)]
+        {
+            // And a third time, its search replayed.
+            let faults = RFaults::of(plat, [(65536, RFaults::NO_MSG), (0, 0), (0, 0)]);
+            e |= self.r_replay(msg, 0x9C, faults);
         }
         if config::HARDEN_LOCKOUT {
             // Still under the limits (the store read again).
@@ -2364,6 +2457,9 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
                 }
                 ps.fors_done |= 1 << t;
             }
+            // Host tests: the pass's first FORS unit.
+            #[cfg(slh_test_hooks)]
+            crate::core::TEST_FORS_FIRST.store(u == 0, Ordering::Relaxed);
             if !fors_unit(p, b, &d.hc, ps, plat, t, out, u + 1 == p.k()) {
                 return 0;
             }
@@ -2470,6 +2566,9 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         }
         if u < p.k() {
             let l = unit_bytes(p, u);
+            // Host tests: the pass's first FORS unit.
+            #[cfg(slh_test_hooks)]
+            crate::core::TEST_FORS_FIRST.store(u == 0, Ordering::Relaxed);
             if !fors_unit(p, b, &d.hc, ps, plat, u, &mut out[..l], u + 1 == p.k()) {
                 return None;
             }
@@ -2571,6 +2670,109 @@ pub enum SessionFault {
 }
 
 /// Bytes of unit u: FORS tree u (u < k), else layer u - k.
+/// Host tests' faults on one derivation of R ([`r_search`]): the base not
+/// derived (R the poison's), the message's absorption skipped in it, the
+/// first acceptable candidate passed over. Empty in every other build: no
+/// argument, no branch.
+#[derive(Clone, Copy)]
+struct RFaults {
+    #[cfg(slh_test_hooks)]
+    bits: u8,
+}
+
+impl RFaults {
+    const NO_BASE: u8 = 1;
+    const NO_MSG: u8 = 2;
+    const REJECT: u8 = 4;
+
+    /// The faults whose hook bits (`TestHooks::skip`) are set.
+    #[inline(always)]
+    fn of<P: Platform + ?Sized>(_plat: &mut P, _hooks: [(u32, u8); 3]) -> Self {
+        #[cfg(slh_test_hooks)]
+        {
+            let mut bits = 0;
+            for (skip, bit) in _hooks {
+                if skip != 0 && test_skip(_plat, skip) {
+                    bits |= bit;
+                }
+            }
+            RFaults { bits }
+        }
+        #[cfg(not(slh_test_hooks))]
+        RFaults {}
+    }
+
+    #[inline(always)]
+    fn has(self, _bit: u8) -> bool {
+        #[cfg(slh_test_hooks)]
+        {
+            self.bits & _bit != 0
+        }
+        #[cfg(not(slh_test_hooks))]
+        false
+    }
+}
+
+/// The search for R (the C's `r_search`): the base from SK.prf, opt_rand
+/// and the message, then the candidates in order until one's digest keeps
+/// every layer's leaf (the pruned sets; the first candidate elsewhere).
+/// That candidate's R into `r`, its digest into `digest`, its index
+/// returned; `Grinding` if none is found. One routine for every place that
+/// searches: begin, whose result the passes sign with, and the replays at
+/// the switch to pass 2 and in the final check (`r_replay`). `poison`: what
+/// the base starts as, another value in each derivation; `faults`: the host
+/// tests' (nothing otherwise).
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn r_search<B: Backend + ?Sized>(
+    p: &Params,
+    b: &B,
+    hc: &HashCtx,
+    sk_prf: &[u8],
+    opt: &[u8],
+    pk_root: &[u8],
+    msg: Msg<'_>,
+    poison: u8,
+    faults: RFaults,
+    r: &mut [u8],
+    digest: &mut [u8; MAX_DIGEST],
+) -> Result<u32, Error> {
+    let m = p.digest_bytes();
+    let mut r0 = if faults.has(RFaults::NO_BASE) {
+        RBase::Plain([poison; MAX_N])
+    } else {
+        let base = msg.unless(faults.has(RFaults::NO_MSG));
+        RBase::begin(p, b, hc, sk_prf, opt, base, poison)?
+    };
+    let mut reject = faults.has(RFaults::REJECT);
+    // Grinding only for pruned sets (where built): one candidate else.
+    let tries = if cfg!(slh_pruning) { R_MAX_TRIES } else { 1 };
+    let mut found = Err(Error::Grinding);
+    let mut c = 0u32;
+    while c < tries {
+        r0.candidate(p, c, r);
+        let hashed = match digest.get_mut(..m) {
+            Some(dg) => h_msg(p, b, hc, r, pk_root, msg, dg),
+            None => Err(Error::InvalidParams),
+        };
+        if let Err(e) = hashed {
+            found = Err(e);
+            break;
+        }
+        if !cfg!(slh_pruning) || in_kept(p, &parse_positions(p, &digest[..])) {
+            if reject && c + 1 < tries {
+                reject = false;
+            } else {
+                found = Ok(c);
+                break;
+            }
+        }
+        c += 1;
+    }
+    r0.wipe();
+    found
+}
+
 fn unit_bytes(p: &Params, u: usize) -> usize {
     if u < p.k() {
         (p.a() as usize + 1) * p.n()
@@ -2635,19 +2837,75 @@ fn fors_unit<B: Backend + ?Sized, P: Platform + ?Sized>(
         return false;
     };
     let mut root = [0u8; MAX_N];
-    fors_sign_tree(p, b, hc, plat, t0, l0, i, &ps.digest, out, &mut root[..n]);
+    if !fors_sign_tree(p, b, hc, plat, t0, l0, i, &ps.digest, out, &mut root[..n]) {
+        return false;
+    }
     ps.roots[i] = root;
     if last {
         // The pass's last tree, whichever it is: every root is in.
         let ra = wots_adrs(b, types::FORS_ROOTS, 0, t0, l0);
-        let mut st = Stream::default();
-        b.t_begin(&mut st, hc, &ra);
-        for r in &ps.roots[..p.k()] {
-            b.t_absorb(&mut st, &r[..n]);
+        let mut pk = [0u8; MAX_N];
+        fors_pk(p, b, hc, &ps.roots, &ra, &mut pk[..n]);
+        ps.node[..n].copy_from_slice(&pk[..n]);
+        // Host tests (repeat bit 2048): this hash wrong in every
+        // computation (the verifier's too: core.rs verify_root); bit 4096:
+        // its second hash wrong alike.
+        #[cfg(slh_test_hooks)]
+        let hooked = crate::core::test_repeat(2048);
+        #[cfg(slh_test_hooks)]
+        if hooked {
+            ps.node[0] ^= 1;
         }
-        b.t_finish(&mut st, &mut ps.node[..n]);
+        // Hashed again (hardening.md H29): the FORS public key is the last
+        // hash of a pass's FORS units, at a fixed point no order moves, and
+        // the verifier makes it with the same code: the same skip in both
+        // passes and in the verifier had the bottom WOTS key sign a wrong
+        // FORS public key (gaps.md G4: three faults). A second hash into a
+        // poisoned node, compared with the key where the layer reads it; a
+        // difference refuses, counts and spoils the key.
+        #[cfg(slh_tree_recheck)]
+        {
+            // Its address built word by word, not by wots_adrs.
+            let mut ra2 = Adrs::of(b);
+            ra2.set_tree(t0);
+            ra2.set_type(types::FORS_ROOTS);
+            ra2.set_word(1, l0);
+            pk[..n].fill(0xE7);
+            fors_pk(p, b, hc, &ps.roots, &ra2, &mut pk[..n]);
+            #[cfg(slh_test_hooks)]
+            if hooked && crate::core::test_repeat(4096) {
+                pk[0] ^= 1;
+            }
+            let d = crate::core::node_diff(&pk[..n], &ps.node[..n]);
+            ps.node[0] ^= d as u8; // by value too, past a skipped branch
+            if d != 0 {
+                fault_detected(plat);
+                return false;
+            }
+        }
+        wipe(&mut pk);
     }
     true
+}
+
+/// The FORS public key: T over a pass's k roots. Not inlined: its two
+/// calls are two executions of one copy.
+#[inline(never)]
+fn fors_pk<B: Backend + ?Sized>(
+    p: &Params,
+    b: &B,
+    hc: &HashCtx,
+    roots: &[[u8; MAX_N]],
+    ra: &Adrs,
+    out: &mut [u8],
+) {
+    let n = p.n();
+    let mut st = Stream::default();
+    b.t_begin(&mut st, hc, ra);
+    for r in roots.iter().take(p.k()) {
+        b.t_absorb(&mut st, &r[..n]);
+    }
+    b.t_finish(&mut st, out);
 }
 
 /// Parts of unit u, each staged on its own: a FORS tree is one; a layer is

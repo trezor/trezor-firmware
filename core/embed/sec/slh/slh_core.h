@@ -179,7 +179,7 @@ static void zip_digit_hash(zip_digits *z, uint32_t c, uint8_t g[32]);
 // The hardware RNG for nonces, shuffles and random delays.
 #define SLH_SHUFFLE_ANY                                          \
   (SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES || \
-   SLH_SHUFFLE_CHAINS)
+   SLH_SHUFFLE_CHAINS || SLH_SHUFFLE_SUBTREES)
 #if SLH_RANDOM_DELAYS || (SLH_HAVE_REDUNDANT && SLH_HARDEN_INFECT) || \
     SLH_SHUFFLE_ANY || SLH_MASK_OUTPUT
 #define SLH_NEED_RNG 1
@@ -258,6 +258,15 @@ static bool fts_tree_slot(const slh_hash_ctx *hc, uint8_t *root,
                           unsigned height, uint64_t tree, uint32_t keypair,
                           uint32_t offset, bool bulk, uint8_t *auth,
                           uint32_t auth_leaf, uint8_t *sk_out);
+#if SLH_SHUFFLE_SUBTREES
+// The FORS tree of 2^height leaves from offset (its key pair's), its
+// subtrees in a random order (SLH_SHUFFLE_SUBTREES), with the path of leaf
+// `leaf` of it into auth. Not for bulk secrets. False on a faulted order or
+// a level that differs when hashed again (counted).
+static bool fts_tree_shuffled(const slh_hash_ctx *hc, uint8_t *root,
+                              unsigned height, uint64_t tree, uint32_t keypair,
+                              uint32_t offset, uint8_t *auth, uint32_t leaf);
+#endif
 
 // Each layer's tree and leaf from the digest; whether they are all kept
 // (pruned sets grind R until they are).

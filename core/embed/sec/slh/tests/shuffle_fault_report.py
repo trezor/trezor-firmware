@@ -44,6 +44,9 @@ def parse(path):
             run["mode"] = ws[2]
             for key in ("verify", "fors", "wots", "leaves", "chains", "delays"):
                 run["flags"][key] = int(ws[ws.index(key) + 1])
+            # Later builds: the FORS subtree order, the levels hashed again.
+            for key in ("subtrees", "recheck"):
+                run["flags"][key] = int(ws[ws.index(key) + 1]) if key in ws else 0
         elif line.startswith("# pass 1 calls by place:"):
             w = line.split(":", 1)[1].split()
             run["calls"] = {a: int(b) for a, b in zip(w[0::2], w[1::2])}
@@ -72,7 +75,10 @@ def analytic_same(place, run):
         return None
     step = mode == "per-step"
     if place == "fors":
-        return 1 / K if f["fors"] and not step else 1.0
+        # The trees' order, and with the subtree order one of 32 subtrees
+        # (the 31 H calls above them: hashed twice, not counted here).
+        trees = 1 / K if f["fors"] and not step else 1.0
+        return trees / 32 if f["subtrees"] else trees
     if place == "wots_sig":
         return 1 / LEN if f["wots"] and not step else 1.0
     if place == "leaf":
@@ -80,6 +86,9 @@ def analytic_same(place, run):
     if place == "T_len":
         return 1 / LEAVES if f["leaves"] else 1.0
     if place == "node":
+        # Hashed again: the same wrong node in both passes is refused.
+        if f["recheck"] and f["leaves"]:
+            return 0.0
         return H / (LEAVES - 1) if f["leaves"] else 1.0
     return 1.0  # digest, fors_T: never moved
 
@@ -109,7 +118,7 @@ def main():
 
     pr("## Outcomes (uniform offsets over a pass)\n")
     pr(
-        "| build | mode | verify | shuffles F/W/L/C | delays | model | n | refused | "
+        "| build | mode | verify | shuffles F/W/L/C/S, recheck | delays | model | n | refused | "
         "clean | leak [95% CI] | valid | invalid | partial | one-time key exposed |"
     )
     pr("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
@@ -121,7 +130,8 @@ def main():
         f = r["flags"]
         pr(
             f"| {b} | {r['mode']} | {f['verify']} | {f['fors']}{f['wots']}"
-            f"{f['leaves']}{f['chains']} | {f['delays']} | {m} | {n} | "
+            f"{f['leaves']}{f['chains']}{f['subtrees']}, {f['recheck']} | "
+            f"{f['delays']} | {m} | {n} | "
             f"{c['refused']} | {c['clean']} | {pct(leak, n)} | "
             f"{c['leak_valid']} | {c['leak_invalid']} | {c['leak_partial']} | "
             f"{sum(exposes(x) for x in t)} |"

@@ -13,7 +13,12 @@
 // Hash calls (F, H, PRF, T) are counted from the start of each pass: the
 // first message-digest call of pass 1 (slh_sign_begin; PRF_msg, computed
 // once, is outside both passes) and the first call of pass 2 after the
-// random pause between the passes (SLH_RANDOM_DELAYS). Per step
+// random pause between the passes (SLH_RANDOM_DELAYS). The two passes do
+// not make the same number of message-digest calls before their first
+// unit (pass 2 replays R's search, hardening.md H28), so a pass's units
+// count from its first unit call: the same offset is the same distance
+// into the units' work, which is what an attacker who triggers on a step
+// gets. The leading digest calls pair by their index. Per step
 // (SLH_REDUNDANT_PER_STEP), offsets count from the start of each of a part's
 // two computations (A, B), the unit delays included. The pass is read from
 // the signer's session (whole signature: the step; per step: the scratch,
@@ -77,6 +82,10 @@ static const slh_params *g_p;
 static slh_sign_session *g_s;
 static int g_comp;
 static uint64_t g_off, g_cum1, g_calls[3];
+// Per computation: the message-digest calls before its first unit call, and
+// whether a unit call was seen.
+static uint64_t g_lead[3];
+static bool g_units[3];
 static uint32_t g_part;  // A computations started
 // Per computation: its pass's unit at the last call and the WOTS PRF calls
 // in that unit (the first len are the WOTS signature's).
@@ -161,6 +170,8 @@ static int on_call(const slh_adrs *a) {
     if (comp == 1) g_part++;
     g_comp = comp;
     g_off = 0;
+    g_lead[comp] = 0;
+    g_units[comp] = false;
   }
   uint16_t u = pass_unit(comp);
   if (u != g_unit[comp]) {
@@ -169,7 +180,20 @@ static int on_call(const slh_adrs *a) {
   }
   if (type == SLH_ADRS_WOTS_PRF) g_prfs[comp]++;
   int cat = category(comp, type);
+#if SLH_REDUNDANT_PER_STEP
   uint64_t off = g_off++;
+#else
+  // Leading digest calls by their index (one pass 1 did not make has no
+  // pair), unit calls from the pass's first, after pass 1's leading ones.
+  uint64_t off;
+  if (cat == C_DIGEST && !g_units[comp]) {
+    off = g_lead[comp]++;
+    if (comp == 2 && off >= g_lead[1]) off = UINT64_MAX;
+  } else {
+    g_units[comp] = true;
+    off = g_lead[1] + g_off++;
+  }
+#endif
   g_calls[comp]++;
   int act = F.model == M_FLIP ? A_FLIP : A_SKIP;
   if (comp == 1) {
@@ -413,9 +437,12 @@ static void exposure(const uint8_t *e, int *below, int *above, int *fors) {
 // One redundant signature
 // ---------------------------------------------------------------------------
 
-// Whether the caller's buffer receives units as they pass (per unit, per
-// step); else only the final release counts (the signer's own buffer).
-#define CALLER_SEES_STEPS (SLH_REDUNDANT_PER_STEP || SLH_WHOLE_UNIT_CHECK)
+// Whether the caller's buffer receives units as they pass (per step, and
+// per unit without the masked release); else only the final release counts
+// (the signer's own buffer, or a buffer that holds a one-time pad until the
+// last step unmasks it: SLH_MASK_OUTPUT).
+#define CALLER_SEES_STEPS \
+  (SLH_REDUNDANT_PER_STEP || (SLH_WHOLE_UNIT_CHECK && !SLH_MASK_OUTPUT))
 
 static uint8_t g_sig[8192], g_seen[8192];
 
@@ -511,13 +538,16 @@ int main(int argc, char **argv) {
             one_time_keys();
   printf(
       "# build %s verify %d shuffles fors %d wots %d leaves %d chains %d "
-      "delays %d model %s trials %u seed %s\n",
+      "delays %d model %s trials %u seed %s subtrees %d recheck %d\n",
       build_name(), SLH_HAVE_VERIFY, SLH_SHUFFLE_FORS, SLH_SHUFFLE_WOTS,
       SLH_SHUFFLE_LEAVES, SLH_SHUFFLE_CHAINS, SLH_RANDOM_DELAYS, argv[1],
-      trials, argv[3]);
-  printf("# calibration: pass 1 %llu calls, pass 2 %llu, parts %u: %s\n",
-         (unsigned long long)pass1, (unsigned long long)pass2, g_part,
-         ok ? "ok" : "FAIL");
+      trials, argv[3], SLH_SHUFFLE_SUBTREES, SLH_TREE_RECHECK);
+  printf(
+      "# calibration: pass 1 %llu calls, pass 2 %llu, parts %u, digests "
+      "before the units %llu and %llu: %s\n",
+      (unsigned long long)pass1, (unsigned long long)pass2, g_part,
+      (unsigned long long)g_lead[1], (unsigned long long)g_lead[2],
+      ok ? "ok" : "FAIL");
   printf("# pass 1 calls by place:");
   for (int c = 0; c < C_COUNT; c++) {
     printf(" %s %llu", cat_name[c], (unsigned long long)g_cat_calls[c]);

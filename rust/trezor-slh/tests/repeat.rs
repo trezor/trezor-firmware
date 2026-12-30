@@ -122,14 +122,42 @@ fn repeated_faults() {
     );
     assert!(plat.state.fault_count() >= 1, "WOTS+C: not counted");
 
-    // The layer trees (hardening.md H21): route A, the store of the first H call
-    // of layer 0's outermost cut level skipped in every computation (bit
-    // 8): the parents are written in each pass's random order, so the
-    // passes differ; route B, Bonsai's first surrogate derivation wrong in
-    // every computation below the top (bit 16): its second derivation
-    // differs. Both refused and counted (before: released, nothing counted).
-    let routes: [(&str, u32, &trezor_slh::Params, &dyn trezor_slh::Backend); 2] = [
+    // The layer trees (hardening.md H21, H29). Route A, at a fixed point of
+    // every computation, the first H call of layer 0's outermost cut level:
+    // its store skipped (bit 8), its output wrong (bit 128), its output
+    // and the second hash of that parent wrong alike (bits 128 and 256).
+    // Route B, Bonsai's first surrogate derivation wrong in every
+    // computation below the top (bit 16): its second derivation differs,
+    // refused and counted (before: released, nothing counted).
+    let routes: Vec<(&str, u32, &trezor_slh::Params, &dyn trezor_slh::Backend)> = vec![
         ("a fixed-point store in the layer tree", 8, FAULT_SET, &fb),
+        (
+            "a fixed-point H output in the layer tree",
+            128,
+            FAULT_SET,
+            &fb,
+        ),
+        (
+            "an H output and its second hash wrong alike",
+            128 | 256,
+            FAULT_SET,
+            &fb,
+        ),
+        // A whole part never built, or built from another part's leaves
+        // (the passes agreed 1 time in 32): refused every time by the
+        // count and sum of the leaves built.
+        (
+            "a part of the layer tree never built",
+            32768,
+            FAULT_SET,
+            &fb,
+        ),
+        (
+            "a part built from its neighbour's leaves",
+            65536,
+            FAULT_SET,
+            &fb,
+        ),
         #[cfg(feature = "bonsai")]
         (
             "a Bonsai surrogate",
@@ -137,20 +165,30 @@ fn repeated_faults() {
             &trezor_slh::PARAMS_BONSAI,
             &trezor_slh::Blake2,
         ),
-        #[cfg(not(feature = "bonsai"))]
-        ("a fixed-point store in the layer tree", 8, FAULT_SET, &fb),
     ];
     for (what, bit, p, b) in routes {
         let ks: Vec<u8> = (0..2 * p.sk_bytes() + usize::from(p.n))
             .map(|i| (i * 13 + 5) as u8)
             .collect();
         let key = trezor_slh::keygen(p, b, &ks, None).unwrap();
-        if bit == 8 {
-            // Route A over 16 messages: the passes skip the same parent only
-            // where their random orders put the same one first (1/8 for
-            // 128s's 8 parents: the shuffle's limit, gaps.md G31); every
-            // refusal counted, the releases about that rate (one sample
-            // passed or failed by the RNG stream).
+        if bit != 16 && !config::SHUFFLE_LEAVES {
+            continue; // route A is the shuffled build's
+        }
+        if bit != 16 {
+            // Route A over 16 messages each. Without the second hash of
+            // every level (`tree-recheck`) the passes agree on the wrong
+            // parent only where their random orders put the same one first
+            // (1/16 for 128s's 16 parents at that level: the shuffle's
+            // limit, gaps.md G31), and every refusal is counted. With it the
+            // store skipped, or the H output wrong, is refused every time;
+            // the output and its second hash wrong alike, two faults a
+            // pass, is the limit that is left.
+            let need = if config::TREE_RECHECK {
+                bit
+            } else {
+                bit & !256
+            };
+            let every = config::TREE_RECHECK && bit & 256 == 0;
             let (mut released, mut uncounted) = (0, 0);
             for t in 0..16u8 {
                 let mut m = MSG.to_vec();
@@ -174,7 +212,11 @@ fn repeated_faults() {
                     &mut sig,
                 );
                 TEST_REPEAT.store(0, Relaxed);
-                assert_ne!(TEST_REPEAT_HITS.load(Relaxed) & bit, 0, "{what}: the hook");
+                assert_eq!(
+                    TEST_REPEAT_HITS.load(Relaxed) & need,
+                    need,
+                    "{what}: the hook"
+                );
                 if r.is_ok() {
                     released += 1;
                 } else if plat.state.fault_count() == 0 {
@@ -183,7 +225,11 @@ fn repeated_faults() {
             }
             println!("repeated fault ({what}): {released} of 16 released, {uncounted} uncounted");
             assert_eq!(uncounted, 0, "{what}: a refusal not counted");
-            assert!(released <= 6, "{what}: {released} of 16 released");
+            if every {
+                assert_eq!(released, 0, "{what}: {released} of 16 released");
+            } else {
+                assert!(released <= 6, "{what}: {released} of 16 released");
+            }
             continue;
         }
         TEST_REPEAT.store(bit, Relaxed);
@@ -214,6 +260,252 @@ fn repeated_faults() {
         );
         assert!(r.is_err(), "{what}: released");
         assert!(plat.state.fault_count() >= 1, "{what}: not counted");
+    }
+
+    // The FORS trees (hardening.md H30, gaps.md G32), 16 redundant
+    // signatures a case, the fault at a fixed point of each pass's first
+    // FORS tree: the first subtree it builds gets a wrong root (bit 1024:
+    // the passes agree only where both built the same tree and the same
+    // subtree there, 1 in 32 k); above the subtrees (bit 512 moves the
+    // layer tree's hooks here) the first H call of the first cut level, its
+    // store skipped (8), its output wrong (128), and that output and its
+    // second hash wrong alike (128 and 256: the limit that is left).
+    if config::SHUFFLE_SUBTREES && config::WHOLE_UNIT_CHECK {
+        let p = FAULT_SET;
+        let b: &dyn trezor_slh::Backend = &fb;
+        let ks: Vec<u8> = (0..2 * p.sk_bytes() + usize::from(p.n))
+            .map(|i| (i * 13 + 5) as u8)
+            .collect();
+        let key = trezor_slh::keygen(p, b, &ks, None).unwrap();
+        for (what, bits, checked) in [
+            ("a subtree's root wrong", 1024u32, false),
+            ("a store above the subtrees skipped", 512 | 8, true),
+            ("an H output above the subtrees wrong", 512 | 128, true),
+            (
+                "an H output and its second hash wrong alike",
+                512 | 128 | 256,
+                false,
+            ),
+        ] {
+            let act = bits & !512;
+            let need = if config::TREE_RECHECK {
+                act
+            } else {
+                act & !256
+            };
+            let every = config::TREE_RECHECK && checked;
+            let (mut released, mut uncounted) = (0, 0);
+            for t in 0..16u8 {
+                let mut m = MSG.to_vec();
+                m[0] ^= t;
+                TEST_REPEAT.store(bits, Relaxed);
+                TEST_REPEAT_HITS.store(0, Relaxed);
+                let mut sig = vec![0u8; p.sig_bytes()];
+                let mut plat = Mock::new();
+                plat.reseed(0x9E37_79B9 ^ u32::from(t).wrapping_mul(0x0100_0193));
+                let r = trezor_slh::sign_checked(
+                    p,
+                    b,
+                    &mut *plat,
+                    trezor_slh::SignMode::Redundant,
+                    &key,
+                    &m,
+                    Some(&ks[..usize::from(p.n)]),
+                    None,
+                    &mut sig,
+                );
+                TEST_REPEAT.store(0, Relaxed);
+                assert_eq!(
+                    TEST_REPEAT_HITS.load(Relaxed) & need,
+                    need,
+                    "FORS, {what}: the hook"
+                );
+                if r.is_ok() {
+                    released += 1;
+                } else if plat.state.fault_count() == 0 {
+                    uncounted += 1;
+                }
+            }
+            println!("FORS tree, {what}: {released} of 16 released, {uncounted} uncounted");
+            assert_eq!(uncounted, 0, "FORS, {what}: a refusal not counted");
+            if every {
+                assert_eq!(released, 0, "FORS, {what}: {released} of 16 released");
+            } else {
+                assert!(released <= 3, "FORS, {what}: {released} of 16 released");
+            }
+        }
+    }
+
+    // The root-hash route (gaps.md G4 and G23; hardening.md H29): the last
+    // hash a root comes from sits at a fixed point of its unit, and the
+    // verifier makes it with the same code, so the same fault in pass 1,
+    // pass 2 and the verifier made the key above sign a wrong value (three
+    // faults). With that hash wrong in every computation: the FORS public
+    // key (bit 2048) and Bonsai's last pruned level of a lower layer (8192)
+    // are hashed twice in each pass (`tree-recheck`): refused and counted;
+    // without it released, and the signature does not verify. The second
+    // hash wrong alike (4096, 16384): released, the limit (five faults).
+    if config::WHOLE_UNIT_CHECK && config::FINAL_VERIFY {
+        let cases: Vec<(
+            &str,
+            u32,
+            &trezor_slh::Params,
+            &dyn trezor_slh::Backend,
+            bool,
+        )> = vec![
+            ("the FORS public key's hash", 2048, FAULT_SET, &fb, true),
+            (
+                "the FORS public key's hash and its second",
+                2048 | 4096,
+                FAULT_SET,
+                &fb,
+                false,
+            ),
+            #[cfg(feature = "bonsai")]
+            (
+                "Bonsai, a pruned level's hash",
+                8192,
+                &trezor_slh::PARAMS_BONSAI,
+                &trezor_slh::Blake2,
+                true,
+            ),
+            #[cfg(feature = "bonsai")]
+            (
+                "Bonsai, a pruned level's hash and its second",
+                8192 | 16384,
+                &trezor_slh::PARAMS_BONSAI,
+                &trezor_slh::Blake2,
+                false,
+            ),
+        ];
+        for (what, bits, p, b, checked) in cases {
+            let n = usize::from(p.n);
+            let ks: Vec<u8> = (0..2 * p.sk_bytes() + n)
+                .map(|i| (i * 13 + 5) as u8)
+                .collect();
+            let key = trezor_slh::keygen(p, b, &ks, None).unwrap();
+            let need = if config::TREE_RECHECK {
+                bits
+            } else {
+                bits & !(4096 | 16384)
+            };
+            TEST_REPEAT.store(bits, Relaxed);
+            TEST_REPEAT_HITS.store(0, Relaxed);
+            let mut sig = vec![0u8; p.sig_bytes()];
+            let mut plat = Mock::new();
+            let r = trezor_slh::sign_checked(
+                p,
+                b,
+                &mut *plat,
+                trezor_slh::SignMode::Redundant,
+                &key,
+                MSG,
+                Some(&ks[..n]),
+                None,
+                &mut sig,
+            );
+            TEST_REPEAT.store(0, Relaxed);
+            let valid = r.is_ok_and(|len| {
+                trezor_slh::verify(p, b, &key.pk_seed[..n], &key.pk_root[..n], MSG, &sig[..len])
+            });
+            let counted = plat.state.fault_count();
+            println!(
+                "root hash, {what} wrong in both passes and the verifier: {}, {counted} counted",
+                if r.is_err() { "refused" } else { "released" }
+            );
+            assert_eq!(
+                TEST_REPEAT_HITS.load(Relaxed) & need,
+                need,
+                "{what}: the hook"
+            );
+            if config::TREE_RECHECK && checked {
+                assert!(r.is_err(), "{what}: released");
+                assert_eq!(counted, 1, "{what}: not counted once");
+            } else {
+                assert!(r.is_ok() && !valid, "{what}: not the released wrong value");
+                assert_eq!(counted, 0, "{what}: counted");
+            }
+        }
+    }
+
+    // The WOTS+C encoding's input (hardening.md H32): the
+    // search and the verifier each copied the value to sign once into the
+    // input of the encoding hash, so that copy not made in pass 1, pass 2
+    // and the verifier gave a counter and a digit vector that do not depend
+    // on the value (three faults). Bonsai, 8 messages, the bottom layer's
+    // key, the input left zeros in every computation (bit 131072): the
+    // accepted encoding is hashed again from an input of its own
+    // (`decode-twice`), refused and counted every time; without it released
+    // wherever the first-counter scan passes, and the signature does not
+    // verify (the key signed a digit vector of another value). In the
+    // second hashes too (262144): the same as without, the limit (six
+    // faults).
+    #[cfg(feature = "bonsai")]
+    if config::WHOLE_UNIT_CHECK && config::FINAL_VERIFY {
+        let (p, b) = (&trezor_slh::PARAMS_BONSAI, &trezor_slh::Blake2);
+        let n = usize::from(p.n);
+        let ks: Vec<u8> = (0..2 * p.sk_bytes() + n)
+            .map(|i| (i * 13 + 5) as u8)
+            .collect();
+        let key = trezor_slh::keygen(p, b, &ks, None).unwrap();
+        for both in [false, true] {
+            let bits = if both { 131072 | 262144 } else { 131072 };
+            let need = if config::DECODE_TWICE { bits } else { 131072 };
+            let (mut refused, mut leaked) = (0, 0);
+            for t in 0..8u8 {
+                let msg = [0x40 + t; 32];
+                TEST_REPEAT.store(bits, Relaxed);
+                TEST_REPEAT_HITS.store(0, Relaxed);
+                let mut sig = vec![0u8; p.sig_bytes()];
+                let mut plat = Mock::new();
+                let r = trezor_slh::sign_checked(
+                    p,
+                    b,
+                    &mut *plat,
+                    trezor_slh::SignMode::Redundant,
+                    &key,
+                    &msg,
+                    None,
+                    None,
+                    &mut sig,
+                );
+                TEST_REPEAT.store(0, Relaxed);
+                let valid = r.is_ok_and(|len| {
+                    trezor_slh::verify(
+                        p,
+                        b,
+                        &key.pk_seed[..n],
+                        &key.pk_root[..n],
+                        &msg,
+                        &sig[..len],
+                    )
+                });
+                let counted = plat.state.fault_count();
+                assert_eq!(
+                    TEST_REPEAT_HITS.load(Relaxed) & need,
+                    need,
+                    "WOTS+C input: the hook"
+                );
+                // Released and verifying, or a miscount: never.
+                assert!(!valid, "WOTS+C input: a valid signature");
+                assert_eq!(r.is_err(), counted == 1, "WOTS+C input: miscounted");
+                if r.is_err() {
+                    refused += 1;
+                } else {
+                    leaked += 1;
+                }
+            }
+            println!(
+                "WOTS+C input left zeros in both passes and the verifier{}: {refused} of 8 \
+                 refused and counted, {leaked} released (a key signed a wrong value)",
+                if both { ", second hashes too" } else { "" }
+            );
+            if config::DECODE_TWICE && !both {
+                assert_eq!(refused, 8, "WOTS+C input: released");
+            } else {
+                assert!(leaked != 0, "WOTS+C input: the route not reproduced");
+            }
+        }
     }
 
     // The WOTS+C counter (hardening.md H23): each key's first acceptable counter

@@ -651,8 +651,47 @@ static int repeat_fault_test(void) {
 }
 #endif
 
+#if SLH_SHUFFLE_FORS && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
+// The second pass's draw of the FORS order skipped (hook 32768): the
+// session still held pass 1's order, a valid one, and pass 2 built its
+// trees in it, so the same fault at the same moment of both passes met the
+// same tree every time. The order is poisoned before each draw now: left
+// undrawn it names no tree, refused and counted at the first FORS unit.
+static int fors_redraw_test(void) {
+  const slh_params *p = &FAULT_SET;
+  fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
+  fault_vt.msg_family = FAULT_BACKEND.msg_family;
+  uint8_t seed[3 * SLH_MAX_N];
+  for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 11 + 7);
+  const uint8_t msg[] = "SPHINCS-family benchmark message";
+  static uint8_t sig[17408];
+  slh_key key;
+  slh_keygen(p, &fault_vt, &key, seed, NULL);
+  g_calls = 0;
+  g_fault_at = UINT64_MAX;
+  slh_fault_reset();
+  STORE_WIPE();
+  slh_test_skip = 32768;
+  slh_test_hits = 0;
+  size_t l = slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, &key, msg,
+                              sizeof(msg), seed, NULL, sig);
+  slh_test_skip = 0;
+  bool hit = (slh_test_hits & 32768) != 0;
+  unsigned counted = slh_fault_count();
+  bool ok = hit && l == 0 && counted == 1;
+  printf("FORS order, the second pass's draw skipped: %s  %s\n",
+         !hit     ? "HOOK NOT HIT"
+         : l != 0 ? "SIGNED IN PASS 1'S ORDER"
+                  : (counted == 1 ? "refused, counted" : "refused, MISCOUNTED"),
+         ok ? "ok" : "FAIL");
+  slh_fault_reset();
+  STORE_WIPE();
+  return !ok;
+}
+#endif
+
 #if SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES || \
-    SLH_SHUFFLE_CHAINS
+    SLH_SHUFFLE_CHAINS || SLH_SHUFFLE_SUBTREES
 // A fault on a shuffled order: the draw's reduction skipped, or an index
 // out of range or repeated, in either pass, for FORS trees and WOTS
 // chains. Each must be refused and counted, with nothing written past the
@@ -681,7 +720,8 @@ static int order_fault_test(void) {
   enum { GUARD = 4096 };
   static uint8_t sig[17408 + GUARD];
   // kind 0: the first draw unreduced; 1 a FORS order, 2 a WOTS order, 3 a
-  // layer tree's part order, 4 a leaf's chain stride (not a permutation).
+  // layer tree's part order, 4 a leaf's chain stride (not a permutation),
+  // 5 a FORS tree's order of subtrees.
   // fault 1: an index out of range; 2: one repeated; 3 (FORS): the last
   // tree, k - 1, first and second in the order, so the pass's second unit
   // must be the refused one: the tree's own bit of the set of trees done
@@ -696,7 +736,9 @@ static int order_fault_test(void) {
       {2, 2, false, false}, {2, 2, true, false},  {2, 1, false, true},
       {2, 2, false, true},  {3, 1, false, false}, {3, 1, true, false},
       {3, 2, false, false}, {3, 2, true, false},  {3, 1, false, true},
-      {4, 0, false, false}, {4, 0, true, false},
+      {4, 0, false, false}, {4, 0, true, false},  {5, 1, false, false},
+      {5, 1, true, false},  {5, 2, false, false}, {5, 2, true, false},
+      {5, 1, false, true},
   };
   // What one pass draws: d layer trees, each of 2^h leaves.
   uint32_t frames = 0, leaves = 0;
@@ -709,6 +751,7 @@ static int order_fault_test(void) {
     if ((kind == 1 && !SLH_SHUFFLE_FORS) || (kind == 2 && !SLH_SHUFFLE_WOTS) ||
         (kind == 3 && !SLH_SHUFFLE_LEAVES) ||
         (kind == 4 && !SLH_SHUFFLE_CHAINS) ||
+        (kind == 5 && !SLH_SHUFFLE_SUBTREES) ||
         (cases[c].plain && SLH_REQUIRE_REDUNDANT)) {
       continue;
     }
@@ -734,6 +777,7 @@ static int order_fault_test(void) {
     slh_test_order_at = !cases[c].second ? 1
                         : kind == 1      ? 2
                         : kind == 2 ? (SLH_WHOLE_PASS1_HASH ? 1 : p->d + 1u)
+                        : kind == 5 ? p->k + 1u  // a tree's one order a pass
                                     : frames + 1;
     slh_test_stride_at = kind != 4 ? 0 : !cases[c].second ? 1 : leaves + 1;
     if (kind == 4) slh_test_order_at = 0;
@@ -769,6 +813,7 @@ static int order_fault_test(void) {
            : kind == 1 ? "FORS order"
            : kind == 2 ? "WOTS order"
            : kind == 3 ? "layer-tree part order"
+           : kind == 5 ? "FORS subtree order"
                        : "leaf chain order",
            kind == 0         ? ""
            : cases[c].second ? ", second pass"
@@ -1108,8 +1153,9 @@ static int memory_window_test(void) {
     STORE_WIPE();
     g_windows = 0;
     g_ecc_in = 3;
-    bool b = slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed,
-                            NULL, sig, SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT);
+    bool b =
+        slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed, NULL,
+                       sig, SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT);
     for (int k = 0; b && k < 4; k++) (void)slh_sign_step(&st);
     g_ecc_in = UINT32_MAX;
     slh_sign_abort(&st);
@@ -1126,7 +1172,7 @@ static int memory_window_test(void) {
     for (unsigned k = 0; r == 1 && k + 1 < st.pass_steps; k++) {
       r = slh_sign_step(&st);
     }
-    m2[0] ^= 1;  // the caller changes its message before pass 2
+    m2[0] ^= 1;            // the caller changes its message before pass 2
     g_ecc_in = g_windows;  // the next step's window
     if (r == 1) r = slh_sign_step(&st);
     g_ecc_in = UINT32_MAX;
@@ -1147,8 +1193,9 @@ static int memory_window_test(void) {
     slh_fault_reset();
     STORE_WIPE();
     g_windows = 0;
-    bool b = slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed,
-                            NULL, sig, SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT);
+    bool b =
+        slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed, NULL,
+                       sig, SLH_STEPS_FORS_TREES | SLH_STEPS_REDUNDANT);
     int r = b ? 1 : -1;
     while (r == 1) {
       // Only the last step's window (the final check runs in it).
@@ -1197,25 +1244,26 @@ static int mask_key_test(void) {
   g_calls = 0;
   g_fault_at = UINT64_MAX;
   bool ok = true;
-  const uint32_t skips[2] = {4096, 8192};
-  const char *what[2] = {"the draw skipped", "the seed not absorbed"};
-  for (int i = 0; i < 2; i++) {
+  const uint32_t skips[3] = {4096, 8192, 16384};
+  const char *what[3] = {"the draw skipped", "the seed not absorbed",
+                         "the keystream's key not derived"};
+  for (int i = 0; i < 3; i++) {
     slh_fault_reset();
     STORE_WIPE();
     slh_test_skip = skips[i];
     slh_test_hits = 0;
     slh_sign_session st;
-    bool begun = slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg),
-                                seed, NULL, sig, SLH_STEPS_REDUNDANT);
+    bool begun = slh_sign_begin(&st, p, &fault_vt, &key, msg, sizeof(msg), seed,
+                                NULL, sig, SLH_STEPS_REDUNDANT);
     slh_test_skip = 0;
     bool hit = (slh_test_hits & skips[i]) != 0;
     bool c = hit && !begun && slh_fault_count() == 1;
     if (begun) slh_sign_abort(&st);
     printf("mask key, %s: %s  %s\n", what[i],
-           !hit     ? "HOOK NOT HIT"
-           : begun  ? "BEGUN"
-                    : (slh_fault_count() ? "refused, counted"
-                                         : "refused, NOT COUNTED"),
+           !hit    ? "HOOK NOT HIT"
+           : begun ? "BEGUN"
+                   : (slh_fault_count() ? "refused, counted"
+                                        : "refused, NOT COUNTED"),
            c ? "ok" : "FAIL");
     ok &= c;
   }
@@ -1405,8 +1453,7 @@ static int release_gate_test(void) {
     bool hit = (slh_test_hits & c[i].hit) == c[i].hit;
     bool good = hit &&
                 (c[i].released ? l == len && verifies : l == 0 && !verifies) &&
-                counted == c[i].counted &&
-                (c[i].how != 'g' || g_gate_last < 0);
+                counted == c[i].counted && (c[i].how != 'g' || g_gate_last < 0);
     printf("release gate %c: finish %zu, buffer %s, %u counted  %s\n", c[i].how,
            l, verifies ? "verifies" : "noise", counted, good ? "ok" : "FAIL");
     ok &= good;
@@ -1453,6 +1500,141 @@ static int r_twice_test(void) {
          ok ? "ok" : "FAIL");
   slh_fault_reset();
   STORE_WIPE();
+  return !ok;
+}
+#endif
+
+#if SLH_R_TWICE && SLH_HAVE_VERIFY
+extern uint32_t slh_test_r_skip, slh_test_r_skipped, slh_test_r_reject;
+
+// One redundant signature with the message's absorption skipped in the
+// first `skips` derivations of R, or (`reject`) with pass 1's search
+// passing over its first acceptable candidate; R into r.
+static size_t r_run(const slh_params *p, const slh_hash_vt *vt,
+                    const slh_key *key, const uint8_t *msg, size_t msg_len,
+                    const uint8_t *opt, uint32_t skips, bool reject,
+                    uint8_t *sig, uint8_t *r, bool *verifies, unsigned *counted,
+                    uint32_t *skipped) {
+  slh_fault_reset();
+  STORE_WIPE();
+  slh_test_r_skip = skips;
+  slh_test_r_skipped = 0;
+  slh_test_r_reject = reject;
+  size_t len = slh_sign_checked(p, vt, SLH_SIGN_REDUNDANT, key, msg, msg_len,
+                                opt, NULL, sig);
+  *skipped = slh_test_r_skipped;
+  slh_test_r_skip = 0;
+  slh_test_r_reject = 0;
+  *verifies = len != 0 && slh_verify(p, vt, key->pk_seed, key->pk_root, msg,
+                                     msg_len, sig, len);
+  *counted = slh_fault_count();
+  memcpy(r, sig, p->n);
+  slh_fault_reset();
+  STORE_WIPE();
+  return len;
+}
+
+// hardening.md H28 (gaps.md G33; G29, route F), each case a redundant
+// signature:
+//   a. the message's absorption skipped in the first two derivations of R,
+//      the same skip at begin and at the switch to pass 2: they agree on an
+//      R that does not depend on the message. With SLH_R_THRICE the final
+//      check's derivation differs: refused, counted once. Without it the
+//      signature is released and verifies, and two messages get the same R
+//      (128s) or the same search (Bonsai): the gap;
+//   b. skipped in all three: released, the countermeasure's limit (three
+//      faults);
+//   c. Bonsai: pass 1's search passes over its first acceptable candidate,
+//      one fault. Pass 2's derivation and the final check's each replay the
+//      search (they took pass 1's candidate before: a valid signature under
+//      the next one, uncounted): refused, counted once.
+static int r_thrice_test(void) {
+  fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
+  fault_vt.msg_family = FAULT_BACKEND.msg_family;
+  uint8_t seed[3 * SLH_MAX_N];
+  for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 5 + 9);
+  const uint8_t msg[] = "SPHINCS-family benchmark message";
+  uint8_t msg2[sizeof(msg)];
+  memcpy(msg2, msg, sizeof(msg));
+  msg2[0] ^= 1;
+  static uint8_t sig[17408];
+  g_calls = 0;
+  g_fault_at = UINT64_MAX;
+  struct {
+    const char *name;
+    const slh_params *p;
+    const slh_hash_vt *vt;
+    const uint8_t *opt;
+  } sets[] = {
+      {"128s", &FAULT_SET, &fault_vt, seed},
+#if SLH_HAVE_BONSAI
+      {"Bonsai", &slh_params_bonsai, &slh_hash_blake2, NULL},
+#endif
+  };
+  bool ok = true;
+  for (size_t i = 0; i < sizeof(sets) / sizeof(sets[0]); i++) {
+    const slh_params *p = sets[i].p;
+    const slh_hash_vt *vt = sets[i].vt;
+    slh_key key;
+    slh_keygen(p, vt, &key, seed, NULL);
+    uint8_t r0[SLH_MAX_N], r1[SLH_MAX_N], r2[SLH_MAX_N];
+    bool v0, v1, v2;
+    unsigned c0, c1, c2;
+    uint32_t k0, k1, k2;
+    // a: two messages, the skip in the first two derivations of each.
+    size_t l1 = r_run(p, vt, &key, msg, sizeof(msg), sets[i].opt, 2, false, sig,
+                      r1, &v1, &c1, &k1);
+    size_t l2 = r_run(p, vt, &key, msg2, sizeof(msg2), sets[i].opt, 2, false,
+                      sig, r2, &v2, &c2, &k2);
+    bool a = k1 == 2 && k2 == 2;
+    if (SLH_R_THRICE) {
+      a = a && l1 == 0 && l2 == 0 && c1 == 1 && c2 == 1;
+    } else {
+      a = a && l1 != 0 && l2 != 0 && v1 && v2 && c1 == 0 && c2 == 0;
+    }
+    printf("%s, R's message skipped in two derivations: %s  %s\n", sets[i].name,
+           l1 == 0 ? (c1 == 1 ? "refused, counted" : "refused, MISCOUNTED")
+                   : (v1 ? "a valid signature released (no SLH_R_THRICE)"
+                         : "an invalid signature released"),
+           a ? "ok" : "FAIL");
+    ok &= a;
+    // b: the limit.
+    size_t l0 = r_run(p, vt, &key, msg, sizeof(msg), sets[i].opt, 3, false, sig,
+                      r0, &v0, &c0, &k0);
+    bool b = SLH_R_THRICE ? k0 == 3 && l0 != 0 && v0 && c0 == 0 : true;
+    if (SLH_R_THRICE) {
+      printf("%s, skipped in all three: %s  %s\n", sets[i].name,
+             l0 != 0 && v0 ? "released (the limit: three faults)" : "refused",
+             b ? "ok" : "FAIL");
+    }
+    ok &= b;
+  }
+#if SLH_HAVE_BONSAI
+  {
+    // c.
+    const slh_params *p = &slh_params_bonsai;
+    slh_key key;
+    slh_keygen(p, &slh_hash_blake2, &key, seed, NULL);
+    uint8_t rg[SLH_MAX_N], rf[SLH_MAX_N];
+    bool vg, vf;
+    unsigned cg, cf;
+    uint32_t kg, kf;
+    size_t lg = r_run(p, &slh_hash_blake2, &key, msg, sizeof(msg), NULL, 0,
+                      false, sig, rg, &vg, &cg, &kg);
+    size_t lf = r_run(p, &slh_hash_blake2, &key, msg, sizeof(msg), NULL, 0,
+                      true, sig, rf, &vf, &cf, &kf);
+    // Pass 2's derivation replays the search: refused whatever SLH_R_THRICE.
+    bool c = lg != 0 && vg && cg == 0 && lf == 0 && cf == 1;
+    (void)vf;
+    (void)rg;
+    (void)rf;
+    printf("Bonsai, pass 1's first acceptable R passed over: %s  %s\n",
+           lf == 0 ? (cf == 1 ? "refused, counted" : "refused, MISCOUNTED")
+                   : "A VALID SIGNATURE UNDER THE NEXT R",
+           c ? "ok" : "FAIL");
+    ok &= c;
+  }
+#endif
   return !ok;
 }
 #endif
@@ -1616,6 +1798,7 @@ static int caller_changes_test(void) {
 //      checked at begin and unchanged: counted (a pass-1 top refusal was
 //      never counted: free tries); a wrong cache at begin is the caller's,
 //      refused there uncounted.
+extern uint32_t slh_test_repeat, slh_test_repeat_hits;
 static int layer_routes_test(void) {
   const slh_params *p = &FAULT_SET;
   fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
@@ -1629,37 +1812,64 @@ static int layer_routes_test(void) {
   g_calls = 0;
   g_fault_at = UINT64_MAX;
   bool ok = true;
-  // A, over 16 messages: the passes skip the same parent only where their
-  // random orders put the same one first (1/8 for 128s's 8 parents: the
-  // shuffle's limit, gaps.md G31); every refusal counted, the releases
-  // about that rate (one sample used to pass or fail by the RNG stream).
+  // A, over 16 messages each. Without the second hash of every level
+  // (SLH_TREE_RECHECK) the passes agree on the wrong parent only where
+  // their random orders put the same one first (1/16 for 128s's 16 parents
+  // at that level: the shuffle's limit, gaps.md G31), and every refusal is
+  // counted. With it the store skipped, or the H output wrong, is refused
+  // every time (hardening.md H29); the output and its second hash wrong
+  // alike, two faults a pass, is the limit that is left. A whole part of
+  // the tree never built, or built from another part's leaves (the passes
+  // agreed 1 time in 32), is refused every time by the count and sum of
+  // the leaves built.
   size_t l = 0;
-  unsigned released = 0, refused = 0, uncounted = 0, hits = 0;
-  for (int t = 0; t < 16; t++) {
-    uint8_t mt[sizeof(msg)];
-    memcpy(mt, msg, sizeof(msg));
-    mt[0] ^= (uint8_t)t;
-    slh_fault_reset();
-    STORE_WIPE();
-    slh_test_repeat = 8;
-    slh_test_repeat_hits = 0;
-    l = slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, &key, mt,
-                         sizeof(mt), seed, NULL, sig);
-    slh_test_repeat = 0;
-    hits += (slh_test_repeat_hits & 8) != 0;
-    if (l) {
-      released++;
-    } else {
-      refused++;
-      uncounted += slh_fault_count() == 0;
+  static const struct {
+    uint32_t bits;
+    const char *what;
+    bool checked;
+  } routes[] = {
+      {8, "a fixed-point store skipped", true},
+      {16, "a fixed-point H output wrong", true},
+      {16 | 128, "an H output and its second hash wrong alike", false},
+      {32768, "a part of 16 leaves never built", true},
+      {65536, "a part built from its neighbour's leaves", true},
+  };
+  // (The shuffled build's: none of it with SLH_SHUFFLE_LEAVES off.)
+  for (size_t i = 0;
+       SLH_SHUFFLE_LEAVES && i < sizeof(routes) / sizeof(routes[0]); i++) {
+    uint32_t need = SLH_TREE_RECHECK ? routes[i].bits : routes[i].bits & ~128u;
+    unsigned released = 0, refused = 0, uncounted = 0, hits = 0;
+    for (int t = 0; t < 16; t++) {
+      uint8_t mt[sizeof(msg)];
+      memcpy(mt, msg, sizeof(msg));
+      mt[0] ^= (uint8_t)t;
+      slh_fault_reset();
+      STORE_WIPE();
+      slh_test_repeat = routes[i].bits;
+      slh_test_repeat_hits = 0;
+      l = slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, &key, mt,
+                           sizeof(mt), seed, NULL, sig);
+      slh_test_repeat = 0;
+      hits += (slh_test_repeat_hits & need) == need;
+      if (l) {
+        released++;
+      } else {
+        refused++;
+        uncounted += slh_fault_count() == 0;
+      }
     }
+    bool every = SLH_TREE_RECHECK && routes[i].checked;
+    bool a =
+        hits == 16 && uncounted == 0 && (every ? released == 0 : released <= 6);
+    printf(
+        "layer tree, %s in every pass: %u of 16 refused (%u uncounted), "
+        "%u released (%s)  %s\n",
+        routes[i].what, refused, uncounted, released,
+        every ? "every one caught: SLH_TREE_RECHECK"
+              : "the shuffle's limit, G31",
+        a ? "ok" : "FAIL");
+    ok &= a;
   }
-  bool a = hits == 16 && uncounted == 0 && released <= 6;
-  printf(
-      "layer tree, a fixed-point store skipped in every pass: %u of 16 "
-      "refused (%u uncounted), %u released (the shuffle's limit, G31)  %s\n",
-      refused, uncounted, released, a ? "ok" : "FAIL");
-  ok &= a;
 #if SLH_HAVE_BONSAI
   // B.
   {
@@ -1702,6 +1912,234 @@ static int layer_routes_test(void) {
          c ? "refused, counted" : "NOT COUNTED",
          cw ? "refused, uncounted" : "MISCOUNTED", c && cw ? "ok" : "FAIL");
   ok &= c && cw;
+  slh_fault_reset();
+  STORE_WIPE();
+  return !ok;
+}
+#endif
+
+#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_WHOLE_UNIT_CHECK && \
+    SLH_SHUFFLE_SUBTREES
+// The FORS trees (hardening.md H30, gaps.md G32), 16 redundant signatures a
+// case, the fault at a fixed point of each pass's first FORS tree:
+//   a. the first subtree it builds gets a wrong root (repeat bit 1024): the
+//      passes agree only where both built the same tree and the same
+//      subtree there (1 in 32 k); else refused and counted. A FORS tree was
+//      built in index order, and the passes agreed whenever they built the
+//      same tree (1 in k);
+//   b. above the subtrees, the first H call of the first cut level (bit 512
+//      moves the layer tree's hooks here): its store skipped (8), its
+//      output wrong (16): with SLH_TREE_RECHECK refused every time;
+//   c. that output and its second hash wrong alike (16 and 128): two faults
+//      a pass, the limit that is left.
+extern uint32_t slh_test_repeat, slh_test_repeat_hits;
+static int fors_routes_test(void) {
+  const slh_params *p = &FAULT_SET;
+  fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
+  fault_vt.msg_family = FAULT_BACKEND.msg_family;
+  uint8_t seed[3 * SLH_MAX_N];
+  for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 3 + 1);
+  const uint8_t msg[] = "SPHINCS-family benchmark message";
+  static uint8_t sig[17408];
+  slh_key key;
+  slh_keygen(p, &fault_vt, &key, seed, NULL);
+  g_calls = 0;
+  g_fault_at = UINT64_MAX;
+  static const struct {
+    uint32_t bits;
+    const char *what;
+    bool checked;
+  } routes[] = {
+      {1024, "a subtree's root wrong", false},
+      {512 | 8, "a store above the subtrees skipped", true},
+      {512 | 16, "an H output above the subtrees wrong", true},
+      {512 | 16 | 128, "an H output and its second hash wrong alike", false},
+  };
+  bool ok = true;
+  for (size_t i = 0; i < sizeof(routes) / sizeof(routes[0]); i++) {
+    uint32_t act = routes[i].bits & ~512u;
+    uint32_t need = SLH_TREE_RECHECK ? act : act & ~128u;
+    unsigned released = 0, refused = 0, uncounted = 0, hits = 0;
+    for (int t = 0; t < 16; t++) {
+      uint8_t mt[sizeof(msg)];
+      memcpy(mt, msg, sizeof(msg));
+      mt[0] ^= (uint8_t)t;
+      slh_fault_reset();
+      STORE_WIPE();
+      slh_test_repeat = routes[i].bits;
+      slh_test_repeat_hits = 0;
+      size_t l = slh_sign_checked(p, &fault_vt, SLH_SIGN_REDUNDANT, &key, mt,
+                                  sizeof(mt), seed, NULL, sig);
+      slh_test_repeat = 0;
+      hits += (slh_test_repeat_hits & need) == need;
+      if (l) {
+        released++;
+      } else {
+        refused++;
+        uncounted += slh_fault_count() == 0;
+      }
+    }
+    bool every = SLH_TREE_RECHECK && routes[i].checked;
+    bool a =
+        hits == 16 && uncounted == 0 && (every ? released == 0 : released <= 3);
+    printf(
+        "FORS tree, %s in every pass: %u of 16 refused (%u uncounted), %u "
+        "released (%s)  %s\n",
+        routes[i].what, refused, uncounted, released,
+        every ? "every one caught: SLH_TREE_RECHECK" : "the orders' limit, G32",
+        a ? "ok" : "FAIL");
+    ok &= a;
+  }
+  slh_fault_reset();
+  STORE_WIPE();
+  return !ok;
+}
+#endif
+
+#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_WHOLE_UNIT_CHECK && \
+    SLH_FINAL_VERIFY
+// The root-hash route (gaps.md G4 and G23; hardening.md H29): the last hash
+// a root comes from sits at a fixed point of its unit that no order moves,
+// and the verifier makes it with the same code, so the same fault in pass
+// 1, pass 2 and the verifier made the key above sign a wrong value: three
+// faults. Each case a redundant signature with that hash wrong in every
+// computation:
+//   a. the FORS public key (repeat bit 2048): hashed twice in each pass
+//      (SLH_TREE_RECHECK), refused and counted; without it released, and
+//      the signature does not verify (the bottom WOTS key signed a wrong
+//      FORS key);
+//   b. its second hash wrong alike (and 4096): released, the limit (five
+//      faults);
+//   c. Bonsai, the hash of a lower layer's last pruned level (8192), and
+//      d. its second hash alike (and 16384): the same.
+extern uint32_t slh_test_repeat, slh_test_repeat_hits;
+static int root_hash_test(void) {
+  fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
+  fault_vt.msg_family = FAULT_BACKEND.msg_family;
+  uint8_t seed[3 * SLH_MAX_N];
+  for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 7 + 3);
+  const uint8_t msg[] = "SPHINCS-family benchmark message";
+  static uint8_t sig[17408];
+  g_calls = 0;
+  g_fault_at = UINT64_MAX;
+  static const struct {
+    const char *what;
+    uint32_t bits;
+    bool bonsai, checked;
+  } cases[] = {
+      {"the FORS public key's hash wrong", 2048, false, true},
+      {"the FORS public key's hash and its second wrong alike", 2048 | 4096,
+       false, false},
+#if SLH_HAVE_BONSAI
+      {"Bonsai, a pruned level's hash wrong", 8192, true, true},
+      {"Bonsai, a pruned level's hash and its second wrong alike", 8192 | 16384,
+       true, false},
+#endif
+  };
+  bool ok = true;
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+    const slh_params *p = &FAULT_SET;
+    const slh_hash_vt *vt = &fault_vt;
+    const uint8_t *opt = seed;
+#if SLH_HAVE_BONSAI
+    if (cases[i].bonsai) {
+      p = &slh_params_bonsai;
+      vt = &slh_hash_blake2;
+      opt = NULL;
+    }
+#endif
+    slh_key key;
+    slh_keygen(p, vt, &key, seed, NULL);
+    uint32_t need =
+        SLH_TREE_RECHECK ? cases[i].bits : cases[i].bits & ~(4096u | 16384u);
+    slh_fault_reset();
+    STORE_WIPE();
+    slh_test_repeat = cases[i].bits;
+    slh_test_repeat_hits = 0;
+    size_t l = slh_sign_checked(p, vt, SLH_SIGN_REDUNDANT, &key, msg,
+                                sizeof(msg), opt, NULL, sig);
+    slh_test_repeat = 0;
+    bool hit = (slh_test_repeat_hits & need) == need;
+    bool valid = l != 0 && slh_verify(p, vt, key.pk_seed, key.pk_root, msg,
+                                      sizeof(msg), sig, l);
+    unsigned counted = slh_fault_count();
+    bool caught = SLH_TREE_RECHECK && cases[i].checked;
+    bool good = hit && (caught ? l == 0 && counted == 1
+                               : l != 0 && !valid && counted == 0);
+    printf("root hash, %s in both passes and the verifier: %s  %s\n",
+           cases[i].what,
+           l == 0 ? (counted == 1 ? "refused, counted" : "refused, MISCOUNTED")
+                  : (valid ? "released, VALID"
+                           : "released, a key signed a wrong value"),
+           good ? "ok" : "FAIL");
+    ok &= good;
+  }
+  slh_fault_reset();
+  STORE_WIPE();
+  return !ok;
+}
+#endif
+
+#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_WHOLE_UNIT_CHECK && \
+    SLH_FINAL_VERIFY && SLH_HAVE_BONSAI
+// The WOTS+C encoding's input (hardening.md H32): the search
+// and the verifier each copied the value to sign once into the input of
+// the encoding hash, so that copy not made in pass 1, pass 2 and the
+// verifier gave a counter and a digit vector that do not depend on the
+// value: three faults. Bonsai, 8 messages, the bottom layer's key, the
+// input left zeros in every computation:
+//   a. in the search and the verifier's hash (repeat bit 131072): the
+//      accepted encoding is hashed again from an input of its own
+//      (SLH_DECODE_TWICE), refused and counted every time; without it
+//      released wherever the first-counter scan passes, and the signature
+//      does not verify (the key signed a digit vector of another value);
+//   b. in the second hashes too (and 262144): the same as without, the
+//      limit (six faults).
+static int wotsc_input_test(void) {
+  uint8_t seed[3 * SLH_MAX_N];
+  for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 7 + 3);
+  static uint8_t sig[17408];
+  g_calls = 0;
+  g_fault_at = UINT64_MAX;
+  const slh_params *p = &slh_params_bonsai;
+  const slh_hash_vt *vt = &slh_hash_blake2;
+  slh_key key;
+  slh_keygen(p, vt, &key, seed, NULL);
+  bool ok = true;
+  for (int both = 0; both < 2; both++) {
+    uint32_t bits = both ? 131072u | 262144u : 131072u;
+    uint32_t need = SLH_DECODE_TWICE ? bits : 131072u;
+    bool caught = SLH_DECODE_TWICE && !both;
+    unsigned refused = 0, leaked = 0, bad = 0;
+    for (unsigned t = 0; t < 8; t++) {
+      uint8_t msg[32];
+      memset(msg, (int)(0x40 + t), sizeof(msg));
+      slh_fault_reset();
+      STORE_WIPE();
+      slh_test_repeat = bits;
+      slh_test_repeat_hits = 0;
+      size_t l = slh_sign_checked(p, vt, SLH_SIGN_REDUNDANT, &key, msg,
+                                  sizeof(msg), NULL, NULL, sig);
+      slh_test_repeat = 0;
+      bool hit = (slh_test_repeat_hits & need) == need;
+      bool valid = l != 0 && slh_verify(p, vt, key.pk_seed, key.pk_root, msg,
+                                        sizeof(msg), sig, l);
+      unsigned counted = slh_fault_count();
+      if (l == 0 && counted == 1) refused++;
+      if (l != 0 && !valid && counted == 0) leaked++;
+      // Released and verifying, or a miscount: never.
+      if (!hit || valid || (l == 0) != (counted == 1)) bad++;
+    }
+    bool good =
+        bad == 0 && (caught ? refused == 8 : leaked != 0 && refused != 8);
+    printf(
+        "WOTS+C input left zeros in both passes and the verifier%s: "
+        "%u of 8 refused and counted, %u released (a key signed a wrong "
+        "value)%s  %s\n",
+        both ? ", second hashes too" : "", refused, leaked,
+        bad ? ", UNEXPECTED" : "", good ? "ok" : "FAIL");
+    ok &= good;
+  }
   slh_fault_reset();
   STORE_WIPE();
   return !ok;
@@ -1842,7 +2280,8 @@ static int wotsc_first_test(void) {
       }
       if (c1 < 256) low++;
       if (c1 > 257) over++;
-#define NF(c) slh_test_wotsc_not_first(p, vt, seed, layer, tree, keypair, msg, c)
+#define NF(c) \
+  slh_test_wotsc_not_first(p, vt, seed, layer, tree, keypair, msg, c)
       bool r = NF(c1) == 0 && NF(c1 + 1) != 0 && NF(c2) != 0 && NF(0) == 0 &&
                NF(1u << 20) != 0 && NF(UINT32_MAX) != 0;
       if (c1 > 255) r = r && NF(255) == 0 && NF(256) == 0;
@@ -1854,8 +2293,7 @@ static int wotsc_first_test(void) {
     printf(
         "%s first counter: the two tests disagree on %u (%u built), %u of %u "
         "keys wrong (%u with c1 < 256, %u past 257)  %s\n",
-        p->name, mismatch, built, bad, keys, low, over,
-        sok ? "ok" : "FAIL");
+        p->name, mismatch, built, bad, keys, low, over, sok ? "ok" : "FAIL");
     ok &= sok;
 #if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && \
     ((SLH_WHOLE_UNIT_CHECK && SLH_FINAL_VERIFY) || !SLH_WHOLE_UNIT_CHECK)
@@ -1875,13 +2313,12 @@ static int wotsc_first_test(void) {
     slh_test_repeat = 0;
     bool hit = (slh_test_repeat_hits & 32) != 0;
     bool g = hit && l == 0 && slh_fault_count() >= 1;
-    printf("%s, the first counter passed over in every pass: %s  %s\n",
-           p->name,
-           !hit ? "HOOK NOT HIT"
-           : l  ? "RELEASED"
-                : (slh_fault_count() ? "refused, counted"
-                                     : "refused, NOT COUNTED"),
-           g ? "ok" : "FAIL");
+    printf(
+        "%s, the first counter passed over in every pass: %s  %s\n", p->name,
+        !hit ? "HOOK NOT HIT"
+        : l  ? "RELEASED"
+            : (slh_fault_count() ? "refused, counted" : "refused, NOT COUNTED"),
+        g ? "ok" : "FAIL");
     ok &= g;
     slh_fault_reset();
     STORE_WIPE();
@@ -1898,10 +2335,10 @@ static int wotsc_first_test(void) {
       bool z = zh && l == 0 && slh_fault_count() >= 1;
       printf("%s, a counter with its zero bit set taken everywhere: %s  %s\n",
              p->name,
-             !zh  ? "HOOK NOT HIT"
-             : l  ? "RELEASED"
-                  : (slh_fault_count() ? "refused, counted"
-                                       : "refused, NOT COUNTED"),
+             !zh ? "HOOK NOT HIT"
+             : l ? "RELEASED"
+                 : (slh_fault_count() ? "refused, counted"
+                                      : "refused, NOT COUNTED"),
              z ? "ok" : "FAIL");
       ok &= z;
       slh_fault_reset();
@@ -1980,8 +2417,8 @@ static int params_test(void) {
   STORE_WIPE();
   slh_sign_session st;
   bool c4 = false;
-  if (slh_sign_begin(&st, p, &slh_hash_sha2, &key, msg, sizeof(msg), seed,
-                     NULL, sig, SLH_STEPS_REDUNDANT)) {
+  if (slh_sign_begin(&st, p, &slh_hash_sha2, &key, msg, sizeof(msg), seed, NULL,
+                     sig, SLH_STEPS_REDUNDANT)) {
     lower = *p;
     lower.wots.start = 1;  // only the chain order: the same keys, digest
                            // changed
@@ -1992,10 +2429,11 @@ static int params_test(void) {
     }
     size_t lf = r < 0 ? 0 : slh_sign_finish(&st);
     c4 = lf == 0 && slh_fault_count() >= 1;
-    printf("the set changed past begin's checks: %s  %s\n",
-           lf ? "RELEASED"
-              : (slh_fault_count() ? "refused, counted" : "refused, NOT COUNTED"),
-           c4 ? "ok" : "FAIL");
+    printf(
+        "the set changed past begin's checks: %s  %s\n",
+        lf ? "RELEASED"
+           : (slh_fault_count() ? "refused, counted" : "refused, NOT COUNTED"),
+        c4 ? "ok" : "FAIL");
   }
   ok &= c4;
 #endif
@@ -2407,6 +2845,9 @@ int main(int argc, char **argv) {
 #if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_HAVE_VERIFY
     failed += r_twice_test();
 #endif
+#if SLH_R_TWICE && SLH_HAVE_VERIFY
+    failed += r_thrice_test();
+#endif
 #if SLH_MASK_OUTPUT && SLH_R_TWICE && SLH_MEMORY_CHECK && !SLH_COUNT_REFUSALS
     failed += release_gate_test();
 #endif
@@ -2420,13 +2861,27 @@ int main(int argc, char **argv) {
 #if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_WHOLE_UNIT_CHECK
     failed += layer_routes_test();
 #endif
+#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_WHOLE_UNIT_CHECK && \
+    SLH_SHUFFLE_SUBTREES
+    failed += fors_routes_test();
+#endif
+#if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_WHOLE_UNIT_CHECK && \
+    SLH_FINAL_VERIFY
+    failed += root_hash_test();
+#if SLH_HAVE_BONSAI
+    failed += wotsc_input_test();
+#endif
+#endif
     failed += params_test();
 #if SLH_WOTSC_FIRST && SLH_HAVE_VERIFY && \
     (SLH_HAVE_BONSAI || SLH_HAVE_LEANSPHINCS160)
     failed += wotsc_first_test();
 #endif
+#if SLH_SHUFFLE_FORS && SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP
+    failed += fors_redraw_test();
+#endif
 #if SLH_SHUFFLE_FORS || SLH_SHUFFLE_WOTS || SLH_SHUFFLE_LEAVES || \
-    SLH_SHUFFLE_CHAINS
+    SLH_SHUFFLE_CHAINS || SLH_SHUFFLE_SUBTREES
     failed += order_fault_test();
 #endif
 #if SLH_SHUFFLE_LEAVES || SLH_SHUFFLE_CHAINS

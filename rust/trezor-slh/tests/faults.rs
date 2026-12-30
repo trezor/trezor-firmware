@@ -619,12 +619,13 @@ fn order_faults() {
     let len = p.sig_bytes();
     const GUARD: usize = 4096;
     // kind 0: the first draw unreduced; 1 a FORS order, 2 a WOTS order, 3 a
-    // layer tree's part order, 4 a leaf's chain stride. fault 1: an index
+    // layer tree's part order, 4 a leaf's chain stride, 5 a FORS tree's
+    // order of subtrees. fault 1: an index
     // out of range; 2: one repeated; 3 (FORS): the last tree, k - 1, first
     // and second in the order, so the pass's second unit must be the
     // refused one: the tree's own bit of the set of trees done (bit 32 of
     // SLH-DSA-*-128f's), not another tree's.
-    let cases: [(u32, u32, bool, bool); 20] = [
+    let cases: [(u32, u32, bool, bool); 25] = [
         (0, 0, false, false),
         (1, 1, false, false),
         (1, 1, true, false),
@@ -645,6 +646,11 @@ fn order_faults() {
         (3, 1, false, true),
         (4, 0, false, false),
         (4, 0, true, false),
+        (5, 1, false, false),
+        (5, 1, true, false),
+        (5, 2, false, false),
+        (5, 2, true, false),
+        (5, 1, false, true),
     ];
     let d = u32::from(p.d);
     let frames: u32 = (0..p.d as usize)
@@ -659,6 +665,7 @@ fn order_faults() {
             || (kind == 2 && !plain && config::REDUNDANT_PER_STEP)
             || (kind == 3 && !config::SHUFFLE_LEAVES)
             || (kind == 4 && !config::SHUFFLE_CHAINS)
+            || (kind == 5 && !config::SHUFFLE_SUBTREES)
             || (!plain && !config::HAVE_REDUNDANT)
             || (plain && config::REQUIRE_REDUNDANT);
         if off {
@@ -675,6 +682,8 @@ fn order_faults() {
             // so the second pass draws the first WOTS order.
             (true, 2) if config::WHOLE_PASS1_HASH => 1,
             (true, 2) => d + 1,
+            // A FORS tree draws one order of subtrees a pass.
+            (true, 5) => u32::from(p.k) + 1,
             _ => frames + 1,
         };
         h.stride_at = match (kind, second) {
@@ -1116,6 +1125,134 @@ fn r_twice() {
     }
 }
 
+/// hardening.md H28 (gaps.md G33; G29, route F), each case a redundant
+/// signature:
+///   a. the message's absorption skipped in the first two derivations of R
+///      (hooks 16384 and 32768: the same skip at begin and at the switch to
+///      pass 2): they agree on an R that does not depend on the message.
+///      With `r-thrice` the final check's derivation differs: refused,
+///      counted once. Without it the signature is released and verifies;
+///   b. skipped in all three (and 65536): released, the measure's limit;
+///   c. Bonsai: pass 1's search passes over its first acceptable candidate
+///      (hook 131072), one fault. Pass 2's derivation and the final check's
+///      each replay the search (they took pass 1's candidate before: a valid
+///      signature under the next one, uncounted): refused, counted once.
+#[test]
+fn r_thrice() {
+    if !config::R_TWICE || !config::HAVE_VERIFY {
+        return;
+    }
+    let sets: Vec<(&str, &Params, &dyn Backend)> = vec![
+        ("the fault set", FAULT_SET, &Sha2),
+        #[cfg(feature = "bonsai")]
+        ("Bonsai", &trezor_slh::PARAMS_BONSAI, &trezor_slh::Blake2),
+    ];
+    const TWO: u32 = 16384 | 32768;
+    const ALL: u32 = TWO | 65536;
+    for (name, p, b) in sets {
+        let n = usize::from(p.n);
+        let ks: Vec<u8> = (0..2 * p.sk_bytes() + n)
+            .map(|i| (i * 13 + 5) as u8)
+            .collect();
+        let key = trezor_slh::keygen(p, b, &ks, None).unwrap();
+        // (released and verifying, counted, the hooks that acted)
+        let run = |skip: u32| -> (bool, u32, u32) {
+            let mut sig = vec![0u8; p.sig_bytes()];
+            let mut plat = Mock::new();
+            plat.state.hooks.skip = skip;
+            let r = trezor_slh::sign_checked(
+                p,
+                b,
+                &mut *plat,
+                SignMode::Redundant,
+                &key,
+                MSG,
+                Some(&ks[..n]),
+                None,
+                &mut sig,
+            );
+            let good = r.is_ok_and(|len| {
+                trezor_slh::verify(p, b, &key.pk_seed[..n], &key.pk_root[..n], MSG, &sig[..len])
+            });
+            (good, plat.state.fault_count(), plat.state.hooks.hits)
+        };
+        let (good, counted, hits) = run(TWO);
+        println!(
+            "{name}, R's message skipped in two derivations: {}, {counted} counted",
+            if good { "released" } else { "refused" }
+        );
+        assert_eq!(hits & TWO, TWO, "{name}: the hooks");
+        if config::R_THRICE {
+            assert!(!good, "{name}: an R without the message released");
+            assert_eq!(counted, 1, "{name}: not counted once");
+            let (good, counted, hits) = run(ALL);
+            println!(
+                "{name}, skipped in all three: {}",
+                if good {
+                    "released (the limit)"
+                } else {
+                    "refused"
+                }
+            );
+            assert_eq!(hits & ALL, ALL, "{name}: the hooks");
+            assert!(good && counted == 0, "{name}: three alike not released");
+        } else {
+            assert!(good && counted == 0, "{name}: refused without r-thrice");
+        }
+        if name == "Bonsai" {
+            let (good, counted, _) = run(0);
+            assert!(good && counted == 0, "Bonsai: a plain signature");
+            let (good, counted, hits) = run(131072);
+            println!(
+                "Bonsai, pass 1's first acceptable R passed over: {}, {counted} counted",
+                if good { "released" } else { "refused" }
+            );
+            assert_ne!(hits & 131072, 0, "Bonsai: the hook");
+            // Pass 2's derivation replays the search: refused whatever
+            // `r-thrice`.
+            assert!(!good, "Bonsai: a later candidate released");
+            assert_eq!(counted, 1, "Bonsai: not counted once");
+        }
+    }
+}
+
+/// The second pass's draw of the FORS order skipped (hook 524288): the
+/// session still held pass 1's order, a valid one, and pass 2 built its
+/// trees in it, so the same fault at the same moment of both passes met the
+/// same tree every time. The order is poisoned before each draw: left
+/// undrawn it names no tree, refused and counted at the first FORS unit.
+#[test]
+fn fors_redraw() {
+    if !config::SHUFFLE_FORS || !config::HAVE_REDUNDANT || config::REDUNDANT_PER_STEP {
+        return;
+    }
+    let p = FAULT_SET;
+    let b: &dyn Backend = &Sha2;
+    let s = seed();
+    let key = trezor_slh::keygen(p, b, &s, None).unwrap();
+    let mut sig = vec![0u8; p.sig_bytes()];
+    let mut plat = Mock::new();
+    plat.state.hooks.skip = 524288;
+    let r = trezor_slh::sign_checked(
+        p,
+        b,
+        &mut *plat,
+        SignMode::Redundant,
+        &key,
+        MSG,
+        Some(&s[..16]),
+        None,
+        &mut sig,
+    );
+    assert_ne!(
+        plat.state.hooks.hits & 524288,
+        0,
+        "the draw was not skipped"
+    );
+    assert!(r.is_err(), "signed in pass 1's order");
+    assert_eq!(plat.state.fault_count(), 1, "not counted once");
+}
+
 /// hardening.md H3: the lockout is read again as a word at begin and at every
 /// step. A locked signer whose begin branch is skipped still refuses; a
 /// session whose step finds the lockout reached (another signature's
@@ -1336,8 +1473,9 @@ fn parameter_set() {
 
 /// hardening.md H26, the mask key (test_slh_sign.c's mask_key_test): a
 /// session whose draw is skipped (skip 4096) or whose seed is not absorbed
-/// in one of the two derivations (skip 8192) is refused at begin and
-/// counted; a normal session after them begins.
+/// in one of the two derivations (skip 8192), or whose keystream key K_m
+/// is left underived (skip 262144), is refused at begin and counted; a
+/// normal session after them begins.
 #[test]
 fn mask_key() {
     if !(config::HAVE_REDUNDANT && config::MASK_OUTPUT) {
@@ -1349,7 +1487,11 @@ fn mask_key() {
         .collect();
     let key = trezor_slh::keygen(p, &Sha2, &ks, None).unwrap();
     let mut sig = vec![0u8; p.sig_bytes()];
-    for (skip, what) in [(4096, "the draw skipped"), (8192, "the seed not absorbed")] {
+    for (skip, what) in [
+        (4096, "the draw skipped"),
+        (8192, "the seed not absorbed"),
+        (262144, "the keystream's key not derived"),
+    ] {
         let mut plat = Mock::new();
         plat.state.hooks.skip = skip;
         let mut s = trezor_slh::SignSession::new(p, &Sha2);

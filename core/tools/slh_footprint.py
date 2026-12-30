@@ -174,7 +174,7 @@ BUILT_IN = (
         "shuffles",
         "shuffles per pass, all of them",
         "SLH_SHUFFLE_FORS=0 SLH_SHUFFLE_WOTS=0 SLH_SHUFFLE_LEAVES=0 "
-        "SLH_SHUFFLE_CHAINS=0",
+        "SLH_SHUFFLE_CHAINS=0 SLH_SHUFFLE_SUBTREES=0",
     ),
     (
         "shuffle_fors_wots",
@@ -190,6 +190,16 @@ BUILT_IN = (
         "shuffle_chains",
         "  chain order in each layer-tree leaf",
         "SLH_SHUFFLE_CHAINS=0",
+    ),
+    (
+        "shuffle_subtrees",
+        "  subtree order in each FORS tree",
+        "SLH_SHUFFLE_SUBTREES=0",
+    ),
+    (
+        "tree_recheck",
+        "every level of a shuffled tree hashed a second time",
+        "SLH_TREE_RECHECK=0",
     ),
     (
         "final_verify",
@@ -232,8 +242,14 @@ OPTIONAL = (
     ("delays", "random delays (dummy hash calls)", "SLH_RANDOM_DELAYS=1"),
     (
         "r_twice",
-        "R derived again in pass 2 (on where Bonsai or leanSPHINCS is built)",
+        "R derived again in pass 2 and in the final check (on where Bonsai "
+        "or leanSPHINCS is built)",
         "SLH_R_TWICE=1",
+    ),
+    (
+        "r_twice_only",
+        "  without the final check's derivation (SLH_R_THRICE=0)",
+        "SLH_R_TWICE=1 SLH_R_THRICE=0",
     ),
     (
         "fault_store",

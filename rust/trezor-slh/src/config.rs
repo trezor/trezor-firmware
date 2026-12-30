@@ -82,6 +82,8 @@ pub const FINAL_VERIFY: bool = cfg!(slh_final_verify);
 pub const MASK_OUTPUT: bool = cfg!(slh_mask_output);
 /// `SLH_R_TWICE` (effective).
 pub const R_TWICE: bool = cfg!(slh_r_twice);
+/// `SLH_R_THRICE` (effective: with `R_TWICE`).
+pub const R_THRICE: bool = cfg!(slh_r_thrice);
 /// `SLH_HARDEN_INFECT`.
 pub const HARDEN_INFECT: bool = cfg!(slh_harden_infect);
 /// `SLH_HARDEN_COUNTS`.
@@ -108,6 +110,11 @@ pub const SHUFFLE_FORS: bool = cfg!(slh_shuffle_fors);
 pub const SHUFFLE_WOTS: bool = cfg!(slh_shuffle_wots);
 /// `SLH_SHUFFLE_LEAVES`.
 pub const SHUFFLE_LEAVES: bool = cfg!(slh_shuffle_leaves);
+/// `SLH_SHUFFLE_SUBTREES`.
+pub const SHUFFLE_SUBTREES: bool = cfg!(slh_shuffle_subtrees);
+/// `SLH_TREE_RECHECK` (effective: with `SHUFFLE_LEAVES` or
+/// `SHUFFLE_SUBTREES`).
+pub const TREE_RECHECK: bool = cfg!(slh_tree_recheck);
 /// `SLH_SHUFFLE_CHAINS`.
 pub const SHUFFLE_CHAINS: bool = cfg!(slh_shuffle_chains);
 /// `SLH_RANDOM_DELAYS`.

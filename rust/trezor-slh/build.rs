@@ -144,6 +144,9 @@ fn main() {
             "final-verify" => ("SLH_FINAL_VERIFY", true),
             "mask-output" => ("SLH_MASK_OUTPUT", true),
             "r-twice" => ("SLH_R_TWICE", true),
+            "r-thrice" => ("SLH_R_THRICE", true),
+            "tree-recheck" => ("SLH_TREE_RECHECK", true),
+            "shuffle-subtrees" => ("SLH_SHUFFLE_SUBTREES", true),
             "harden-infect" => ("SLH_HARDEN_INFECT", hardening),
             "harden-counts" => ("SLH_HARDEN_COUNTS", hardening),
             "harden-copy" => ("SLH_HARDEN_COPY", hardening),
@@ -213,9 +216,14 @@ fn main() {
         "fault-store keeps the lockout's count (harden-lockout)"
     );
     let shuffle_fors = cm("shuffle-fors") && whole && !pass1_hash;
-    let shuffle_any =
-        shuffle_fors || cm("shuffle-wots") || cm("shuffle-leaves") || cm("shuffle-chains");
+    let shuffle_any = shuffle_fors
+        || cm("shuffle-wots")
+        || cm("shuffle-leaves")
+        || cm("shuffle-chains")
+        || cm("shuffle-subtrees");
     let infect = cm("harden-infect");
+    let r_twice =
+        redundant && !per_step && cm("r-twice") && (bonsai || leansphincs160 || leansphincs128);
     let cfgs = [
         ("slh_small", small),
         ("slh_verify", cm("verify")),
@@ -233,10 +241,10 @@ fn main() {
         // R derived again in pass 2 (a whole-signature mode), where a set
         // it matters for is built (slh_config.h's default: a small
         // hypertree, Bonsai and leanSPHINCS).
-        (
-            "slh_r_twice",
-            redundant && !per_step && cm("r-twice") && (bonsai || leansphincs160 || leansphincs128),
-        ),
+        ("slh_r_twice", r_twice),
+        // R derived a third time in the final check, its search replayed
+        // (with r-twice: its inputs are the second derivation's).
+        ("slh_r_thrice", r_twice && cm("r-thrice")),
         // The masked release (needs the final verification).
         (
             "slh_mask_output",
@@ -256,6 +264,14 @@ fn main() {
         ("slh_shuffle_fors", shuffle_fors),
         ("slh_shuffle_wots", cm("shuffle-wots")),
         ("slh_shuffle_leaves", cm("shuffle-leaves")),
+        // Each FORS tree's subtrees in a random order.
+        ("slh_shuffle_subtrees", cm("shuffle-subtrees")),
+        // Every level of a shuffled tree hashed again (the shuffled
+        // build's: with shuffle-leaves or shuffle-subtrees).
+        (
+            "slh_tree_recheck",
+            (cm("shuffle-leaves") || cm("shuffle-subtrees")) && cm("tree-recheck"),
+        ),
         ("slh_shuffle_chains", cm("shuffle-chains")),
         ("slh_shuffle_any", shuffle_any),
         ("slh_random_delays", cm("random-delays")),

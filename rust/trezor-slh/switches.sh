@@ -8,9 +8,10 @@ what=${1:-test}
 shift || true
 # The crate's defaults (128s and SHRINCS), then every scheme on top for the
 # switch combinations.
-DEFAULTS="sha2,shake,verify,redundant,redundancy-per-root,final-verify,mask-output,r-twice,harden-infect,harden-counts,harden-copy,harden-poison,harden-lockout,shuffle-fors,shuffle-wots,shuffle-leaves,shuffle-chains,decode-twice,wotsc-first,memory-check,shrincs"
+DEFAULTS="sha2,shake,verify,redundant,redundancy-per-root,final-verify,mask-output,r-twice,r-thrice,harden-infect,harden-counts,harden-copy,harden-poison,harden-lockout,shuffle-fors,shuffle-wots,shuffle-leaves,shuffle-chains,decode-twice,tree-recheck,shuffle-subtrees,wotsc-first,memory-check,shrincs"
 BASE="$DEFAULTS,bonsai,leansphincs160,leansphincs128,p128-24,stm32-hash"
 NOUNIT="${BASE/redundancy-per-root,/},redundancy-signature"
+NOSHUFFLE="${BASE/shuffle-fors,shuffle-wots,shuffle-leaves,shuffle-chains,/}"
 FW_LIMITS="SLH_MAX_N=16 SLH_MAX_K=14 SLH_MAX_TREE_H=13 SLH_MAX_WOTS_LEN=35"
 # SLH-DSA-*-128f in a firmware build: the profile's limits with the set's
 # 22 layers and 33 FORS trees (the later SLH_MAX_K replaces the profile's).
@@ -40,6 +41,9 @@ CONFIGS=(
   "no-memory-check|${BASE/memory-check,/}"
   "no-mask-output|${BASE/mask-output,/}"
   "no-r-twice|${BASE/r-twice,/}"
+  "no-r-thrice|${BASE/r-thrice,/}"
+  "no-tree-recheck|${BASE/tree-recheck,/}"
+  "no-shuffle-subtrees|${BASE/shuffle-subtrees,/}"
   "no-poison|${BASE/harden-poison,/}"
   "no-lockout|${BASE/harden-lockout,/}"
   "no-redundant|sha2,shake,verify,shuffle-wots,shuffle-leaves,shuffle-chains,shrincs,bonsai,leansphincs160,leansphincs128,stm32-hash"
@@ -54,7 +58,7 @@ CONFIGS=(
   "no-verify|${BASE/verify,/}"
   "no-shuffle-fors|${BASE/shuffle-fors,/}"
   "no-shuffle-wots|${BASE/shuffle-wots,/}"
-  "no-shuffles|${BASE/shuffle-fors,shuffle-wots,shuffle-leaves,shuffle-chains,/}"
+  "no-shuffles|${NOSHUFFLE/shuffle-subtrees,/}"
   "no-hardening|${BASE/harden-infect,harden-counts,harden-copy,harden-poison,harden-lockout,/}"
   "require-redundant|$BASE,require-redundant"
   "all-off|sha2,shake,verify,shrincs,bonsai,leansphincs160,leansphincs128,stm32-hash"

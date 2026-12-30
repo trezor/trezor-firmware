@@ -181,6 +181,7 @@ COUNTERMEASURES = {
     "final-verify-off": "SLH_FINAL_VERIFY=0",
     "mask-off": "SLH_MASK_OUTPUT=0",
     "r-twice-on": "SLH_R_TWICE=1",
+    "r-twice-only-on": "SLH_R_TWICE=1 SLH_R_THRICE=0",
     "decode-twice-off": "SLH_DECODE_TWICE=0",
     "wotsc-first-off": "SLH_WOTSC_FIRST=0",
     "memory-check-off": "SLH_MEMORY_CHECK=0",
@@ -192,19 +193,22 @@ COUNTERMEASURES = {
     "lockout-off": "SLH_HARDEN_LOCKOUT=0",
     "count-refusals-off": "SLH_COUNT_REFUSALS=0",
     "shuffles-off": "SLH_SHUFFLE_FORS=0 SLH_SHUFFLE_WOTS=0 "
-    "SLH_SHUFFLE_LEAVES=0 SLH_SHUFFLE_CHAINS=0",
+    "SLH_SHUFFLE_LEAVES=0 SLH_SHUFFLE_CHAINS=0 SLH_SHUFFLE_SUBTREES=0",
     "shuffle-fors-off": "SLH_SHUFFLE_FORS=0",
     "shuffle-wots-off": "SLH_SHUFFLE_WOTS=0",
     "shuffle-leaves-off": "SLH_SHUFFLE_LEAVES=0",
     "shuffle-chains-off": "SLH_SHUFFLE_CHAINS=0",
+    "shuffle-subtrees-off": "SLH_SHUFFLE_SUBTREES=0",
+    "tree-recheck-off": "SLH_TREE_RECHECK=0",
     "progress-by-work-off": "SLH_PROGRESS_BY_WORK=0",
     "fault-store-on": "SLH_FAULT_STORE=1",
     "random-delays-on": "SLH_RANDOM_DELAYS=1",
     "require-redundant-on": "SLH_REQUIRE_REDUNDANT=1",
     "all-off": "SLH_HAVE_VERIFY=0 SLH_HAVE_REDUNDANT=0 SLH_FAULT_HARDENING=0 "
     "SLH_COUNT_REFUSALS=0 SLH_SHUFFLE_FORS=0 SLH_SHUFFLE_WOTS=0 "
-    "SLH_SHUFFLE_LEAVES=0 SLH_SHUFFLE_CHAINS=0 SLH_PROGRESS_BY_WORK=0 "
-    "SLH_DECODE_TWICE=0 SLH_WOTSC_FIRST=0 SLH_MEMORY_CHECK=0",
+    "SLH_SHUFFLE_LEAVES=0 SLH_SHUFFLE_CHAINS=0 SLH_SHUFFLE_SUBTREES=0 "
+    "SLH_PROGRESS_BY_WORK=0 SLH_DECODE_TWICE=0 SLH_WOTSC_FIRST=0 "
+    "SLH_MEMORY_CHECK=0",
 }
 
 

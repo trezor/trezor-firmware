@@ -564,6 +564,10 @@ SWITCHES := \
 	"-DSLH_MEMORY_CHECK=0" \
 	"-DSLH_MASK_OUTPUT=0" \
 	"-DSLH_R_TWICE=0" \
+	"-DSLH_R_THRICE=0" \
+	"-DSLH_TREE_RECHECK=0" \
+	"-DSLH_SHUFFLE_SUBTREES=0" \
+	"-DSLH_SHUFFLE_LEAVES=0 -DSLH_SHUFFLE_SUBTREES=0" \
 	"$(SECURE_PROFILE) -DSLH_SMALL=1" \
 	"-DSLH_HAVE_REDUNDANT=0"
 
@@ -659,7 +663,7 @@ SF_TRIALS ?= 1000
 SF_SEED ?= 1
 SF_MODELS ?= flip skip chain
 SF_SRCS := $(filter-out test_slh_sign.c,$(filter %.c,$(SIGN_SRCS))) test_slh_shuffle_fault.c
-SF_NOSHUF := -DSLH_SHUFFLE_FORS=0 -DSLH_SHUFFLE_WOTS=0 -DSLH_SHUFFLE_LEAVES=0 -DSLH_SHUFFLE_CHAINS=0
+SF_NOSHUF := -DSLH_SHUFFLE_FORS=0 -DSLH_SHUFFLE_WOTS=0 -DSLH_SHUFFLE_LEAVES=0 -DSLH_SHUFFLE_CHAINS=0 -DSLH_SHUFFLE_SUBTREES=0
 SF_U := -DSLH_REDUNDANCY=SLH_REDUNDANCY_PER_ROOT
 SF_W := -DSLH_REDUNDANCY=SLH_REDUNDANCY_SIGNATURE
 SF_P := -DSLH_REDUNDANCY=SLH_REDUNDANCY_INTERLEAVED
@@ -671,6 +675,8 @@ SF_unit_nofors := $(SF_U) -DSLH_SHUFFLE_FORS=0
 SF_unit_nowots := $(SF_U) -DSLH_SHUFFLE_WOTS=0
 SF_unit_noleaves := $(SF_U) -DSLH_SHUFFLE_LEAVES=0
 SF_unit_nochains := $(SF_U) -DSLH_SHUFFLE_CHAINS=0
+SF_unit_nosubtrees := $(SF_U) -DSLH_SHUFFLE_SUBTREES=0
+SF_unit_norecheck := $(SF_U) -DSLH_TREE_RECHECK=0
 SF_unit_nover := $(SF_U) $(SF_NOVER)
 SF_unit_nover_noshuf := $(SF_U) $(SF_NOVER) $(SF_NOSHUF)
 SF_whole := $(SF_W)
@@ -685,7 +691,8 @@ SF_unit_delays := $(SF_U) $(SF_NOSHUF) $(SF_DELAYS)
 SF_whole_nover_delays := $(SF_W) $(SF_NOVER) $(SF_NOSHUF) $(SF_DELAYS)
 SF_step_delays := $(SF_P) $(SF_NOSHUF) $(SF_DELAYS)
 SF_BUILDS ?= unit unit_noshuf unit_nofors unit_nowots unit_noleaves \
-	unit_nochains unit_nover unit_nover_noshuf whole whole_noshuf whole_nover \
+	unit_nochains unit_nosubtrees unit_norecheck unit_nover \
+	unit_nover_noshuf whole whole_noshuf whole_nover \
 	whole_nover_noshuf step step_noshuf step_nover step_nover_noshuf \
 	unit_delays whole_nover_delays step_delays
 
@@ -708,8 +715,8 @@ $(foreach b,$(SF_BUILDS),$(foreach m,$(SF_MODELS),$(eval $(call SF_RUN,$(b),$(m)
 # Stratified: offsets drawn only in one place of the pass (the rare ones a
 # uniform draw seldom hits), builds without random delays.
 SF_STRAT_TRIALS ?= 300
-SF_STRAT_BUILDS ?= unit unit_noshuf whole whole_noshuf whole_nover \
-	whole_nover_noshuf step step_noshuf
+SF_STRAT_BUILDS ?= unit unit_noshuf unit_nosubtrees unit_norecheck whole \
+	whole_noshuf whole_nover whole_nover_noshuf step step_noshuf
 SF_STRAT_MODELS ?= flip skip
 SF_PLACES ?= fors wots_sig T_len node digest fors_T
 define SF_STRAT
