@@ -50,4 +50,3 @@ sha256sum -c - <<'EOF'
 3d3938965e5c052a1d9aa66d55d1e87500d3311381b67447d70e0ded9b8b9c2c  Spec.lean
 b2164bb9356582df576a12c7a04f98b29e17da8577120bf967eeec28b377abc5  LeanSphincs.t.sol
 EOF
-
