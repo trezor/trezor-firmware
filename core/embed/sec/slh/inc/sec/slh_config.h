@@ -156,16 +156,20 @@
 // forgery for leanSPHINCS-160 and Bonsai, about 2,000 glitched
 // signatures). Pass 2 derives R again from SK.prf, opt_rand and the
 // message, through its own call, and a difference from the R pass 1 used
-// refuses before pass 2 releases anything. Cost: one PRF_msg (4 SHA-256
+// refuses before anything is released: R itself is written to the caller's
+// buffer only then, at the switch to pass 2. Cost: one PRF_msg (4 SHA-256
 // compressions for a 32-byte message) and, for the pruned sets, R's search once
-// more (see SLH_R_THRICE); SK.prf and opt_rand kept in the session. On by
-// default only where a set it matters for is built: steering a signature onto a
-// chosen FORS instance is practical only for a small hypertree (Bonsai and
-// leanSPHINCS-160, 2^20-2^23 kept leaves); 128s and SHRINCS take 2^45 to
-// 2^63.
+// more (see SLH_R_THRICE); SK.prf and opt_rand kept in the session.
+//   On for every set. Steering a signature onto a chosen FORS instance is
+// practical only for a small hypertree (Bonsai and leanSPHINCS-160, 2^20-2^23
+// kept leaves; 128s and SHRINCS take 2^45 to 2^63), but a faulted R can
+// also carry SK.prf out in any set: with PRF_msg's Keccak permutation
+// skipped, SHAKE's output is its input, whose first bytes are SK.prf (R of
+// SLH-DSA-SHAKE-128s is then SK.prf, in a signature that verifies), and a
+// key copy cut short keys the SHA-2 sets' HMAC with a few of its bytes,
+// which a search over R gives away. Derived once, such an R is released.
 #ifndef SLH_R_TWICE
-#define SLH_R_TWICE \
-  (SLH_HAVE_REDUNDANT && (SLH_HAVE_BONSAI || SLH_HAVE_LEANSPHINCS160))
+#define SLH_R_TWICE SLH_HAVE_REDUNDANT
 #endif
 #if SLH_R_TWICE && !SLH_HAVE_REDUNDANT
 #error "SLH_R_TWICE needs the redundant computation (its second pass)"

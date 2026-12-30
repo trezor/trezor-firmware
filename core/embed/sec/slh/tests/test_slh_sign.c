@@ -503,9 +503,10 @@ static int memory_window_test(void) {
 
 #if SLH_HAVE_REDUNDANT && SLH_HAVE_VERIFY
 // The first derivation of R skipped (R a constant). With SLH_R_TWICE pass
-// 2's derivation differs: refused at the switch to the second pass, before
-// it writes anything. Without it the signature is valid and released: the
-// gap.
+// 2's derivation differs: refused at the switch to the second pass, and
+// neither R nor anything else was in the caller's buffer before (R is
+// written at the switch, after it was derived again). Without SLH_R_TWICE
+// the signature is valid and released: the gap.
 static int r_twice_test(void) {
   const slh_params *p = &FAULT_SET;
   fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
@@ -526,17 +527,23 @@ static int r_twice_test(void) {
               ? 1
               : -1;
   unsigned steps = 0;
+  bool early = false;  // a byte in the caller's buffer during the first pass
+  for (size_t j = 0; j < sizeof(sig); j++) early |= r == 1 && sig[j] != 0;
   while (r == 1) {
     r = slh_sign_step(&st);
     steps++;
+    for (size_t j = 0; j < sizeof(sig); j++) {
+      early |= steps < p->k + p->d && sig[j] != 0;
+    }
   }
   size_t len = slh_sign_finish(&st);
   bool hit = (slh_test_hits & 128) != 0;
   slh_test_skip = 0;
   bool verifies = len != 0 && slh_verify(p, &fault_vt, key.pk_seed, key.pk_root,
                                          msg, sizeof(msg), sig, len);
-  bool ok = hit && (SLH_R_TWICE ? len == 0 && steps == p->k + p->d
-                                : len != 0 && verifies);
+  bool ok =
+      hit && !early &&
+      (SLH_R_TWICE ? len == 0 && steps == p->k + p->d : len != 0 && verifies);
   printf("R derived once and skipped: %s  %s\n",
          len == 0 ? "refused"
                   : (verifies ? "a valid signature released (no SLH_R_TWICE)"
@@ -691,9 +698,11 @@ static int top_root_test(void) {
     while (r == 1) {
       r = slh_sign_step(&st);
       steps++;
-      // Only R is in the caller's buffer before the second pass.
-      for (size_t j = p->n; j < slh_sig_bytes(p); j++) {
-        written |= steps <= st.pass_steps && sig[j] != 0;
+      // Nothing is in the caller's buffer during the first pass; its last
+      // step, the switch, writes R.
+      for (size_t j = 0; j < slh_sig_bytes(p); j++) {
+        written |= sig[j] != 0 &&
+                   (j < p->n ? steps < st.pass_steps : steps <= st.pass_steps);
       }
     }
     size_t l = slh_sign_finish(&st);

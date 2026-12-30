@@ -215,11 +215,11 @@ __attribute__((noinline)) static bool r_search(
   return found;
 }
 
-// R, the message digest and the positions into the session, R into sig.
+// R, the message digest and the positions into the session. R is not
+// written to the caller here (slh_sign_begin and the switch to pass 2 do).
 static bool steps_digest(slh_sign_session *s, const slh_params *p,
                          const slh_key *key, const slh_msgv *mv,
-                         const uint8_t *opt_rand, uint8_t *sig,
-                         uint8_t *r_out) {
+                         const uint8_t *opt_rand, uint8_t *r_out) {
   size_t n = p->n;
   uint8_t rc[SLH_MAX_N];
   uint32_t c = 0;
@@ -228,7 +228,6 @@ static bool steps_digest(slh_sign_session *s, const slh_params *p,
   bool found = r_search(p, &s->hc, key, opt_rand, mv, 0x3AD2A6u, true, rc,
                         s->a.digest, &c);
   if (found) {
-    memcpy(sig, rc, n);
     memcpy(r_out, rc, n);
 #if SLH_R_TWICE
     s->r_cand = c;
@@ -393,11 +392,20 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
   }
 #endif
   size_t n = p->n;
-  uint8_t r[SLH_MAX_N];  // R as derived, not as read back from sig
-  bool found = steps_digest(s, p, key, &mv, opt_rand, sig, r);
+  uint8_t r[SLH_MAX_N];  // R as derived
+  bool found = steps_digest(s, p, key, &mv, opt_rand, r);
   if (!found) {
+    memzero(r, sizeof(r));
     memzero(s, sizeof(*s));
     return false;
+  }
+  // A single pass writes R now. A redundant signature writes it at the
+  // switch to the second pass, after R was derived again (SLH_R_TWICE): a
+  // faulted first derivation can leave SK.prf itself in R (PRF_msg's
+  // Keccak permutation skipped: the output is the input), so until R is
+  // confirmed nothing derived from the key is in the caller's buffer.
+  if (!(SLH_HAVE_REDUNDANT && (steps & SLH_STEPS_REDUNDANT))) {
+    memcpy(sig, r, n);
   }
   s->top_cache = top_cache;
   memcpy(s->pk_root, key->pk_root, n);
@@ -419,6 +427,7 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
     memcpy(s->r, r, n);
   }
 #endif
+  memzero(r, sizeof(r));
   // From the stored pointers, read back (a pointer faulted on its way to
   // the store is then caught by the commitment above, not agreed with
   // here).
@@ -690,9 +699,11 @@ static int step_body(slh_sign_session *s) {
     }
 #if SLH_R_TWICE
     // R derived again, against the R pass 1 used: a difference refuses
-    // before the second pass releases anything.
+    // before anything is released.
     if (r_replay(s, s->r, 0xC32D59u) != 0) return refuse(s);
 #endif
+    // R to the caller only now: the first bytes of the signature.
+    memcpy(s->sig, s->r, p->n);
     s->off = p->n;
   }
   if (s->redundant && s->step == s->steps) {
