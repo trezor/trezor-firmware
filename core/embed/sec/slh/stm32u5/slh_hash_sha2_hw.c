@@ -809,6 +809,7 @@ static bool fors_tree(const slh_hash_ctx *hc, uint8_t *root, unsigned height,
 
 const slh_hash_vt slh_hash_sha2_hw_reseed = {
     .msg_family = SLH_MSG_FAMILY_SHA2,
+    .suite = SLH_SUITE_SHA2,
     .name = "sha2-hw-reseed",
     .max_n = SLH_HAVE_SHA2HW_SETS ? 20 : 16,
     .adrs_layout = SLH_ADRS_COMPRESSED,

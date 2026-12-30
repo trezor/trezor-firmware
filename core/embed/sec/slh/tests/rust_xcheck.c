@@ -359,7 +359,7 @@ static void scheme_shrincs(void) {
       memcpy(sl.sk_prf, key.sk_prf, 16);
       memcpy(sl.pk_seed, key.pk_seed, 16);
       memcpy(sl.pk_root, key.sl_root, 16);
-      slh_key_bind(&slh_params_shrincs, &sl);
+      slh_key_bind(&slh_params_shrincs, &slh_hash_sha2_opt, &sl);
       static uint8_t inner[SLH_MAX_SIG_BYTES];
       memcpy(inner, sig + 1, len - 1);
       check_modes(&slh_params_shrincs, &slh_hash_sha2_opt, &sl, framed, fl,

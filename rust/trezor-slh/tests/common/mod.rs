@@ -383,6 +383,10 @@ impl Backend for FaultBackend<'_> {
     fn name(&self) -> &'static str {
         "fault"
     }
+    // The wrapped backend's functions, its family too (hardening.md H33).
+    fn suite(&self) -> u32 {
+        self.inner.suite()
+    }
     fn adrs_layout(&self) -> AdrsLayout {
         self.inner.adrs_layout()
     }

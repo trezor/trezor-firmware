@@ -229,7 +229,7 @@ static int behaviour(const slh_hash_vt *vt) {
     memcpy(sl.sk_prf, a.sk_prf, 16);
     memcpy(sl.pk_seed, a.pk_seed, 16);
     memcpy(sl.pk_root, a.sl_root, 16);
-    slh_key_bind(&slh_params_shrincs, &sl);
+    slh_key_bind(&slh_params_shrincs, vt, &sl);
     static uint8_t plain[SLH_MAX_SIG_BYTES];
     size_t lp = slh_sign_checked(&slh_params_shrincs, vt, SLH_SIGN_FAST, &sl,
                                  framed, m, a.pk_seed, NULL, plain);

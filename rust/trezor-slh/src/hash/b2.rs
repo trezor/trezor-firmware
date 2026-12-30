@@ -15,6 +15,9 @@ impl Backend for Blake2 {
     fn name(&self) -> &'static str {
         "blake2"
     }
+    fn suite(&self) -> u32 {
+        crate::hash::suite::ZIP274
+    }
 
     fn adrs_layout(&self) -> AdrsLayout {
         AdrsLayout::Compressed

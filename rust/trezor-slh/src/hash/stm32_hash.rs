@@ -773,6 +773,9 @@ impl<R: HashRegs> Backend for Stm32Hash<R> {
     fn name(&self) -> &'static str {
         "sha2-hw-reseed"
     }
+    fn suite(&self) -> u32 {
+        crate::hash::suite::SHA2
+    }
 
     fn adrs_layout(&self) -> AdrsLayout {
         AdrsLayout::Compressed

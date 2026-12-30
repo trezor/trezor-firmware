@@ -141,7 +141,7 @@ fn starknet_l1_fips_205_vectors() {
                         let ctx = f("context");
                         m = [&[0, ctx.len() as u8][..], &ctx, &m].concat();
                     }
-                    let key = Key::from_bytes(p, &f("sk")).unwrap();
+                    let key = Key::from_bytes(p, &Shake, &f("sk")).unwrap();
                     // Deterministic: opt_rand = PK.seed.
                     let len = common::sign1(
                         p,

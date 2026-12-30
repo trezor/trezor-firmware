@@ -335,12 +335,36 @@ macro_rules! slot_backend {
     };
 }
 
+/// The function family a backend computes (hardening.md H33; the C's
+/// `SLH_SUITE_*`, the same values): every function it can be asked for, the
+/// same for implementations that give the same bytes. The key records it.
+pub mod suite {
+    /// SHA-256 (FIPS 205 SHA-2, n <= 20), in software or on the HASH
+    /// peripheral.
+    pub const SHA2: u32 = 0x53A2_C001;
+    /// SHAKE256 (FIPS 205 SHAKE).
+    pub const SHAKE: u32 = 0x53A2_C002;
+    /// SHAKE128 tree hashes, SHAKE256 messages.
+    pub const SHAKE128: u32 = 0x53A2_C003;
+    /// Keccak-256 over the full address.
+    pub const KECCAK: u32 = 0x53A2_C004;
+    /// Keccak-256 over ADRSc.
+    pub const KECCAK_C: u32 = 0x53A2_C005;
+    /// ZIP 274's BLAKE2s and BLAKE2b.
+    pub const ZIP274: u32 = 0x53A2_C006;
+    /// Starknet L1's BLAKE2s.
+    pub const BLAKE2S: u32 = 0x53A2_C007;
+}
+
 /// A tweakable hash backend (`slh_hash_vt`).
 ///
 /// Output lengths are the length of `out` (n bytes).
 pub trait Backend: AsBackend {
     /// Name, for reports.
     fn name(&self) -> &'static str;
+    /// The function family it computes ([`suite`]), recorded in the key and
+    /// checked at begin and at the final check (hardening.md H33).
+    fn suite(&self) -> u32;
     /// Address layout.
     fn adrs_layout(&self) -> AdrsLayout;
     /// Message hashing family in the default message mode.

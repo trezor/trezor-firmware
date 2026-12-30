@@ -244,7 +244,7 @@ size_t shrincs_sign_stateless(const slh_hash_vt *vt, const shrincs_key *key,
   memcpy(sl.sk_prf, key->sk_prf, 16);
   memcpy(sl.pk_seed, key->pk_seed, 16);
   memcpy(sl.pk_root, key->sl_root, 16);
-  if (!slh_key_bind(&slh_params_shrincs, &sl)) {
+  if (!slh_key_bind(&slh_params_shrincs, vt, &sl)) {
     memzero(&sl, sizeof(sl));
     return 0;
   }

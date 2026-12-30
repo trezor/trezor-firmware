@@ -255,19 +255,23 @@ impl Key {
         }
     }
 
-    /// Binds a key put together from its parts to set `p`: an error, and
-    /// the digest cleared, for a set that is not admissible.
-    pub fn bind(&mut self, p: &Params) -> Result<(), Error> {
-        if p.inadmissible(&mut self.set_digest) != 0 {
+    /// Binds a key put together from its parts to set `p` on backend `b`
+    /// (its function family, [`Backend::suite`]): an error, and the digest
+    /// cleared, for a set that is not admissible or a backend that names no
+    /// family (hardening.md H24, H33).
+    pub fn bind<B: Backend + ?Sized>(&mut self, p: &Params, b: &B) -> Result<(), Error> {
+        let mut dg = [0u8; 32];
+        if p.inadmissible(&mut dg) != 0 || b.suite() == 0 {
             self.set_digest = [0; 32];
             return Err(Error::InvalidParams);
         }
+        self.set_digest = crate::params::key_commit(&dg, b.suite());
         Ok(())
     }
 
     /// A key from its FIPS 205 encoding SK.seed || SK.prf || PK.seed ||
     /// PK.root.
-    pub fn from_bytes(p: &Params, sk: &[u8]) -> Result<Self, Error> {
+    pub fn from_bytes<B: Backend + ?Sized>(p: &Params, b: &B, sk: &[u8]) -> Result<Self, Error> {
         let (n, sl) = (usize::from(p.n), p.sk_bytes());
         if n > MAX_N || sl > MAX_SK || sk.len() != 2 * sl + 2 * n {
             return Err(Error::BadLength);
@@ -277,7 +281,7 @@ impl Key {
         k.sk_prf[..sl].copy_from_slice(&sk[sl..2 * sl]);
         k.pk_seed[..n].copy_from_slice(&sk[2 * sl..2 * sl + n]);
         k.pk_root[..n].copy_from_slice(&sk[2 * sl + n..]);
-        k.bind(p)?;
+        k.bind(p, b)?;
         Ok(k)
     }
 }

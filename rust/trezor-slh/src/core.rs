@@ -2298,10 +2298,13 @@ fn keygen_key_into<B: Backend + ?Sized>(
     if !p.is_valid() {
         return Err(Error::InvalidParams);
     }
-    // Only an admissible set (hardening.md H24); the key records its digest.
-    if p.inadmissible(&mut key.set_digest) != 0 {
+    // Only an admissible set and a backend that names its family
+    // (hardening.md H24, H33); the key records both (key_commit).
+    let mut dg = [0u8; 32];
+    if p.inadmissible(&mut dg) != 0 || b.suite() == 0 {
         return Err(Error::InvalidParams);
     }
+    key.set_digest = crate::params::key_commit(&dg, b.suite());
     let (n, sl) = (p.n(), p.sk_bytes());
     // SK.seed, SK.prf, PK.seed.
     let Some((sk, pk_seed)) = seed.split_at_checked(2 * sl) else {

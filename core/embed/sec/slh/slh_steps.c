@@ -635,13 +635,19 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
   // p_inv). Admissible (one of the build's sets, with its digest) and the
   // key's (the digest keygen recorded): a set the key was not made for is
   // refused and counted. The final check hashes it again.
+  // The backend the same (hardening.md H33), before any call through it
+  // (key_ctx, below, is the first): stored, read back, one of the build's
+  // tables, and its function family the key's.
   s->p = p;
+  s->hc.vt = vt;
   p = *(const slh_params *const volatile *)&s->p;
+  vt = *(const slh_hash_vt *const volatile *)&s->hc.vt;
   if (!slh_params_valid(p)) return false;
   {
-    uint8_t dg[32];
-    uint32_t bad = slh_params_inadmissible(p, dg);
-    for (size_t i = 0; i < sizeof(dg); i++) bad |= dg[i] ^ key->set_digest[i];
+    uint8_t dg[32], cm[32];
+    uint32_t bad = slh_params_inadmissible(p, dg) | slh_backend_inadmissible(vt);
+    slh_key_commit(dg, bad == 0 ? vt->suite : 0, cm);
+    for (size_t i = 0; i < sizeof(cm); i++) bad |= cm[i] ^ key->set_digest[i];
     if (bad != 0) {
       memzero(s, sizeof(*s));
       fault_detected();
@@ -1744,10 +1750,12 @@ static bool caller_changed(slh_sign_session *s) {
 // else nonzero (hardening.md H24): checked where the set was used, not only
 // where it was chosen, into the error word and the release key.
 static uint32_t set_word(const slh_sign_session *s) {
-  uint8_t dg[32];
+  // The set and the backend's family (hardening.md H33), again.
+  uint8_t dg[32], cm[32];
   slh_params_digest(s->p, dg);
+  slh_key_commit(dg, s->hc.vt->suite, cm);
   uint32_t d = 0;
-  for (size_t i = 0; i < sizeof(dg); i++) d |= dg[i] ^ s->set_digest[i];
+  for (size_t i = 0; i < sizeof(cm); i++) d |= cm[i] ^ s->set_digest[i];
   return d;
 }
 
@@ -2235,6 +2243,12 @@ bool slh_keygen_begin(slh_keygen_session *s, const slh_params *p,
                       uint8_t *top_cache) {
   memzero(s, sizeof(*s));
   if (top_cache == NULL) return false;
+  // Only an admissible set and backend, before any call through the
+  // backend (hardening.md H24, H33); finish records both in the key.
+  uint8_t dg[32];
+  if (slh_params_inadmissible(p, dg) != 0 || slh_backend_inadmissible(vt) != 0) {
+    return false;
+  }
   bool ok = keygen_key(p, vt, &s->key, &s->hc, seed);
   if (!ok) {
     memzero(s, sizeof(*s));
@@ -2299,7 +2313,12 @@ int slh_keygen_step(slh_keygen_session *s) {
 
 bool slh_keygen_finish(slh_keygen_session *s, slh_key *key) {
   bool ok = s->active && s->step == s->steps;
-  if (ok) *key = s->key;
+  if (ok) {
+    *key = s->key;
+    // The set and backend family the key was made for (it had none: a
+    // stepped key was refused at signing until bound; hardening.md H33).
+    ok = slh_key_bind(s->p, s->hc.vt, key);
+  }
   memzero(s, sizeof(*s));
   return ok;
 }

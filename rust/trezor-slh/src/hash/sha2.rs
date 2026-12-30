@@ -43,7 +43,10 @@ impl Backend for Sha2 {
     fn name(&self) -> &'static str {
         if cfg!(slh_small) {
             "sha2-small"
-        } else {
+        }
+    fn suite(&self) -> u32 {
+        crate::hash::suite::SHA2
+    } else {
             "sha2-opt"
         }
     }

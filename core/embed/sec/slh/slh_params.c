@@ -384,11 +384,72 @@ uint32_t slh_params_inadmissible(const slh_params *p, uint8_t digest[32]) {
   return miss;
 }
 
-bool slh_key_bind(const slh_params *p, slh_key *key) {
-  if (slh_params_inadmissible(p, key->set_digest) != 0) {
+// The admissible backends (hardening.md H33): every table this build may
+// link, by address. Weak, so that a table the build leaves out is a null
+// entry rather than a link error. A copy of a table, or bytes made to look
+// like one, is not admissible: no call goes through it.
+extern const slh_hash_vt slh_hash_sha2 __attribute__((weak));
+extern const slh_hash_vt slh_hash_sha2_opt __attribute__((weak));
+extern const slh_hash_vt slh_hash_sha2_small __attribute__((weak));
+extern const slh_hash_vt slh_hash_shake __attribute__((weak));
+extern const slh_hash_vt slh_hash_shake128 __attribute__((weak));
+extern const slh_hash_vt slh_hash_keccak __attribute__((weak));
+extern const slh_hash_vt slh_hash_keccak_c __attribute__((weak));
+extern const slh_hash_vt slh_hash_blake2 __attribute__((weak));
+extern const slh_hash_vt slh_hash_blake2s __attribute__((weak));
+extern const slh_hash_vt slh_hash_sha2_hw_reseed __attribute__((weak));
+static const slh_hash_vt *const BACKENDS[] = {
+    &slh_hash_sha2,     &slh_hash_sha2_opt,     &slh_hash_sha2_small,
+    &slh_hash_shake,    &slh_hash_shake128,     &slh_hash_keccak,
+    &slh_hash_keccak_c, &slh_hash_blake2,       &slh_hash_blake2s,
+    &slh_hash_sha2_hw_reseed,
+};
+
+#ifdef SLH_TEST_HOOKS
+// Host tests only: wrappers built at run time around a backend (the fault
+// backend), admitted by address.
+#define TEST_BACKENDS 8
+static const slh_hash_vt *g_test_backends[TEST_BACKENDS];
+static size_t g_test_backend_count;
+void slh_test_admit_backend(const slh_hash_vt *vt) {
+  if (g_test_backend_count < TEST_BACKENDS) {
+    g_test_backends[g_test_backend_count++] = vt;
+  }
+}
+#endif
+
+uint32_t slh_backend_inadmissible(const slh_hash_vt *vt) {
+  uint32_t miss = 1;
+  for (size_t i = 0; i < sizeof(BACKENDS) / sizeof(BACKENDS[0]); i++) {
+    uintptr_t x = (uintptr_t)vt ^ (uintptr_t)BACKENDS[i];
+    miss &= (uint32_t)((x | (uintptr_t)(BACKENDS[i] == NULL)) != 0);
+  }
+#ifdef SLH_TEST_HOOKS
+  for (size_t i = 0; i < g_test_backend_count; i++) {
+    miss &= (uint32_t)(vt != g_test_backends[i]);
+  }
+#endif
+  // An admissible table names its family.
+  return miss | (uint32_t)(miss == 0 && vt->suite == 0);
+}
+
+void slh_key_commit(const uint8_t set_digest[32], uint32_t suite,
+                    uint8_t out[32]) {
+  static const uint8_t TAG[10] = {'S', 'L', 'H', ' ', 'k', 'e', 'y', ' ', 'v', '1'};
+  uint8_t e[sizeof(TAG) + 32 + 4];
+  memcpy(e, TAG, sizeof(TAG));
+  memcpy(e + sizeof(TAG), set_digest, 32);
+  slh_store32(e + sizeof(TAG) + 32, suite);
+  sha256_Raw(e, sizeof(e), out);
+}
+
+bool slh_key_bind(const slh_params *p, const slh_hash_vt *vt, slh_key *key) {
+  uint8_t dg[32];
+  if (slh_params_inadmissible(p, dg) != 0 || slh_backend_inadmissible(vt) != 0) {
     memset(key->set_digest, 0, sizeof(key->set_digest));
     return false;
   }
+  slh_key_commit(dg, vt->suite, key->set_digest);
   return true;
 }
 

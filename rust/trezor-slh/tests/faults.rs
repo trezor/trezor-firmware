@@ -1423,7 +1423,10 @@ fn parameter_set() {
         "keygen under a changed set"
     );
     let mut k = Key::zero();
-    assert!(k.bind(&lower).is_err(), "a key bound to a changed set");
+    assert!(
+        k.bind(&lower, &Sha2).is_err(),
+        "a key bound to a changed set"
+    );
     let key = trezor_slh::keygen(p, &Sha2, &ks, None).unwrap();
     // The check is in begin, which every mode goes through.
     let mode = if config::HAVE_REDUNDANT {
@@ -1525,4 +1528,49 @@ fn mask_key() {
         Steps::REDUNDANT,
     );
     assert!(r.is_ok(), "a normal session: {r:?}");
+}
+
+/// hardening.md H33, the backend (test_slh_sign.c's params_test): a key
+/// made on SHA-2 is refused and counted when signed on SHAKE, another
+/// function family; the family is the key's, so a backend that names
+/// another one is refused too.
+#[test]
+fn backend_family() {
+    if !config::HAVE_REDUNDANT {
+        return;
+    }
+    let p = &trezor_slh::PARAMS_128S;
+    let ks: Vec<u8> = (0..48).map(|i| (i * 3 + 7) as u8).collect();
+    let key = trezor_slh::keygen(p, &Sha2, &ks, None).unwrap();
+    let mut sig = vec![0u8; p.sig_bytes()];
+    #[cfg(feature = "shake")]
+    {
+        let mut plat = Mock::new();
+        let r = trezor_slh::sign_checked(
+            p,
+            &trezor_slh::Shake,
+            &mut *plat,
+            SignMode::Redundant,
+            &key,
+            b"backend",
+            Some(&ks[..16]),
+            None,
+            &mut sig,
+        );
+        assert!(r.is_err(), "signed on another family than the key's");
+        assert_eq!(plat.state.fault_count(), 1, "not counted");
+    }
+    let mut plat = Mock::new();
+    let r = trezor_slh::sign_checked(
+        p,
+        &Sha2,
+        &mut *plat,
+        SignMode::Redundant,
+        &key,
+        b"backend",
+        Some(&ks[..16]),
+        None,
+        &mut sig,
+    );
+    assert!(r.is_ok(), "the key's own family: {r:?}");
 }

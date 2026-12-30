@@ -19,7 +19,7 @@ fn begin(rate: usize, pad: u8, hc: &HashCtx, adrs: &Adrs) -> Sponge {
 }
 
 macro_rules! variant {
-    ($(#[$m:meta])* $name:ident, $str:expr, $pad:expr, $rate:expr, $family:expr, $layout:expr, $mode:expr) => {
+    ($(#[$m:meta])* $name:ident, $str:expr, $pad:expr, $rate:expr, $family:expr, $layout:expr, $mode:expr, $suite:expr) => {
         $(#[$m])*
         #[derive(Clone, Copy, Debug, Default)]
         pub struct $name;
@@ -27,6 +27,9 @@ macro_rules! variant {
         impl Backend for $name {
             fn name(&self) -> &'static str {
                 $str
+            }
+            fn suite(&self) -> u32 {
+                $suite
             }
             fn adrs_layout(&self) -> AdrsLayout {
                 $layout
@@ -93,17 +96,17 @@ variant!(
     /// leanSPHINCS-128: Keccak-256 (padding 0x01) over the full ADRS, output
     /// truncated to n; computes the leanSPHINCS-128 sets only.
     Keccak, "keccak", PAD_KECCAK, RATE_256, MsgFamily::T, AdrsLayout::Full,
-    Some(MsgMode::LeanSphincs128)
+    Some(MsgMode::LeanSphincs128), super::suite::KECCAK
 );
 #[cfg(slh_leansphincs160)]
 variant!(
     /// leanSPHINCS-160: Keccak-256 over ADRSc; computes the leanSPHINCS-160 sets only.
     KeccakC, "keccak-c", PAD_KECCAK, RATE_256, MsgFamily::T, AdrsLayout::Compressed,
-    Some(MsgMode::LeanSphincs160)
+    Some(MsgMode::LeanSphincs160), super::suite::KECCAK_C
 );
 #[cfg(feature = "shake")]
 variant!(
     /// SHAKE128 for F, H, T and PRF, SHAKE256 for the message hashes.
     Shake128, "shake128", PAD_SHAKE, RATE_128, MsgFamily::Shake, AdrsLayout::Full,
-    None
+    None, super::suite::SHAKE128
 );

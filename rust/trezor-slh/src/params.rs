@@ -439,6 +439,20 @@ impl Params {
     }
 }
 
+/// What a key records (`Key::set_digest`; the C's `slh_key_commit`, the same
+/// bytes): SHA-256 of a tag, the set's digest and the backend's function
+/// family ([`crate::hash::suite`]), so that the key is bound to the functions
+/// it is signed with, not to one implementation (hardening.md H33).
+pub(crate) fn key_commit(set_digest: &[u8; 32], suite: u32) -> [u8; 32] {
+    let mut h = crate::hash::sha256::Sha256::new();
+    h.update(b"SLH key v1");
+    h.update(set_digest);
+    h.update(&suite.to_be_bytes());
+    let mut out = [0u8; 32];
+    h.finalize_into(&mut out);
+    out
+}
+
 /// Host tests only: sets of their own (small trees) admitted by digest.
 #[cfg(slh_test_hooks)]
 static TEST_ADMITTED: [[core::sync::atomic::AtomicU32; 8]; 64] =

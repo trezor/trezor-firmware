@@ -322,7 +322,11 @@ for a, n, data, _ in segs:
         at = data.find(REAL_DG, at + 1)
 assert patched, "the image holds no admissible entry for 128s"
 assert L["key"]["__size"] <= MSG - KEY, "the key overlaps the message"
-uc.mem_write(KEY + L["key"]["set_digest"], STUB_DG)
+# What the key records: the commitment to the set's digest and the backend's
+# function family (SHA-2), under the stubbed SHA-256 too (hardening.md H33).
+SUITE_SHA2 = 0x53A2C001
+uc.mem_write(KEY + L["key"]["set_digest"],
+             sha256_stubbed(b"SLH key v1" + STUB_DG + struct.pack(">I", SUITE_SHA2)))
 uc.mem_write(MSG, b"SLH fault simulation message 32.")
 # harness_ctl (rust_stubs.c); k and units (at +52, +56) and len[] (+60) below
 ctl = [NONE, 0xA5, 0, 0, 0x12345678, 0, SO["a"] + L["pass"]["unit"], SO["a"] + L["pass"]["fors_done"],

@@ -47,6 +47,7 @@ counting it.
 | [G41](#g41-the-stores-marker-cleared-however-a-session-ends) | the persistent store's pending marker is cleared whenever no session is left, also after a refusal whose count was skipped | physical, 1 more fault a counted try (store builds) | medium for the persistent lockout | clear the marker only after a release or a counted refusal | open |
 | [G42](#g42-memory-windows-fail-open) | a window whose ECC enables were not set (one skipped store, RAMCFG's clock off) reads no flags | physical, 1 more fault | low to medium (lasers on T3W1) | the window's read returns an error unless the enables read back set | open; needs the device |
 | [G43](#g43-a-count-from-the-idle-timers-interrupt) | an abort from the idle timer counts collected memory flags, which in store builds talks to the Optiga inside the SysTick handler | none (a failed count or a hang) | low (store builds; not traced in the driver) | abort leaves a pending mark, the next operation counts it | open |
+| [G44](#g44-calls-through-backend-tables) | the signer calls the hash backend through function pointers (C) and a trait object (Rust): the table is checked at begin and every step, not each call through it | physical, a pointer or register fault between a check and a call | low (H33 bounds which table) | an integer backend selector and direct calls (Codex's design) | open |
 
 ### G4: the FORS public key compression
 
@@ -486,6 +487,33 @@ Only with a memory error collected in the session that timed out.
 
 **What would close it.** The abort leaves a pending mark; the next
 operation's entry counts it.
+
+
+### G44: calls through backend tables
+
+**Where.** C: every hash goes through `hc->vt->...` (and `st->hc->vt` in
+the streams); Rust: through `&dyn Backend`, whose vtable is a second
+pointer with no inverse.
+
+**The issue.** [H33](hardening.md#h33-the-hash-backend-bound-to-the-key) makes sure the table the session holds is one of the
+build's and of the key's family, at begin, at every step (`vt_inv`, C) and
+at the final check. Between those checks a call loads its target from the
+table through the pointer: a fault on the register that holds the pointer
+or the target, between the check and the branch, can call elsewhere. A
+check on a Rust trait object (`suite()`) itself dispatches through the
+vtable it would check, and pointer equality of vtables is not an identity
+in Rust.
+
+**What would close it** (Codex's design, 2026-12-30): carry the backend as
+an integer selector (with a code of Hamming distance 3 or more, checked at
+every operation) and dispatch through a closed `switch` to direct calls to
+statically bound implementations, C and Rust (no `&dyn Backend` in the
+production session, the default slots' dynamic dispatch removed); inspect
+the linked code for jump tables and indirect veneers. A rework of the hash
+layer in both signers.
+
+**Status.** Open; low, as H33 bounds the table, and a forged one needs a
+precise multi-bit pointer value.
 
 ## Cost
 

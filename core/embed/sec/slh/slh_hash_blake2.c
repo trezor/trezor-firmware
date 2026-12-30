@@ -178,6 +178,7 @@ static void t_finish(slh_stream *st, uint8_t *out) {
 const slh_hash_vt slh_hash_blake2 = {
     .name = "blake2",
     .adrs_layout = SLH_ADRS_COMPRESSED,
+    .suite = SLH_SUITE_ZIP274,
     .seed = seed,
     .thash = thash,
     .t_begin = t_begin,

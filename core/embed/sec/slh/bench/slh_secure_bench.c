@@ -351,14 +351,15 @@ static size_t work_bytes(const slh_params *p) {
   return key_bytes(p) + slh_top_cache_bytes(p) + slh_sig_bytes(p);
 }
 
-static void key_load(slh_key *key, const uint8_t *w, const slh_params *p) {
+static void key_load(slh_key *key, const uint8_t *w, const slh_params *p,
+                     const slh_hash_vt *vt) {
   size_t sk = sk_bytes(p), n = p->n;
   memset(key, 0, sizeof(*key));
   memcpy(key->sk_seed, w, sk);
   memcpy(key->sk_prf, w + sk, sk);
   memcpy(key->pk_seed, w + 2 * sk, n);
   memcpy(key->pk_root, w + 2 * sk + n, n);
-  (void)slh_key_bind(p, key);  // the set the benchmark signs with
+  (void)slh_key_bind(p, vt, key);  // the set and backend it signs with
 }
 
 static void key_store(uint8_t *w, const slh_key *key, const slh_params *p) {
@@ -468,7 +469,7 @@ static uint32_t official(const slh_params *p, const slh_hash_vt *vt,
     memcpy(key.sk_prf, v->sk + 16, 16);
     memcpy(key.pk_seed, v->sk + 32, 16);
     memcpy(key.pk_root, v->sk + 48, 16);
-    (void)slh_key_bind(p, &key);
+    (void)slh_key_bind(p, vt, &key);
     size_t len =
         slh_sign(p, vt, &key, v->msg, v->msg_len, v->opt_rand, NULL, work);
     memzero(&key, sizeof(key));
@@ -861,14 +862,14 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
 
     case SLH_SECURE_OP_SIGN:
     case SLH_SECURE_OP_SIGN_FULL:
-      key_load(&key, work, p);
+      key_load(&key, work, p, vt);
       ok = slh_sign(p, vt, &key, MSG, sizeof(MSG) - 1, key.pk_seed,
                     op == SLH_SECURE_OP_SIGN ? cache : NULL, sig) == sig_len;
       break;
 
 #if SLH_HAVE_VERIFY
     case SLH_SECURE_OP_VERIFY:
-      key_load(&key, work, p);
+      key_load(&key, work, p, vt);
       ok = slh_verify(p, vt, key.pk_seed, key.pk_root, MSG, sizeof(MSG) - 1,
                       sig, sig_len);
       break;
@@ -879,7 +880,7 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
       break;
 
     case SLH_SECURE_OP_SIGN_BEGIN: {
-      key_load(&key, work, p);
+      key_load(&key, work, p, vt);
       end_sessions();
       uint8_t *out = sig;
 #if CHECKED_SIG
@@ -1037,7 +1038,32 @@ static bool rust_instance(uint32_t *variant) {
 // The Rust signer's key (slh_rust.h): the instance's own layout, from and to
 // the work buffer's packed one, as key_load and key_store for the C
 // signer's. False for a set the layout does not hold.
-static bool rust_key_load(uint8_t *key, const uint8_t *w, const slh_params *p) {
+// The function family of a Rust variant's backend (hardening.md H33), as
+// trezor_slh's Backend::suite gives it: 0 for none.
+static uint32_t rust_suite(uint32_t variant) {
+  switch (variant) {
+    case SLH_SECURE_RUST_SHA2:
+    case SLH_SECURE_RUST_SHA2_HW:
+      return SLH_SUITE_SHA2;
+    case SLH_SECURE_RUST_BLAKE2:
+      return SLH_SUITE_ZIP274;
+    case SLH_SECURE_RUST_KECCAK_C:
+      return SLH_SUITE_KECCAK_C;
+    case SLH_SECURE_RUST_KECCAK:
+      return SLH_SUITE_KECCAK;
+    case SLH_SECURE_RUST_SHAKE:
+      return SLH_SUITE_SHAKE;
+#if SLH_HASH_BLAKE2S
+    case SLH_SECURE_RUST_BLAKE2S:
+      return SLH_SUITE_BLAKE2S;
+#endif
+    default:
+      return 0;
+  }
+}
+
+static bool rust_key_load(uint8_t *key, const uint8_t *w, const slh_params *p,
+                          uint32_t variant) {
   size_t sk = sk_bytes(p), n = p->n;
   size_t ks = RUST_INFO.key_sk, kn = RUST_INFO.key_n;
   memzero(key, SLH_RUST_KEY_MAX);
@@ -1049,8 +1075,8 @@ static bool rust_key_load(uint8_t *key, const uint8_t *w, const slh_params *p) {
   // The set digest after PK.root (hardening.md H24): the C's and the Rust's
   // are the same bytes for the same set.
   uint8_t dg[32];
-  if (slh_params_inadmissible(p, dg) != 0) return false;
-  memcpy(key + 2 * ks + 2 * kn, dg, sizeof(dg));
+  if (slh_params_inadmissible(p, dg) != 0 || rust_suite(variant) == 0) return false;
+  slh_key_commit(dg, rust_suite(variant), key + 2 * ks + 2 * kn);
   return true;
 }
 
@@ -1177,7 +1203,7 @@ static uint32_t rust_official(const slh_params *p, const slh_rust_set *set,
     ok = RUST(keygen)(set, v->seed, 48, rkey, NULL, 0) > 0;
     rust_key_store(key, rkey, p);
     ok = ok && memcmp(key + 32, v->pk, 32) == 0;
-    len = rust_key_load(rkey, v->sk, p)
+    len = rust_key_load(rkey, v->sk, p, variant)
               ? rust_len(RUST(sign)(set, rkey, v->msg, v->msg_len, v->opt_rand,
                                     NULL, 0, 0, work, work_len))
               : 0;
@@ -1205,7 +1231,7 @@ static uint32_t rust_official(const slh_params *p, const slh_rust_set *set,
     ok = RUST(keygen)(set, v->seed, 48, rkey, NULL, 0) > 0;
     rust_key_store(key, rkey, p);
     ok = ok && memcmp(key + 32, v->pk, 32) == 0;
-    len = rust_key_load(rkey, v->sk, p)
+    len = rust_key_load(rkey, v->sk, p, variant)
               ? rust_len(RUST(sign)(set, rkey, v->msg, v->msg_len, v->opt_rand,
                                     NULL, 0, 0, work, work_len))
               : 0;
@@ -1372,7 +1398,7 @@ static uint32_t rust_local(uint32_t op, uint32_t variant, uint32_t params,
     case SLH_SECURE_OP_SIGN:
     case SLH_SECURE_OP_SIGN_FULL:
       // Deterministic (opt_rand = PK.seed), as the C variants sign.
-      if (!rust_key_load(key, work, p)) {
+      if (!rust_key_load(key, work, p, variant)) {
         rust_note(2, 0, 0, 0, 0);  // refused before signing
         break;
       }
@@ -1402,7 +1428,7 @@ static uint32_t rust_local(uint32_t op, uint32_t variant, uint32_t params,
       break;
 
     case SLH_SECURE_OP_SIGN_BEGIN:
-      if (rust_key_load(key, work, p)) {
+      if (rust_key_load(key, work, p, variant)) {
         g_rust_diag[g_rust_inst].steps = 0;
         r = RUST(sign_begin)(set, key, MSG, sizeof(MSG) - 1,
                              no_cache ? NULL : cache, cache_len, sig, sig_len,

@@ -495,11 +495,11 @@ fn key_from_bytes() {
     ] {
         sk.extend_from_slice(part);
     }
-    let k2 = trezor_slh::Key::from_bytes(&p, &sk).unwrap();
+    let k2 = trezor_slh::Key::from_bytes(&p, &Sha2, &sk).unwrap();
     assert_eq!(k2.pk_root, key.pk_root);
     assert_eq!(k2.sk_prf, key.sk_prf);
     assert_eq!(
-        trezor_slh::Key::from_bytes(&p, &sk[1..]).err(),
+        trezor_slh::Key::from_bytes(&p, &Sha2, &sk[1..]).err(),
         Some(Error::BadLength)
     );
 }

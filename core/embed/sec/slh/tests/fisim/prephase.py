@@ -272,8 +272,13 @@ assert f"slh_params_{SET}" in syms, f"no slh_params_{SET} in the image"
 P = syms[f"slh_params_{SET}"]
 KEY_OFF, KEY_SIZE = layout("slh_key")
 uc.mem_write(KEY, bytes((i * 11 + 3) & 0xFF for i in range(KEY_SIZE)))
-# The key bound to its set, as keygen and slh_key_bind leave it.
-uc.mem_write(KEY + KEY_OFF["set_digest"], set_digest(SET))
+# The key bound to its set and its backend's function family, as keygen and
+# slh_key_bind leave it (hardening.md H24, H33): the family read from the
+# backend's table in the image.
+VT_OFF, _ = layout("slh_hash_vt")
+SUITE = struct.unpack("<I", uc.mem_read(syms[BACKEND] + VT_OFF["suite"], 4))[0]
+KEY_COMMIT = hashlib.sha256(b"SLH key v1" + set_digest(SET) + struct.pack(">I", SUITE)).digest()
+uc.mem_write(KEY + KEY_OFF["set_digest"], KEY_COMMIT)
 uc.mem_write(MSG, b"SLH fault simulation message 32.")
 uc.mem_write(OPTR, bytes(range(16)))
 uc.mem_write(CTL, struct.pack("<6I", NONE, 0xA5, 0, 0, 0x12345678, 0))

@@ -656,10 +656,17 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         // set the key was not made for is refused and counted. p is the
         // session's own pointer, the one every computation reads and
         // params_intact holds to p_inv; the final check hashes it again.
+        // The backend's family the key's too (hardening.md H33): a trait
+        // object, so no address to check (the glue maps the caller's
+        // integer to one of its own backends); its suite through the
+        // session's backend, as every computation calls it.
         {
             let mut dg = [0u8; 32];
+            let suite = self.b.suite();
             let bad = p.inadmissible(&mut dg)
-                | dg.iter()
+                | u32::from(suite == 0)
+                | crate::params::key_commit(&dg, suite)
+                    .iter()
                     .zip(&key.set_digest)
                     .fold(0u32, |a, (x, y)| a | u32::from(x ^ y));
             if bad != 0 {
@@ -1051,8 +1058,8 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     /// nonzero (hardening.md H24): checked where the set was used, not only
     /// where it was chosen, into the error word and the release key.
     fn set_word(&self) -> u32 {
-        self.p
-            .digest()
+        // The set and the backend's family (hardening.md H33), again.
+        crate::params::key_commit(&self.p.digest(), self.b.suite())
             .iter()
             .zip(&self.d.set_digest)
             .fold(0u32, |a, (x, y)| a | u32::from(x ^ y))

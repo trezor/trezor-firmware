@@ -276,8 +276,11 @@ static void w_t_finish(slh_stream *st, uint8_t *out) {
 
 // SHA-256 F, H, PRF and T, every call through thash (no slots); the message
 // hashes through T (msg_family 0), so a fault can land on the digest too.
+// Its own family: the message hashes through T, not FIPS 205's SHA-2
+// message functions (hardening.md H33; admitted in main).
 static slh_hash_vt wrap_vt = {
     .name = "sha2-T-wrapped",
+    .suite = 0x7E57A001u,
     .seed = w_seed,
     .thash = w_thash,
     .t_begin = w_t_begin,
@@ -492,7 +495,10 @@ static const char *build_name(void) {
                                 : "whole";
 }
 
+void slh_test_admit_backend(const slh_hash_vt *vt);
+
 int main(int argc, char **argv) {
+  slh_test_admit_backend(&wrap_vt);
   if (argc < 4) {
     fprintf(stderr, "usage: %s flip|skip|chain <trials> <seed> [place]\n",
             argv[0]);

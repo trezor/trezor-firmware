@@ -148,6 +148,7 @@ const slh_hash_vt slh_hash_blake2s = {
     .name = "blake2s",
     .adrs_layout = SLH_ADRS_PACKED,
     .msg_family = SLH_MSG_FAMILY_BLAKE2S,
+    .suite = SLH_SUITE_BLAKE2S,
     .seed = b2s_seed,
     .thash = b2s_thash,
     .t_begin = b2s_t_begin,

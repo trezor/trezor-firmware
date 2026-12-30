@@ -89,6 +89,9 @@ impl Backend for SlhBlake2s {
     fn name(&self) -> &'static str {
         "blake2s"
     }
+    fn suite(&self) -> u32 {
+        crate::hash::suite::BLAKE2S
+    }
 
     #[inline]
     fn adrs_layout(&self) -> AdrsLayout {

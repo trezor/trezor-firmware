@@ -328,7 +328,7 @@ static void prf_next(slh_stream *st, uint8_t *out) {
   }
 }
 
-#define VARIANT(NAME, STR, PAD, RATE, PRF_RATE, FAMILY, LAYOUT)        \
+#define VARIANT(NAME, STR, PAD, RATE, PRF_RATE, FAMILY, LAYOUT, SUITE) \
   static void NAME##_thash(const slh_hash_ctx *hc, uint8_t *out,       \
                            const slh_adrs *adrs, const uint8_t *in,    \
                            size_t inlen) {                             \
@@ -355,6 +355,7 @@ static void prf_next(slh_stream *st, uint8_t *out) {
       .name = STR,                                                     \
       .adrs_layout = LAYOUT,                                           \
       .msg_family = FAMILY,                                            \
+      .suite = SUITE,                                                  \
       .seed = seed,                                                    \
       .thash = NAME##_thash,                                           \
       .t_begin = NAME##_t_begin,                                       \
@@ -432,6 +433,7 @@ const slh_hash_vt slh_hash_shake = {
     .name = "shake",
     .adrs_layout = SLH_ADRS_FULL,
     .msg_family = SLH_MSG_FAMILY_SHAKE,
+    .suite = SLH_SUITE_SHAKE,
     .seed = seed,
     .thash = shake_thash,
     .t_begin = shake_t_begin,
@@ -442,17 +444,19 @@ const slh_hash_vt slh_hash_shake = {
     .long_sk = true,
 };
 #else
-VARIANT(shake, "shake", 0x1f, 136, 136, SLH_MSG_FAMILY_SHAKE, SLH_ADRS_FULL)
+VARIANT(shake, "shake", 0x1f, 136, 136, SLH_MSG_FAMILY_SHAKE, SLH_ADRS_FULL,
+        SLH_SUITE_SHAKE)
 #endif
 VARIANT(shake128, "shake128", 0x1f, 168, 168, SLH_MSG_FAMILY_SHAKE,
-        SLH_ADRS_FULL)
+        SLH_ADRS_FULL, SLH_SUITE_SHAKE128)
 #if SLH_HAVE_LEANSPHINCS128
-VARIANT(keccak, "keccak", 0x01, 136, 136, SLH_MSG_FAMILY_T, SLH_ADRS_FULL)
+VARIANT(keccak, "keccak", 0x01, 136, 136, SLH_MSG_FAMILY_T, SLH_ADRS_FULL,
+        SLH_SUITE_KECCAK)
 #endif
 #if SLH_HAVE_LEANSPHINCS160
 // leanSPHINCS-160 (EIP-8141): Keccak-256 over PK.seed || ADRSc || input.
 VARIANT(keccak_c, "keccak-c", 0x01, 136, 136, SLH_MSG_FAMILY_T,
-        SLH_ADRS_COMPRESSED)
+        SLH_ADRS_COMPRESSED, SLH_SUITE_KECCAK_C)
 #endif
 
 #endif

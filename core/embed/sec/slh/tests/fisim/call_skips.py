@@ -440,7 +440,10 @@ if RUST:
             patched += 1
             at = data_.find(REAL_DG, at + 1)
     assert patched, "the image holds no admissible entry for 128s"
-    uc.mem_write(KEY + L["key"]["set_digest"], STUB_DG)
+    # The commitment to the set and the backend's family (SHA-2), under the
+    # stub too (hardening.md H33).
+    uc.mem_write(KEY + L["key"]["set_digest"],
+                 sha256_stubbed(b"SLH key v1" + STUB_DG + struct.pack(">I", 0x53A2C001)))
 
     def begin():
         r = call(BEGIN, SET, KEY, MSG, MSG_LEN, 0, 0, SIG, SIG_LEN, 2)
@@ -488,7 +491,8 @@ else:
     uc.mem_write(CTL, struct.pack("<7I", NONE, 0xA5, 0, 0, 0x12345678, 0, PARTIAL))
     # The key bound to its set, as keygen leaves it (hardening.md H24): the
     # signer's own slh_key_bind (SHA-256 is not stubbed in the C campaign).
-    assert (call(syms["slh_key_bind"], P, KEY) or 0) & 0xFF == 1, "slh_key_bind refused"
+    assert (call(syms["slh_key_bind"], P, syms["slh_hash_sha2_hw_reseed"], KEY) or 0) & 0xFF == 1, \
+        "slh_key_bind refused"
     r0 = call(
         syms["slh_sign_begin"],
         S,

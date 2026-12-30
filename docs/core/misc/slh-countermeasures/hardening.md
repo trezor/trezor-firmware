@@ -48,6 +48,7 @@ want it. What remains open, and the limits of these measures:
 | [H30](#h30-a-fors-trees-subtrees-in-a-random-order) | A FORS tree's subtrees in a random order | each FORS tree cut into 32 subtrees built in a random order by the backend's own routine, the five levels above them as a layer tree's | the same fault in the same FORS tree in both passes (two faults, 1 in k an attempt) |
 | [H31](#h31-review-of-2026-12-30) | Review of 2026-12-30 | what two independent reads of H28-H30 and the session changed: unbuilt and misplaced parts of a tree, the second hash's own address, the FORS order across the switch, the keystream's key derived twice, the release key's whole error word, and more | listed in the entry |
 | [H32](#h32-the-wotsc-encoding-hashed-again) | The WOTS+C encoding hashed again | an accepted encoding hashed a second time from an input of its own, the digits compared with it | the value's copy into the encoding's input skipped in both passes and the verifier: a WOTS+C key signs a second digit vector (three faults; six now) |
+| [H33](#h33-the-hash-backend-bound-to-the-key) | The hash backend bound to the key | each backend table names its function family; only the build's own tables (by address) are used, checked before the first call through one; the key commits to the set and the family; the final check recomputes both | a backend swapped by a fault that keeps the tree hash and changes the message functions (released, R predictable or digests steered); a call through a forged table |
 
 ## Release
 
@@ -1265,6 +1266,68 @@ Measured: [cost](cost.md).
 **Left.** Six faults. The Rust signer's Bonsai hash absorbs the value
 without a buffer between, so there the two hashes differ by their calls
 only, not by a poison.
+
+
+### H33: The hash backend bound to the key
+
+**Why.** PK.root binds the tree hash: a backend computing other F, H or T
+gives another root, and the final verification refuses. It does not bind
+the message functions: a backend table selects PRF_msg and H_msg
+(`msg_family`) too, so a table swapped by a fault before begin that keeps
+the tree hash and computes them otherwise would sign consistently, verify
+internally (the verifier uses the session's backend) and be released, with
+R predictable or the digests steered. No two backends built today share a
+tree hash with other message functions; the protection was the table's
+luck, as the set's was before H24. Besides: the backend was checked
+(`backend_fits`) on the argument before its store; a pointer flipped
+toward bytes made to look like a table would have been called through; and
+the stepped keygen recorded no set digest at all (its keys were refused at
+signing until bound). Found in discussion on 2026-12-30, the design
+reviewed with Codex.
+
+**What it does.**
+- **A function family per backend** (`slh_hash_vt.suite`, Rust
+  `Backend::suite`, a required method): one id for every implementation
+  that gives the same bytes (SHA-256 in software, optimized, small, on the
+  HASH peripheral), its own for each other family (SHAKE256, SHAKE128,
+  Keccak, Keccak over ADRSc, ZIP 274's BLAKE2, BLAKE2s). A table that names
+  none (0) is refused.
+- **The key commits to set and family:** `slh_key.set_digest` is now
+  SHA-256("SLH key v1" ‖ the set's digest ‖ the family), C
+  `slh_key_commit`, Rust `key_commit`, the same bytes. keygen (the stepped
+  one too) and `slh_key_bind` / `Key::bind` (now given the backend) write
+  it.
+- **Only the build's tables, checked before any call through one** (C):
+  `slh_backend_inadmissible` compares the address with the build's tables
+  (weak references, so a table the build leaves out is no entry); a copy of
+  a table, its bytes the same, has no authority. keygen checks it before
+  `key_ctx` (the first call); begin stores the pointer, reads it back and
+  checks the stored one with the set and the key's commitment (refused and
+  counted), then `vt_inv` from it holds it at every step.
+- **At the point of use:** the final check recomputes the commitment
+  through the session's set and backend, into the error word and the
+  release key.
+
+A backend the key was not made for now needs a fault at begin and another
+on the final check and the release key, as the set. In host tests only,
+`slh_test_admit_backend` admits a table built at run time (the fault
+backend, its wrapped backend's family; the shuffle test's wrapper, a family
+of its own: its message hashes go through T).
+
+**Tests.** C `params_test`: a copy of the SHA-2 table refused at keygen and
+at signing (counted); a SHA-2 key signed on SHAKE refused and counted; an
+equivalent implementation (sha2-opt for a key made on sha2) signs; a table
+computing SHA-2's functions but naming another family, swapped past begin
+with its inverse kept, refused at the final check and counted. Rust
+`backend_family`. The fault-simulation harnesses commit their keys the same
+way (the family read from the image's table).
+
+**Cost.** One SHA-256 of 46 bytes more at keygen, begin and the final
+check.
+
+**Left** ([G44](gaps.md#g44-calls-through-backend-tables)): the signer still calls through function
+pointers (C) and a trait object (Rust); the checks bound which table is
+used, not each call through it.
 
 ## Cost
 
