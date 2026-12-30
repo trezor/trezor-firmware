@@ -82,7 +82,7 @@ jobs:
           persist-credentials: false
       - uses: $/.github/actions/environment
       - name: "Run gen check"
-        run: $UV_RUN make gen_check
+        run: $UV_RUN xtask gen --check -v
 
   # Check uv.lock is up-to-date
   uvlock_check:

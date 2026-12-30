@@ -141,8 +141,10 @@ Multiple emulators coexist only if each has its own port block and profile. Each
 
 ## Generated files
 
-- `make gen` regenerates all generated files; `make gen_check` (CI gate) verifies they are up to date.
-- **Never hand-edit or resolve merge conflicts in generated files.** Run `make gen` and commit the result,
+- `xtask gen` regenerates all generated files; `xtask gen --check` (CI gate) verifies they are up to date.
+  `xtask gen [--check] <step>...` runs single steps, `-v` shows details. `make gen` / `make gen_check` and the
+  per-step targets (`make mocks`, ...) are wrappers around it.
+- **Never hand-edit or resolve merge conflicts in generated files.** Run `xtask gen` and commit the result,
   e.g. right after a rebase/merge.
 - Generated artifacts include: `core/mocks/generated/*` (from C module comments), every `*.py`/`*.rs` next to a
   `*.mako` template (coin/token lists, translated strings), protobuf classes in `core/src/trezor/messages` and

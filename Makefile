@@ -154,12 +154,14 @@ pyright:
 
 ## code generation commands:
 
+# the commands of every step are defined in core/embed/xtask/src/generate.rs
+XTASK_GEN = xtask gen$(if $(filter-out 0,$(V)), -v)
+
 mocks: ## generate mock python headers from C modules
-	./core/tools/build_mocks
+	$(XTASK_GEN) mocks
 
 mocks_check: ## check validity of mock python headers
-	./core/tools/build_mocks --check
-	flake8 core/mocks/generated
+	$(XTASK_GEN) --check mocks
 
 sdk_abi: ## record the app UI ABI (sdk/crates/trezor-app-sdk/abi/ui_v1.json); not part of gen, on purpose
 	cd sdk/crates/trezor-app-sdk && TREZOR_ABI_RECORD=1 cargo test --features test --lib traits::ui::tests_abi
@@ -168,88 +170,86 @@ sdk_abi_check: ## check the app UI ABI against the recorded one
 	cd sdk/crates/trezor-app-sdk && env -u TREZOR_ABI_RECORD cargo test --features test --lib traits::ui::tests_abi
 
 templates: icons ## rebuild coin lists from definitions in common
-	make -C core templates
+	$(XTASK_GEN) templates
 
 templates_check: ## check that coin lists are up to date
-	make -C core templates_check
+	$(XTASK_GEN) --check templates
 
 solana_templates: ## rebuild Solana instruction template file
-	python tools/build_solana_templates.py
+	$(XTASK_GEN) solana_templates
 
 solana_templates_check: ## check that Solana instruction template file is up to date
-	python tools/build_solana_templates.py --check
+	$(XTASK_GEN) --check solana_templates
 
 icons: ## generate FIDO service icons
-	python3 core/tools/build_icons.py
+	$(XTASK_GEN) icons
 
 icons_check: ## generate FIDO service icons
-	python3 core/tools/build_icons.py --check
+	$(XTASK_GEN) --check icons
 
 protobuf: ## generate python and rust protobuf headers
-	./tools/build_protobuf
-	./rust/trezor-client/scripts/build_protos
+	$(XTASK_GEN) protobuf
 
 protobuf_check: ## check that generated protobuf headers are up to date
-	./tools/build_protobuf --check
-	./rust/trezor-client/scripts/build_protos --check
+	$(XTASK_GEN) --check protobuf
 
 docs_summary_check: ## check if there are unlinked documentation files
 	@echo [DOCS-SUMMARY-MARKDOWN-CHECK]
 	python3 tools/check_docs_summary.py
 
 vendorheader: ## generate vendor header
-	./core/tools/generate_vendorheader.py
+	$(XTASK_GEN) vendorheader
 
 vendorheader_check: ## check that vendor header is up to date
-	./core/tools/generate_vendorheader.py --check
+	$(XTASK_GEN) --check vendorheader
 
 bootloader_hashes: ## generate bootloader hashes
-	bootloader_hashes
+	$(XTASK_GEN) bootloader_hashes
 
 bootloader_hashes_check: ## check generated bootloader hashes
-	bootloader_hashes --check
+	$(XTASK_GEN) --check bootloader_hashes
 
 lsgen: ## generate linker scripts
-	lsgen
+	$(XTASK_GEN) lsgen
 
 lsgen_check: ## check generated linker scripts
-	lsgen --check
+	$(XTASK_GEN) --check lsgen
 
 tropic_config:
-	./core/tools/generate_tropic_model_config.py
-	./core/tools/generate_tropic_config_docs.py
+	$(XTASK_GEN) tropic_config
 
 tropic_config_check:
-	./core/tools/generate_tropic_model_config.py --check
-	./core/tools/generate_tropic_config_docs.py --check
+	$(XTASK_GEN) --check tropic_config
 
 hsm_keys:
-	./core/tools/generate_hsm_keys.py
+	$(XTASK_GEN) hsm_keys
 
 hsm_keys_check:
-	./core/tools/generate_hsm_keys.py --check
+	$(XTASK_GEN) --check hsm_keys
 
 prodtest_error_codes: ## generate prodtest error codes JSON
-	python3 core/tools/prodtest_error_codes.py
+	$(XTASK_GEN) prodtest_error_codes
 
 prodtest_error_codes_check: ## check prodtest error codes JSON is up to date
-	python3 core/tools/prodtest_error_codes.py --check
+	$(XTASK_GEN) --check prodtest_error_codes
 
 certs:
-	./core/tools/generate_certificates.py
+	$(XTASK_GEN) certs
 
 certs_check:
-	./core/tools/generate_certificates.py --check
+	$(XTASK_GEN) --check certs
 
 python_doc: ## generate trezorctl OPTIONS.rst
-	make -C python doc
+	$(XTASK_GEN) python_doc
 
 python_doc_check: ## check that trezorctl OPTIONS.rst is up to date
-	make -C python doc_check
+	$(XTASK_GEN) --check python_doc
 
-gen:  templates mocks icons protobuf vendorheader solana_templates bootloader_hashes lsgen tropic_config hsm_keys prodtest_error_codes certs python_doc ## regenerate auto-generated files from sources
+gen: ## regenerate auto-generated files from sources (V=1 for details)
+	$(XTASK_GEN)
 
-gen_check: templates_check mocks_check icons_check protobuf_check vendorheader_check solana_templates_check bootloader_hashes_check lsgen_check tropic_config_check hsm_keys_check prodtest_error_codes_check certs_check python_doc_check ## check validity of auto-generated files
+gen_check: ## check validity of auto-generated files (V=1 for details)
+	$(XTASK_GEN) --check
 
 uvlock_check: ## check that uv.lock is up to date
 	@echo [UVLOCK-CHECK]
