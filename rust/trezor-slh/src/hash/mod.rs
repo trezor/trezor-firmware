@@ -280,10 +280,12 @@ macro_rules! slot_backend {
     };
 }
 
-/// The function family a backend computes (hardening.md H33): every
-/// function it can be asked for, the same for implementations that give the
-/// same bytes. The key records it. (The values as hardening.md's signers
-/// have them; 3, 4 and 7 are families this signer does not have.)
+/// The function family a backend computes: every function it can be asked
+/// for, the same for implementations that give the same bytes. The key
+/// records it (docs/core/misc/slh-countermeasures/key-binding.md). The
+/// values are the C signer's too (branch `slh-suite-c`), so a key's record
+/// is the same bytes in both; 3, 4 and 7 were families of schemes this
+/// suite does not have.
 pub mod suite {
     /// SHA-256 (FIPS 205 SHA-2, n <= 20), in software or on the HASH
     /// peripheral.
@@ -304,7 +306,7 @@ pub trait Backend: AsBackend {
     fn name(&self) -> &'static str;
     /// The function family it computes ([`suite`]; 0: none), recorded in
     /// the key and checked at begin, before pass 2 writes a unit and in the
-    /// last step (hardening.md H33).
+    /// last step.
     fn suite(&self) -> u32;
     /// Address layout.
     fn adrs_layout(&self) -> AdrsLayout;

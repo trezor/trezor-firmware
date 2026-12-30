@@ -405,8 +405,8 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         // by a fault or by its caller, is refused. p is the session's own
         // reference, the one every computation reads: the steps hold it to
         // p_inv, and the set is hashed again through it (`set_intact`).
-        // The backend's function family the key's too (hardening.md H33):
-        // a trait object, so no address to hold it to (the firmware's glue
+        // The backend's function family the key's too: a trait object, so
+        // no address to hold it to (the firmware's glue
         // maps the caller's integer to one of its own backends); its family
         // is asked through the session's backend, as every computation
         // calls it.

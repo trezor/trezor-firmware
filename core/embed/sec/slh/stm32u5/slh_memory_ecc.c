@@ -41,9 +41,9 @@
 // only the signer and secure code run on SRAM2 (the non-secure world cannot
 // reach it), so a corrected single error refuses too: its natural rate is
 // far below one in a window, and passed over it would be a free probe of a
-// laser's aim. Not covered: T3T2's secmon (its
-// RAM is SRAM3, ECC off), three or more bits in one word, and registers.
-// (docs/core/misc/slh-countermeasures/hardening.md, H5.)
+// laser's aim. Not covered: T3T2's secmon (its RAM is SRAM3, ECC off), three
+// or more bits in one word, and registers.
+// (docs/core/misc/slh-countermeasures/memory-check.md.)
 
 #include <stdbool.h>
 #include <stdint.h>

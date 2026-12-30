@@ -226,7 +226,7 @@ mod stats {
         fn name(&self) -> &'static str {
             self.0.name()
         }
-        // The wrapped backend's family (hardening.md H33).
+        // The wrapped backend's family.
         fn suite(&self) -> u32 {
             self.0.suite()
         }

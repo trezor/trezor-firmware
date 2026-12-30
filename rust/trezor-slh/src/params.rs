@@ -305,7 +305,8 @@ impl Params {
 /// What a key records (`Key::set_digest`): SHA-256 of a tag, the set's
 /// digest and the backend's function family ([`crate::hash::suite`]), so
 /// that the key is bound to the set and to the functions it is signed with,
-/// not to one implementation (hardening.md H24, H33).
+/// not to one implementation
+/// (docs/core/misc/slh-countermeasures/key-binding.md).
 pub(crate) fn key_commit(set_digest: &[u8; 32], suite: u32) -> [u8; 32] {
     let mut h = crate::hash::sha256::Sha256::new();
     h.update(b"SLH key v1");

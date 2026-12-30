@@ -208,7 +208,8 @@ pub struct Key {
     /// ([`Params::digest`]) and of the backend's function family
     /// ([`Backend::suite`]). Keygen writes it, [`Key::from_bytes`] and
     /// [`Key::bind`] for a key put together from its parts; signing refuses
-    /// a set or a family that gives another record (hardening.md H24, H33).
+    /// a set or a family that gives another record
+    /// (docs/core/misc/slh-countermeasures/key-binding.md).
     pub set_digest: [u8; 32],
 }
 

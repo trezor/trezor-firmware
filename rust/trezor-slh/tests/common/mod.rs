@@ -337,8 +337,8 @@ impl Backend for FaultBackend<'_> {
     fn name(&self) -> &'static str {
         "fault"
     }
-    // The wrapped backend's functions, its family too (hardening.md H33),
-    // unless a test takes it away.
+    // The wrapped backend's functions, its family too, unless a test takes
+    // it away.
     fn suite(&self) -> u32 {
         if self.no_family.get() {
             0
