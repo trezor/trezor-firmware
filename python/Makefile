@@ -40,13 +40,13 @@ git-clean:
 style:
 	ruff check --fix $(STYLE_TARGETS)
 	ruff format $(STYLE_TARGETS)
-	flake8
+	flake8 src
 	make pyright
 
 style_check:
 	ruff check $(STYLE_TARGETS)
 	ruff format --check $(STYLE_TARGETS)
-	flake8
+	flake8 src
 	make pyright
 
 style_quick_check:

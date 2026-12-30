@@ -56,7 +56,6 @@ dependencies = [
     "slh-dsa>=0.1.3,<0.2",
     "bleak>=3.0.2",
     "construct-typing>=0.7.0",
-    "flake8-annotations>=3.1.1,<4",
     "stellar-sdk>=15.0.0",
     "embit>=0.8.0,<0.9",
     "freetype-py>=2.5.1",
@@ -84,10 +83,10 @@ toiftool = { path = "./python/tools/toiftool", editable = true }
 trezor-pylint-plugin = { path = "./tools/trezor-pylint-plugin", editable = true }
 trezor-core-tools = { path = "./core/tools", editable = true }
 
-# Ruff replaces `isort`, `black` and `autoflake` (import sorting, formatting,
-# unused-import removal) and enforces the PEP 585/604 annotation style. All
-# other Python style checks are still handled by flake8 / pylint -- see
-# setup.cfg and .pylintrc.
+# Ruff replaces `isort`, `black`, `autoflake` and flake8 (import sorting,
+# formatting, pyflakes, pycodestyle, annotations) and enforces the PEP 585/604
+# annotation style. flake8 checks the dependencies of trezorlib (see
+# python/setup.cfg), the remaining checks are done by pylint (see .pylintrc).
 # The set of files to lint is not configured here -- the Makefiles pass it in,
 # so that ruff covers exactly what every other style tool covers
 # (tools/style.py.include, python/Makefile).
@@ -100,8 +99,8 @@ per-file-target-version = { "python/**/*.py" = "py39" }
 select = [
     # isort
     "I",
-    # autoflake (unused imports)
-    "F401",
+    # pyflakes, including unused imports (autoflake)
+    "F",
     # PEP 585
     "UP006",  # non-pep585-annotation: typing.Tuple -> tuple, typing.Type -> type, ...
     "UP035",  # deprecated-import: typing.Sequence -> collections.abc.Sequence, ...
@@ -110,10 +109,36 @@ select = [
     "UP007",  # non-pep604-annotation-union: Union[int, str] -> int | str
     "UP045",  # non-pep604-annotation-optional: Optional[str] -> str | None
 
-    # pycodestyle
-    "E7",  # statements: x == None, not x in y, bare except, lambda assignment, ambiguous names (l, I, O), ...
-    "E9",  # runtime errors: unreadable file (io-error)
+    # pycodestyle, the whitespace rules are left to the formatter
+    "E",
+    "W",
+
+    # flake8-annotations
+    "ANN",
 ]
+ignore = [
+    "E402",  # module-import-not-at-top-of-file
+    "E501",  # line-too-long
+    "ANN401",  # any-type
+]
+
+[tool.ruff.lint.per-file-ignores]
+# imports and annotations as written in the doc comments the mocks are built from
+"core/mocks/generated/**" = ["F4", "I", "ANN"]
+"core/src/typing.py" = ["ANN"]
+"core/src/apps/monero/**" = ["ANN"]
+"core/tests/**" = ["ANN"]
+# D-Bus signatures in annotations (dbus-fast)
+"core/tools/bluez_emu_bridge/**" = ["ANN"]
+"core/tools/console.py" = ["ANN"]
+"ci/**" = ["ANN"]
+"common/**" = ["ANN"]
+"crypto/**" = ["ANN"]
+"legacy/**" = ["ANN"]
+"python/tests/**" = ["ANN"]
+"python/tools/**" = ["ANN"]
+"storage/**" = ["ANN"]
+"tests/**" = ["ANN"]
 
 [tool.ruff.lint.isort]
 extra-standard-library = [

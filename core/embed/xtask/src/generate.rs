@@ -99,7 +99,7 @@ pub const STEPS: &[Step] = &[
     ]),
     Step::new("mocks", &[&["python", "core/tools/build_mocks"]]).check(&[
         &["python", "core/tools/build_mocks", "--check"],
-        &["flake8", "core/mocks/generated"],
+        &["ruff", "check", "core/mocks/generated"],
     ]),
     Step::new(
         "vendorheader",
