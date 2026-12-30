@@ -2093,7 +2093,6 @@ async def _handle_generic_ui(
 ) -> None:
     from .helpers import bytes_from_address
     from .layout import require_confirm_clear_signing
-    from .networks import UNKNOWN_NETWORK
 
     # Always surface the native value in the summary when non-zero.
     value = int.from_bytes(msg.value, "big")
@@ -2117,20 +2116,13 @@ async def _handle_generic_ui(
 
     account, account_path = get_account_and_path(msg.address_n)
 
-    # Name the chain when we recognize it, otherwise fall back to the bare chain ID.
-    chain_info: StrPropertyType = (
-        (TR.ethereum__approve_chain_id, str(msg.chain_id), None)
-        if defs.network is UNKNOWN_NETWORK
-        else (TR.words__chain, defs.network.name, None)
-    )
-
     await require_confirm_clear_signing(
         contract_name=contract_name,
         intent=display_format.intent,
         properties=properties_to_confirm,
         maximum_fee=maximum_fee,
         contract_address=address_from_bytes(address_bytes, defs.network),
-        chain_info=chain_info,
+        chain=_chain_label(defs.network, msg.chain_id),
         amount=amount,
         account=account,
         account_path=account_path,

@@ -1529,6 +1529,14 @@ pub enum TranslatedString {
     buttons__join = 1342,  // "Join"
     misc__join_refer_a_friend = 1343,  // "Join the Refer a Friend program?"
     misc__title_refer_a_friend = 1344,  // "Refer a Friend"
+    #[cfg(feature = "universal_fw")]
+    ethereum__clear_signing_action = 1345,  // "Action"
+    #[cfg(feature = "universal_fw")]
+    ethereum__clear_signing_intro_template = 1346,  // "{0} via {1} on {2}"
+    #[cfg(feature = "universal_fw")]
+    ethereum__clear_signing_on = 1347,  // "on"
+    #[cfg(feature = "universal_fw")]
+    ethereum__clear_signing_via = 1348,  // "via"
 }
 
 impl TranslatedString {
@@ -2881,6 +2889,10 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Action",
+                "{0} via {1} on {2}",
+                "on",
+                "via",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -4231,6 +4243,10 @@ impl TranslatedString {
                 18168,
                 18200,
                 18214,
+                18220,
+                18238,
+                18240,
+                18243,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -5580,6 +5596,10 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Action",
+                "{0} via {1} on {2}",
+                "on",
+                "via",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -6930,6 +6950,10 @@ impl TranslatedString {
                 18168,
                 18200,
                 18214,
+                18220,
+                18238,
+                18240,
+                18243,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -8279,6 +8303,10 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Action",
+                "{0} via {1} on {2}",
+                "on",
+                "via",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -9629,6 +9657,10 @@ impl TranslatedString {
                 18168,
                 18200,
                 18214,
+                18220,
+                18238,
+                18240,
+                18243,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -10978,6 +11010,10 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Action",
+                "{0} via {1} on {2}",
+                "on",
+                "via",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -12328,6 +12364,10 @@ impl TranslatedString {
                 18168,
                 18200,
                 18214,
+                18220,
+                18238,
+                18240,
+                18243,
             ];
 
         } else if #[cfg(feature = "layout_caesar")] {
@@ -13678,6 +13718,10 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Action",
+                "{0} via {1} on {2}",
+                "on",
+                "via",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -15028,6 +15072,10 @@ impl TranslatedString {
                 17427,
                 17459,
                 17473,
+                17479,
+                17497,
+                17499,
+                17502,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -16377,6 +16425,10 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Action",
+                "{0} via {1} on {2}",
+                "on",
+                "via",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -17727,6 +17779,10 @@ impl TranslatedString {
                 17427,
                 17459,
                 17473,
+                17479,
+                17497,
+                17499,
+                17502,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -19076,6 +19132,10 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Action",
+                "{0} via {1} on {2}",
+                "on",
+                "via",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -20426,6 +20486,10 @@ impl TranslatedString {
                 17427,
                 17459,
                 17473,
+                17479,
+                17497,
+                17499,
+                17502,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -21775,6 +21839,10 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Action",
+                "{0} via {1} on {2}",
+                "on",
+                "via",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -23125,6 +23193,10 @@ impl TranslatedString {
                 17427,
                 17459,
                 17473,
+                17479,
+                17497,
+                17499,
+                17502,
             ];
 
         } else if #[cfg(feature = "layout_delizia")] {
@@ -24475,6 +24547,10 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Action",
+                "{0} via {1} on {2}",
+                "on",
+                "via",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -25825,6 +25901,10 @@ impl TranslatedString {
                 19660,
                 19692,
                 19706,
+                19712,
+                19730,
+                19732,
+                19735,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -27174,6 +27254,10 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Action",
+                "{0} via {1} on {2}",
+                "on",
+                "via",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -28524,6 +28608,10 @@ impl TranslatedString {
                 19660,
                 19692,
                 19706,
+                19712,
+                19730,
+                19732,
+                19735,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -29873,6 +29961,10 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Action",
+                "{0} via {1} on {2}",
+                "on",
+                "via",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -31223,6 +31315,10 @@ impl TranslatedString {
                 19660,
                 19692,
                 19706,
+                19712,
+                19730,
+                19732,
+                19735,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -32572,6 +32668,10 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Action",
+                "{0} via {1} on {2}",
+                "on",
+                "via",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -33922,6 +34022,10 @@ impl TranslatedString {
                 19660,
                 19692,
                 19706,
+                19712,
+                19730,
+                19732,
+                19735,
             ];
 
         } else if #[cfg(feature = "layout_eckhart")] {
@@ -35272,6 +35376,10 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Action",
+                "{0} via {1} on {2}",
+                "on",
+                "via",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -36622,6 +36730,10 @@ impl TranslatedString {
                 20759,
                 20791,
                 20805,
+                20811,
+                20829,
+                20831,
+                20834,
             ];
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -37971,6 +38083,10 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Action",
+                "{0} via {1} on {2}",
+                "on",
+                "via",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -39321,6 +39437,10 @@ impl TranslatedString {
                 20759,
                 20791,
                 20805,
+                20811,
+                20829,
+                20831,
+                20834,
             ];
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -40670,6 +40790,10 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Action",
+                "{0} via {1} on {2}",
+                "on",
+                "via",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -42020,6 +42144,10 @@ impl TranslatedString {
                 20759,
                 20791,
                 20805,
+                20811,
+                20829,
+                20831,
+                20834,
             ];
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -43369,6 +43497,10 @@ impl TranslatedString {
                 "Join",
                 "Join the Refer a Friend program?",
                 "Refer a Friend",
+                "Action",
+                "{0} via {1} on {2}",
+                "on",
+                "via",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -44719,6 +44851,10 @@ impl TranslatedString {
                 20759,
                 20791,
                 20805,
+                20811,
+                20829,
+                20831,
+                20834,
             ];
 
         }
@@ -45189,6 +45325,14 @@ impl TranslatedString {
         (Qstr::MP_QSTR_ethereum__calldata_digest, Self::ethereum__calldata_digest),
         #[cfg(feature = "universal_fw")]
         (Qstr::MP_QSTR_ethereum__calldata_suffix, Self::ethereum__calldata_suffix),
+        #[cfg(feature = "universal_fw")]
+        (Qstr::MP_QSTR_ethereum__clear_signing_action, Self::ethereum__clear_signing_action),
+        #[cfg(feature = "universal_fw")]
+        (Qstr::MP_QSTR_ethereum__clear_signing_intro_template, Self::ethereum__clear_signing_intro_template),
+        #[cfg(feature = "universal_fw")]
+        (Qstr::MP_QSTR_ethereum__clear_signing_on, Self::ethereum__clear_signing_on),
+        #[cfg(feature = "universal_fw")]
+        (Qstr::MP_QSTR_ethereum__clear_signing_via, Self::ethereum__clear_signing_via),
         #[cfg(feature = "universal_fw")]
         (Qstr::MP_QSTR_ethereum__confirm_contract, Self::ethereum__confirm_contract),
         #[cfg(feature = "universal_fw")]

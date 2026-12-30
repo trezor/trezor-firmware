@@ -215,6 +215,7 @@ pub trait FirmwareUI {
         title: TString<'static>,
         items: Obj, // TODO: replace Obj
         verb: Option<TString<'static>>,
+        external_menu: bool, // TODO: will eventually replace the internal menu
     ) -> Result<impl LayoutMaybeTrace, Error>;
 
     #[cfg(feature = "universal_fw")]

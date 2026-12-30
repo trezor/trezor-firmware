@@ -181,6 +181,7 @@ impl FirmwareUI for UIEckhart {
         title: TString<'static>,
         items: Obj,
         verb: Option<TString<'static>>,
+        external_menu: bool, // TODO: will eventually replace the internal menu
     ) -> Result<impl LayoutMaybeTrace, Error> {
         let font = fonts::FONT_SATOSHI_REGULAR_38;
         let text_style = theme::firmware::TEXT_REGULAR;
@@ -192,13 +193,12 @@ impl FirmwareUI for UIEckhart {
             } else {
                 let [emphasis, text]: [Obj; 2] = util::iter_into_array(item)?;
                 let text: TString = text.try_into()?;
-                if emphasis.try_into()? {
-                    ops.add_color(theme::WHITE)
-                        .add_text_with_font(text, font)
-                        .add_color(text_style.text_color);
+                let font = if emphasis.try_into()? {
+                    fonts::FONT_MONO_MEDIUM_38
                 } else {
-                    ops.add_text_with_font(text, font);
-                }
+                    font
+                };
+                ops.add_text_with_font(text, font);
             }
         }
         let text = FormattedText::new(ops);
@@ -207,9 +207,17 @@ impl FirmwareUI for UIEckhart {
         } else {
             Button::with_text(TR::buttons__confirm.into()).styled(button_confirm())
         };
-        let action_bar = ActionBar::new_double(Button::with_icon(theme::ICON_CROSS), right_button);
+        let mut header = Header::new(title);
+        // With the external menu, the action is cancelled from there.
+        let action_bar = if external_menu {
+            header = header.with_menu_button();
+            ActionBar::new_single(right_button)
+        } else {
+            ActionBar::new_double(Button::with_icon(theme::ICON_CROSS), right_button)
+        };
         let screen = TextScreen::new(text)
-            .with_header(Header::new(title))
+            .with_header(header)
+            .with_external_menu(external_menu)
             .with_action_bar(action_bar);
         let layout = RootComponent::new(screen);
         Ok(layout)

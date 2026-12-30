@@ -1343,5 +1343,9 @@
   "1341": "bitcoin__view_descriptor",
   "1342": "buttons__join",
   "1343": "misc__join_refer_a_friend",
-  "1344": "misc__title_refer_a_friend"
+  "1344": "misc__title_refer_a_friend",
+  "1345": "ethereum__clear_signing_action",
+  "1346": "ethereum__clear_signing_intro_template",
+  "1347": "ethereum__clear_signing_on",
+  "1348": "ethereum__clear_signing_via"
 }

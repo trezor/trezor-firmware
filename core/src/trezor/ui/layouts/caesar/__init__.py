@@ -1322,7 +1322,7 @@ if not utils.BITCOIN_ONLY:
         properties: list[StrPropertyType],
         maximum_fee: str,
         contract_address: str,
-        chain_info: StrPropertyType,
+        chain: str,
         amount: str | None = None,
         account: str | None = None,
         account_path: str | None = None,
@@ -1343,7 +1343,11 @@ if not utils.BITCOIN_ONLY:
 
         contract_properties: list[StrPropertyType] = [
             (TR.words__address, contract_address, None),
-            chain_info,
+        ]
+        intro_properties: list[StrPropertyType] = [
+            (TR.ethereum__clear_signing_action, intent, None),
+            (TR.ethereum__clear_signing_via, contract_name, None),
+            (TR.ethereum__clear_signing_on, chain, None),
         ]
 
         def _menu() -> Menu[None]:
@@ -1362,10 +1366,23 @@ if not utils.BITCOIN_ONLY:
             )
             return _menu_with_cancel(menu_items)
 
+        # `confirm_emphasized` is not implemented on Caesar
         await confirm_action(
-            f"{br_name}/provider", TR.ethereum__contract_address, contract_name
+            f"{br_name}/intro",
+            TR.words__review,
+            TR.ethereum__clear_signing_intro_template.format(
+                intent, contract_name, chain
+            ),
         )
-        await confirm_action(f"{br_name}/intent", TR.words__intent, intent)
+        with trezorui_api.confirm_properties(
+            title=TR.words__review,
+            items=with_colon(intro_properties),
+            hold=False,
+            external_menu=True,
+        ) as layout:
+            await confirm_with_menu(
+                layout, _menu(), f"{br_name}/intro_properties", BR_CODE_OTHER
+            )
         if properties:
             with trezorui_api.confirm_properties(
                 title=TR.ethereum__confirm_contract,
