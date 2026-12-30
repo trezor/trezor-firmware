@@ -12,13 +12,7 @@ fn eip_sets() -> [Params; 1] {
     let mut l = [0; MAX_D];
     h[..3].copy_from_slice(&[5, 5, 20]);
     l[..3].copy_from_slice(&[5, 5, 10]);
-    let w = |len, w, bulk| WotsParams {
-        len,
-        w,
-        bulk,
-        start: 0,
-        stride: 0,
-    };
+    let w = |len, w, bulk| WotsParams { len, w, bulk };
     let e8141 = Params {
         name: "leansphincs160",
         n: 20,
@@ -38,9 +32,9 @@ fn eip_sets() -> [Params; 1] {
     [e8141]
 }
 
-/// A small pruned WOTS+C set with bulk secrets (as rust_xcheck.c's).
+/// A small pruned WOTS+C set with bulk secrets.
 fn tiny() -> Params {
-    // The test's own set (hardening.md H24).
+    // The test's own set.
     let p = tiny_set();
     trezor_slh::test_admit(&p);
     p
@@ -61,8 +55,6 @@ fn tiny_set() -> Params {
             len: 32,
             w: 16,
             bulk: true,
-            start: 0,
-            stride: 0,
         },
         wotsc_sum: 240,
         wotsc_zero: 0,
@@ -85,7 +77,7 @@ fn backends() -> [&'static dyn Backend; 2] {
 
 #[test]
 fn table_sizes() {
-    // The C's sizes (slh_config.h, slh_params.c).
+    // The signature sizes.
     assert_eq!(trezor_slh::sig_bytes(&PARAMS_128S), 7856);
     assert_eq!(trezor_slh::sig_bytes(&PARAMS_SHRINCS), 5776);
     if !common::FULL_LIMITS {
@@ -338,7 +330,7 @@ fn scheme_modes_need_their_backends() {
         sk_len: 32,
         ..tiny()
     };
-    trezor_slh::test_admit(&p); // the test's own set (hardening.md H24)
+    trezor_slh::test_admit(&p); // the test's own set
     assert_eq!(
         trezor_slh::keygen(&p, &Sha2, &seed(&p), None).err(),
         Some(Error::BackendMismatch)
@@ -403,8 +395,11 @@ fn argument_checks() {
         ),
         Err(Error::BadLength)
     );
-    // A wrong top cache never releases a signature.
-    tc[5] ^= 1;
+    // A wrong top cache never releases a signature (every leaf wrong: the
+    // signing key pair's own is computed, not read).
+    for leaf in tc.chunks_exact_mut(usize::from(p.n)) {
+        leaf[5] ^= 1;
+    }
     sig.fill(0xee);
     assert_eq!(
         common::sign1(
@@ -465,31 +460,4 @@ fn key_from_bytes() {
         trezor_slh::Key::from_bytes(&p, &sk[1..]).err(),
         Some(Error::BadLength)
     );
-}
-
-/// The software SHA-2 backend's WOTS key takes the chain order
-/// (`shuffle-chains`): the same key in a valid order, another with a
-/// stride that shares a factor with len (it repeats chains and leaves
-/// others out). The fast build's slot ran the chains in index order
-/// whatever the order said, so the shuffle did nothing there.
-#[test]
-fn sha2_wots_takes_the_order() {
-    let pk: Vec<u8> = (0..16).collect();
-    let sk: Vec<u8> = (0x80..0x90).collect();
-    let hc = trezor_slh::hash::HashCtx::new(&Sha2, &pk, &sk);
-    let mut w = WotsParams {
-        len: 35,
-        w: 16,
-        bulk: false,
-        start: 0,
-        stride: 0,
-    };
-    let (mut plain, mut x) = ([0u8; 16], [0u8; 16]);
-    assert!(Sha2.wots_leaf(&hc, &mut plain, &w, 3, 0x0001_0203_0405, 9));
-    (w.start, w.stride) = (11, 4);
-    assert!(Sha2.wots_leaf(&hc, &mut x, &w, 3, 0x0001_0203_0405, 9));
-    assert_eq!(x, plain, "a valid order: the same key");
-    (w.start, w.stride) = (1, 5);
-    assert!(Sha2.wots_leaf(&hc, &mut x, &w, 3, 0x0001_0203_0405, 9));
-    assert_ne!(x, plain, "the order was not taken");
 }

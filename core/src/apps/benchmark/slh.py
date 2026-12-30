@@ -131,7 +131,6 @@ _ERR_WHY = (
     "Grinding",
     "RootMismatch",
     "Fault",
-    "Locked",
     "NotRedundant",
     "Inactive",
     "unfinished",
@@ -178,7 +177,6 @@ _STAT_NAMES = (
     "ftree",
     "ftree#",
     "polls",
-    "rng",
 )
 
 

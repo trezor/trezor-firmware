@@ -1,5 +1,5 @@
-//! The schemes against the C framework byte for byte (tests/data/xcheck.txt's
-//! SHRINCS, BONSAI and E8141 lines): keys, and
+//! The schemes against the recorded answers byte for byte
+//! (tests/data/xcheck.txt's SHRINCS, BONSAI and E8141 lines): keys, and
 //! the signatures through each scheme's API (fast and redundant), in steps
 //! (redundant) through a SignSession, and verified; and SLIP-0028's
 //! vectors (tests/data/slip28_vectors.json, from `make slip28`).
@@ -52,7 +52,7 @@ fn stepped(
     r.len
 }
 
-/// The scheme's one-call modes: the C's hash; the redundant mode too.
+/// The scheme's one-call modes: the recorded hash; the redundant mode too.
 fn sha(sig: &[u8]) -> String {
     hex(&Sha256::digest(sig))
 }

@@ -1,5 +1,5 @@
 //! leanSPHINCS-160 as EIP-8141 pins it (ethereum/lean-sphincs at 27c690a,
-//! formal/Scheme/Spec.lean; `slh_leansphincs160.c`) on the shared core with the
+//! formal/Scheme/Spec.lean) on the shared core with the
 //! [`KeccakC`] backend: key derivation from a 32-byte seed
 //! for the standard profile (2^10 kept top leaves), 40-byte public keys and
 //! messages, deterministic 6,772-byte signatures. Inputs of other lengths
@@ -99,5 +99,5 @@ pub fn verify(pk: &[u8], msg: &[u8], sig: &[u8]) -> bool {
         return false;
     }
     let b = fixed_backend!(KeccakC);
-    crate::core::verify(&PARAMS_LEANSPHINCS160, b, &pk[..20], &pk[20..], msg, sig)
+    crate::verifier::verify(&PARAMS_LEANSPHINCS160, b, &pk[..20], &pk[20..], msg, sig)
 }

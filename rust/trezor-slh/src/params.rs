@@ -1,4 +1,4 @@
-//! Parameter sets as run-time data (`slh_params.c`): per-layer tree heights
+//! Parameter sets as run-time data: per-layer tree heights
 //! with pruning, WOTS with a checksum or WOTS+C, FORS.
 //!
 //! # Signature limits
@@ -92,13 +92,7 @@ const fn heights<const L: usize>(h: [u8; L]) -> [u8; MAX_D] {
 }
 
 const fn wots(len: u8, w: u8, bulk: bool) -> WotsParams {
-    WotsParams {
-        len,
-        w,
-        bulk,
-        start: 0,
-        stride: 0,
-    }
+    WotsParams { len, w, bulk }
 }
 
 const BASE: Params = Params {
@@ -130,7 +124,7 @@ pub const PARAMS_128S: Params = Params {
 };
 
 #[cfg(slh_shrincs)]
-/// SHRINCS (BIP 5a6878a) stateless fallback: h 45, d 5, k 10, a 13; a
+/// SHRINCS (BIP 363) stateless fallback: h 45, d 5, k 10, a 13; a
 /// budget of 2^40 signatures per key.
 pub const PARAMS_SHRINCS: Params = Params {
     name: "shrincs",
@@ -204,9 +198,10 @@ pub const PARAMS_ALL: &[&Params] = &[
     &PARAMS_LEANSPHINCS160,
 ];
 
-/// The admissible sets (hardening.md H24): every set this build has, each
-/// with its digest ([`Params::digest`]) as reviewed, the C signer's table
-/// (slh_params.c). A set changed in this file no longer matches its digest
+/// The admissible sets: every set this build has, each with its digest
+/// ([`Params::digest`]) as reviewed. Signing refuses a set that is not
+/// one of them, or not the key's (a set changed by a fault or by the
+/// caller). A set changed in this file no longer matches its digest
 /// and is refused, until its digest here is changed too (the test
 /// `params::tests::digests` prints the new one).
 pub(crate) const ADMISSIBLE: &[(&Params, [u8; 32])] = &[
@@ -257,8 +252,7 @@ pub(crate) const ADMISSIBLE: &[(&Params, [u8; 32])] = &[
 ];
 
 impl Params {
-    /// SHA-256 of a canonical encoding of every field but the name (the C
-    /// signer's slh_params_digest, the same bytes).
+    /// SHA-256 of a canonical encoding of every field but the name.
     pub fn digest(&self) -> [u8; 32] {
         let mut h = crate::hash::sha256::Sha256::new();
         h.update(b"SLH set v1");
@@ -276,8 +270,9 @@ impl Params {
             self.wots.len,
             self.wots.w,
             u8::from(self.wots.bulk),
-            self.wots.start,
-            self.wots.stride,
+            // (Two fields since removed: the digests are as reviewed.)
+            0,
+            0,
         ]);
         let [hi, lo] = self.wotsc_sum.to_be_bytes();
         h.update(&[hi, lo, self.wotsc_zero, self.k, self.a, self.sk_len, mode]);
@@ -286,24 +281,14 @@ impl Params {
         out
     }
 
-    /// 0 when the set is admissible: its digest is one of [`ADMISSIBLE`]'s
-    /// (the contents: an exact copy is the same set), else nonzero; `digest`
-    /// gets the set's digest either way. No early exit.
-    pub(crate) fn inadmissible(&self, digest: &mut [u8; 32]) -> u32 {
-        *digest = self.digest();
-        let mut miss = 1u32;
-        for (_, want) in ADMISSIBLE {
-            let d = digest
-                .iter()
-                .zip(want)
-                .fold(0u32, |a, (x, y)| a | u32::from(x ^ y));
-            miss &= u32::from(d != 0);
-        }
+    /// The set's digest if the build admits the set: the digest is one of
+    /// [`ADMISSIBLE`]'s (the contents: an exact copy is the same set).
+    pub(crate) fn admitted(&self) -> Option<[u8; 32]> {
+        let digest = self.digest();
+        let known = ADMISSIBLE.iter().any(|(_, want)| *want == digest);
         #[cfg(slh_test_hooks)]
-        {
-            miss &= test_admitted(digest);
-        }
-        miss
+        let known = known || test_admitted(&digest);
+        known.then_some(digest)
     }
 }
 
@@ -319,7 +304,7 @@ static TEST_COUNT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicU
 pub fn test_admit(p: &Params) {
     use core::sync::atomic::Ordering::SeqCst;
     let dg = p.digest();
-    if test_admitted(&dg) == 0 {
+    if test_admitted(&dg) {
         return;
     }
     // The slot reserved first: tests run in threads, and two admitting at
@@ -334,18 +319,15 @@ pub fn test_admit(p: &Params) {
     }
 }
 
-/// 0 when a test admitted the digest, else 1.
+/// Whether a test admitted the digest.
 #[cfg(slh_test_hooks)]
-fn test_admitted(dg: &[u8; 32]) -> u32 {
+fn test_admitted(dg: &[u8; 32]) -> bool {
     use core::sync::atomic::Ordering::SeqCst;
-    let mut miss = 1u32;
-    for e in TEST_ADMITTED.iter().take(TEST_COUNT.load(SeqCst)) {
-        let d = e.iter().zip(dg.chunks_exact(4)).fold(0u32, |a, (w, c)| {
-            a | (w.load(SeqCst) ^ u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
-        });
-        miss &= u32::from(d != 0);
-    }
-    miss
+    TEST_ADMITTED.iter().take(TEST_COUNT.load(SeqCst)).any(|e| {
+        e.iter()
+            .zip(dg.chunks_exact(4))
+            .all(|(w, c)| w.load(SeqCst) == u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+    })
 }
 
 /// The hash bytes of a stored n: every valid set has n in 16..=MAX_N, so a
@@ -463,8 +445,8 @@ impl Params {
         self.fors_digest_bytes() + tree_bits.div_ceil(8) + usize::from(self.height[0]).div_ceil(8)
     }
 
-    /// Whether the core implements this set and its buffers hold it (the
-    /// C's `slh_params_valid`): n 16..MAX_N; 1..MAX_D layers of height
+    /// Whether the core implements this set and its buffers hold it:
+    /// n 16..MAX_N; 1..MAX_D layers of height
     /// 1..MAX_TREE_H with kept heights 1..height and at most 64 tree-index
     /// bits; WOTS with w 8 or 16, the FIPS 205 chain count for plain WOTS,
     /// and for WOTS+C an encoding that fits n bytes and a reachable target
@@ -531,8 +513,8 @@ impl Params {
         if self.sk_len != 0 && (usize::from(self.sk_len) < n || usize::from(self.sk_len) > MAX_SK) {
             return false;
         }
-        // ZIP 274 needs the Bonsai message hashing (as the C without
-        // SLH_HAVE_BONSAI), n = 20, its 64-byte digest and a 32-bit J.
+        // ZIP 274 needs the Bonsai message hashing, n = 20, its 64-byte
+        // digest and a 32-bit J.
         if self.msg_mode == MsgMode::Zip274
             && (!cfg!(slh_bonsai)
                 || n != 20
@@ -578,8 +560,6 @@ impl Params {
         if max_n != 0 && n > max_n {
             return false;
         }
-        // The SHA-256 sets: their trees are measured on the SHA-2 backends
-        // only (as the C's slh_backend_fits).
         match backend.dedicated_mode() {
             Some(m) => self.msg_mode == m,
             None => self.msg_mode == MsgMode::Default,
@@ -591,16 +571,16 @@ impl Params {
 mod tests {
     use super::*;
 
-    /// Each admissible set's digest is the table's (and the C's).
+    /// Each admissible set's digest is the table's.
     #[test]
     fn digests() {
         for (p, want) in ADMISSIBLE {
             let got = p.digest();
             assert_eq!(&got, want, "{}: digest {:02x?}", p.name, got);
-            assert_eq!(p.inadmissible(&mut [0; 32]), 0, "{}", p.name);
+            assert!(p.admitted().is_some(), "{}", p.name);
         }
         let mut lower = PARAMS_128S;
         lower.k -= 1;
-        assert_ne!(lower.inadmissible(&mut [0; 32]), 0);
+        assert!(lower.admitted().is_none());
     }
 }

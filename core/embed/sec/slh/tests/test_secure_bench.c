@@ -59,17 +59,6 @@ static const struct {
     {"leansphincs160", 17, 3, 6772},
 };
 
-// The signer's RNG: any sequence will do here.
-void rng_fill_buffer(void *buf, size_t len) {
-  static uint32_t x = 0x2545F491u;
-  for (size_t i = 0; i < len; i++) {
-    x ^= x << 13;
-    x ^= x >> 17;
-    x ^= x << 5;
-    ((uint8_t *)buf)[i] = (uint8_t)x;
-  }
-}
-
 // A stepped operation to its end: the steps taken; 0 if it did not begin,
 // its progress did not grow or did not end at the total.
 static uint32_t stepped(uint32_t begin, uint32_t step, uint32_t v, uint32_t p,
@@ -191,11 +180,11 @@ int main(void) {
       ok &= slh_bench_local(SLH_SECURE_OP_VERIFY, v, p, w, need) == 0;
       if (has_verify) {
         ok &= slh_bench_local(SLH_SECURE_OP_LAST_ERROR, v, p, w, need) >> 24 ==
-              (3u << 4 | 15u);
+              (3u << 4 | 14u);
       }
       ok &= slh_bench_local(SLH_SECURE_OP_CHECK, v, p, w, need) == 0;
       ok &= slh_bench_local(SLH_SECURE_OP_LAST_ERROR, v, p, w, need) >> 24 ==
-            (10u << 4 | 13u);
+            (10u << 4 | 12u);
       // A zeroed signature (what a refused signing leaves) and one of all
       // ones do not verify.
       for (int fill = 0; fill < 2; fill++) {

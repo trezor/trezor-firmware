@@ -8,8 +8,8 @@ always ready.
 
 For every instance of the routine in the image (a glue instance each):
 
-- its chain ends against the scheme, for a full key in index order and in
-  shuffled orders, a key of PRF outputs only (0 steps) and a short one;
+- its chain ends against the scheme, for a full key, a key of PRF outputs
+  only (0 steps) and a short one;
 - no word of SK.seed or of a chain value below its end on the stack the
   routine used when it returns (the value is in registers; a spill is the
   compiler's choice, and the routine's frame is wiped after it), nor in a
@@ -22,9 +22,9 @@ the WOTS key through the glue, and no secret word on the stack below the
 backend's WOTS leaf slot when it returns (the slot must not leave SK.seed in
 its registers for the functions it calls to save).
 
-The routine is called by its Rust ABI as the compiler made it: ctx, order
-(pointer, length), tops (pointer; its length on the stack). Exits 1 on a
-wrong chain end or a secret word left.
+The routine is called by its Rust ABI as the compiler made it: ctx, tops
+(pointer, length in words). Exits 1 on a wrong chain end or a secret word
+left.
 """
 
 import hashlib
@@ -173,7 +173,7 @@ class Machine:
         return self.uc.reg_read(UC_ARM_REG_R0)
 
 
-def chains_spec(seed, sk, prf_aw, chain_aw, order, steps):
+def chains_spec(seed, sk, prf_aw, chain_aw, chains, steps):
     """The routine's specification: the chain ends by index, and the secret
     words it handles on the way (SK.seed and every chain value below its
     end: as little-endian words, as the engine returns them, and as the
@@ -200,7 +200,7 @@ def chains_spec(seed, sk, prf_aw, chain_aw, order, steps):
     value = struct.pack("<4I", *sk)
     note(value)
     tops = {}
-    for i in order:
+    for i in range(chains):
         v = digest(prf_aw, i, 0, value)
         for h in range(steps):
             note(v)
@@ -245,25 +245,19 @@ def routine(m, name, addr):
     rng = random.Random(1)
     ok = True
     print(f"{name} at {addr:#x}")
-    for trial, (chains, steps) in enumerate(
-        ((35, 15), (35, 15), (35, 15), (5, 0), (7, 3))
-    ):
+    for trial, (chains, steps) in enumerate(((35, 15), (35, 15), (5, 0), (7, 3))):
         seed, sk, prf_aw, chain_aw = (
             [rng.getrandbits(32) for _ in range(n)] for n in (4, 4, 6, 6)
         )
-        order = list(range(chains))
-        if trial:
-            rng.shuffle(order)
         tops_at = RAM + 0x200
         m.uc.mem_write(
             RAM, struct.pack("<22I", *seed, *sk, *prf_aw, *chain_aw, chains, steps)
         )
-        m.uc.mem_write(RAM + 0x100, bytes(order))
         m.uc.mem_write(tops_at, bytes(16 * 40))
         m.events.clear()
         start = m.insns
-        m.call(addr, (RAM, RAM + 0x100, chains, tops_at), (4 * chains,))
-        want, secrets = chains_spec(seed, sk, prf_aw, chain_aw, order, steps)
+        m.call(addr, (RAM, tops_at, 4 * chains))
+        want, secrets = chains_spec(seed, sk, prf_aw, chain_aw, chains, steps)
         got = bytes(m.uc.mem_read(tops_at, 16 * chains))
         right = all(got[16 * i : 16 * i + 16] == want[i] for i in range(chains))
         digests = sum(1 for kind, _ in m.events if kind == "dcal")
@@ -271,7 +265,7 @@ def routine(m, name, addr):
         good = right and digests == chains * (steps + 1) and not stack and not regs
         ok &= good
         print(
-            f"  {chains} chains of {steps} steps, {'shuffled' if trial else 'index'} order:"
+            f"  {chains} chains of {steps} steps:"
             f" {'ok' if right else 'WRONG CHAIN ENDS'}; {digests} digests,"
             f" {(m.insns - start) / max(1, digests):.1f} instructions each;"
             f" stack {m.entry_sp - m.min_sp} B, secret words left: {len(stack)}"

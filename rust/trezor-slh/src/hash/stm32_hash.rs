@@ -1,6 +1,5 @@
-//! SLH-DSA-SHA2 on the STM32U5 HASH peripheral (the C's sha2-hw-reseed,
-//! `stm32u5/slh_hash_sha2_hw.c`), over a register-access trait the firmware
-//! implements with volatile MMIO; this module stays safe.
+//! SLH-DSA-SHA2 on the STM32U5 HASH peripheral, over a register-access
+//! trait the firmware implements with volatile MMIO; this module stays safe.
 //!
 //! The peripheral cannot load a midstate, so each digest re-sends the
 //! 64-byte seed block (PK.seed, zero padded), as ST documents its use. It
@@ -8,8 +7,6 @@
 //! chain, WOTS-key, FORS-leaf and FORS-tree slots; `small`: the same without
 //! the FORS-tree walk (the core walks FORS trees through the FORS-leaf
 //! slot).
-//!
-//! The C's cost-model counters (slh_prim_calls) are not kept.
 
 #[cfg(slh_hw_fors_tree)]
 use super::TreeOut;
@@ -25,8 +22,7 @@ pub trait HashRegs {
     fn read(&self, offset: usize) -> u32;
     /// Writes the register at `offset`.
     fn write(&self, offset: usize, value: u32);
-    /// Enables the peripheral's clock (the C's `hw_clock_enable`, once per
-    /// key).
+    /// Enables the peripheral's clock (once per key).
     fn clock_enable(&self) {}
 }
 
@@ -51,9 +47,9 @@ pub mod reg {
 const CR_INIT: u32 = 1 << 2;
 const CR_DATATYPE_POS: u32 = 4;
 const CR_ALGO_POS: u32 = 17;
-/// CR: SHA-256 (ALGO 0b11), byte data (DATATYPE 0b10), hash mode, as the
-/// C's HASH_CR_ALGO_0 | HASH_CR_ALGO_1 | HASH_CR_DATATYPE_1 (CMSIS: ALGO_0
-/// is bit 17; its comment's 0x80 is the older series' position).
+/// CR: SHA-256 (ALGO 0b11), byte data (DATATYPE 0b10), hash mode: CMSIS's
+/// HASH_CR_ALGO_0 | HASH_CR_ALGO_1 | HASH_CR_DATATYPE_1 (ALGO_0 is bit 17;
+/// its comment's 0x80 is the older series' position).
 const CR_SHA256_BYTES: u32 = (0b11 << CR_ALGO_POS) | (0b10 << CR_DATATYPE_POS);
 const STR_DCAL: u32 = 1 << 8;
 /// SR: room for a block in the input FIFO.
@@ -63,13 +59,12 @@ pub const SR_DCIS: u32 = 1 << 1;
 /// SR: a block in progress.
 pub const SR_BUSY: u32 = 1 << 3;
 
-/// Polls of a flag before the engine counts as stopped (the C's
-/// `WAIT_POLLS`): a digest takes tens of cycles.
+/// Polls of a flag before the engine counts as stopped: a digest takes tens
+/// of cycles.
 const WAIT_POLLS: u32 = 1_000_000;
 
-/// A stopped engine: the device stops (a panic in secmon reboots), as the
-/// C's `wait_stuck` calls `error_shutdown`. Not a refusal: the step's
-/// digests would be garbage, compared and counted.
+/// A stopped engine: the device stops (a panic in secmon reboots). Not a
+/// refusal: the step's digests would be garbage.
 #[cold]
 #[inline(never)]
 fn stuck() -> ! {
@@ -144,8 +139,8 @@ impl<R: HashRegs> Stm32Hash<R> {
     }
 
     /// A flag set within `WAIT_POLLS` reads, or the engine stopped (a clock
-    /// or a fault): the device stops as the C's does (`wait_stuck`, hardening.md
-    /// H10), instead of hanging in the signer with the session open.
+    /// or a fault): the device stops, instead of hanging in the signer with
+    /// the session open.
     #[inline(always)]
     fn wait(&self, flag: u32) {
         let mut polls = 0u32;
@@ -317,7 +312,7 @@ impl<R: HashRegs> Stm32Hash<R> {
 
     #[inline(never)]
     fn chain_n(&self, seed: &[u32; NW], d: &mut [u32; NW], aw: &[u32; 6], start: u32, steps: u32) {
-        // v ends as *d: no copy left to wipe (the C keeps it in registers).
+        // v ends as *d: no copy left to wipe.
         let mut v = *d;
         for h in start..start + steps {
             self.digest(seed, aw, h, &mut v);
@@ -400,8 +395,8 @@ impl<R: HashRegs> Stm32Hash<R> {
 
     /// A WOTS key's chains in one routine. ctx: the words of PK.seed (NW),
     /// SK.seed (NW), the PRF ADRSc (6) and the chain ADRSc (6), the chain
-    /// count (not read here: `order` carries it) and the steps of a chain
-    /// (w - 1). For each i of `order`: v = PRF(SK.seed) at the PRF ADRSc
+    /// count and the steps of a chain (w - 1). For each chain i, in index
+    /// order: v = PRF(SK.seed) at the PRF ADRSc
     /// with word 2 = i, then the steps of F at the chain ADRSc with word
     /// 2 = i and hash address 0, 1, ..; v into tops at i times n's words.
     ///
@@ -415,8 +410,8 @@ impl<R: HashRegs> Stm32Hash<R> {
     /// tells the last step. (ctx's other ADRSc bytes change too: word 2's
     /// top bytes and the hash addresses are set, not kept.)
     ///
-    /// Stops (a panic): an index of `order` outside `tops`, before its chain
-    /// is computed; 256 steps or more (w is a byte).
+    /// Stops (a panic): `tops` shorter than the chains' ends, before the
+    /// chain is computed; 256 steps or more (w is a byte).
     ///
     /// Secrets: SK.seed is read from ctx, which the caller wipes. The chain
     /// values are in registers and end as the chain end, which is public;
@@ -428,7 +423,7 @@ impl<R: HashRegs> Stm32Hash<R> {
     /// build for size the outliner cuts calls into the digest.
     #[inline(never)]
     #[cfg_attr(target_os = "none", optimize(speed))]
-    fn wots_chains_run(&self, ctx: &mut [u32; CTX], order: &[u8], tops: &mut [u32]) {
+    fn wots_chains_run(&self, ctx: &mut [u32; CTX], tops: &mut [u32]) {
         /// ctx: the PRF and chain ADRSc.
         const PRF: usize = 2 * NW;
         const CHAIN: usize = PRF + 6;
@@ -439,7 +434,7 @@ impl<R: HashRegs> Stm32Hash<R> {
         fn start<const A: usize>(c: &[u32; CTX]) -> ([u32; NW], u32) {
             (core::array::from_fn(|i| c[i]), c[A])
         }
-        let steps = ctx[CTX - 1];
+        let (len, steps) = (ctx[CTX - 2] as usize, ctx[CTX - 1]);
         let nw = NW;
         assert!(steps < 256);
         // Word 2 (the chain, one byte) is ADRSc bytes 14..17, the hash
@@ -448,8 +443,7 @@ impl<R: HashRegs> Stm32Hash<R> {
         ctx[PRF + 3] &= 0xffff;
         ctx[PRF + 5] = 0;
         ctx[CHAIN + 3] &= 0xffff;
-        for &i in order {
-            let i = usize::from(i);
+        for i in 0..len {
             let top = &mut tops[nw * i..nw * i + nw];
             // Chain i, hash address 0; the first step's count.
             ctx[PRF + 4] = (i as u32) << 8;
@@ -486,19 +480,19 @@ impl<R: HashRegs> Stm32Hash<R> {
     /// its place and larger than its own (which holds a few pointers and
     /// counts, and whatever the compiler spilled of the value).
     #[inline(never)]
-    fn wots_chains(&self, ctx: &mut [u32; CTX], order: &[u8], tops: &mut [u32]) {
+    fn wots_chains(&self, ctx: &mut [u32; CTX], tops: &mut [u32]) {
         #[inline(never)]
         fn wipe_frame() {
             // black_box: the zeros are written.
             core::hint::black_box([0u32; 40]);
         }
-        self.wots_chains_run(ctx, order, tops);
+        self.wots_chains_run(ctx, tops);
         wipe_frame();
     }
 
     /// F(PRF(SK.seed)) at FORS index idx.
     #[inline(never)]
-    #[allow(clippy::too_many_arguments)] // the words, as the C passes them
+    #[allow(clippy::too_many_arguments)] // the words
     fn fors_leaf_n(
         &self,
         seed: &[u32; NW],
@@ -518,7 +512,7 @@ impl<R: HashRegs> Stm32Hash<R> {
     /// H of left || right.
     #[cfg(slh_hw_fors_tree)]
     #[inline(never)]
-    #[allow(clippy::too_many_arguments)] // the words, as the C passes them
+    #[allow(clippy::too_many_arguments)] // the words
     fn h_n(
         &self,
         seed: &[u32; NW],
@@ -794,13 +788,6 @@ impl<R: HashRegs> Backend for Stm32Hash<R> {
         a.set_word(1, keypair);
         let seed = seed_words(hc);
         let mut tops = [0u32; TOPS_LEN * NW];
-        // The chains in p's order, each end at its index.
-        let mut order = [0u8; TOPS_LEN];
-        let mut i = p.first();
-        for o in order[..len].iter_mut() {
-            *o = i as u8;
-            i = p.next(i);
-        }
         let mut ctx = [0u32; CTX];
         ctx[..NW].copy_from_slice(&seed);
         sk_words_to(hc, &mut ctx[NW..2 * NW]);
@@ -808,13 +795,12 @@ impl<R: HashRegs> Backend for Stm32Hash<R> {
         ctx[2 * NW + 6..2 * NW + 12].copy_from_slice(&adrs_words(&a));
         ctx[CTX - 2] = len as u32;
         ctx[CTX - 1] = u32::from(p.w) - 1;
-        self.wots_chains(&mut ctx, &order[..len], &mut tops[..len * nw]);
+        self.wots_chains(&mut ctx, &mut tops[..len * nw]);
         wipe_words(&mut ctx);
         let mut d = [0u32; NW];
         self.hash_long(&seed, &adrs_words(&pk), &tops[..len * nw], &mut d[..nw]);
         store(out, &d);
-        // tops: the chain ends, public (they hash to the leaf); not wiped, as
-        // the C's.
+        // tops: the chain ends, public (they hash to the leaf); not wiped.
         true
     }
 
@@ -912,8 +898,8 @@ impl<R: HashRegs> Backend for Stm32Hash<R> {
     }
 }
 
-/// A host model of the engine behind [`HashRegs`] (as the C tests'
-/// slh_hw_mock.h): it hashes the bytes written, honours NBLW and the
+/// A host model of the engine behind [`HashRegs`]: it hashes the bytes
+/// written, honours NBLW and the
 /// context save and restore, and panics where the real engine would
 /// deadlock (waiting for DINIS with a full block queued and no next word).
 #[cfg(any(test, slh_test_hooks, feature = "hw-model"))]
@@ -1086,12 +1072,12 @@ mod tests {
     }
 
     /// The specification of [`super::Stm32Hash::wots_chains`], straight
-    /// from the scheme: for each i of `order`, the SHA-256 chain of
+    /// from the scheme: for each chain i, the SHA-256 chain of
     /// PRF(SK.seed) at the PRF ADRSc with word 2 = i and hash address 0,
     /// then the steps of F at the chain ADRSc with word 2 = i and hash
     /// address 0, 1, ..; its end into tops at i times nw words. nw: n in
     /// words. Returns the digests.
-    fn chains_spec(ctx: &[u32; CTX], order: &[u8], tops: &mut [u32], nw: usize) -> u32 {
+    fn chains_spec(ctx: &[u32; CTX], tops: &mut [u32], nw: usize) -> u32 {
         use crate::hash::sha256::Sha256;
         let n = 4 * nw;
         let mut digests = 0;
@@ -1114,8 +1100,7 @@ mod tests {
             v.copy_from_slice(&Sha256::digest(&m[..64 + 22 + n])[..n]);
             digests += 1;
         };
-        for &i in order {
-            let i = u32::from(i);
+        for i in 0..ctx[CTX - 2] {
             let mut v = [0u8; 20];
             let v = &mut v[..n];
             for (c, w) in v.chunks_exact_mut(4).zip(&ctx[NW..2 * NW]) {
@@ -1135,7 +1120,7 @@ mod tests {
 
     /// The WOTS-key routine on the engine model against its specification:
     /// any words (the hash address and word 2's top bytes of the ADRSc
-    /// given are not kept), shuffled orders, any step count, short keys.
+    /// given are not kept), any step count, short keys.
     #[test]
     fn wots_chains_as_specified() {
         use super::{Stm32Hash, model::EngineModel};
@@ -1156,17 +1141,10 @@ mod tests {
             }
             ctx[CTX - 2] = len as u32;
             ctx[CTX - 1] = steps;
-            let mut order = [0u8; TOPS_LEN];
-            for (i, o) in order.iter_mut().enumerate() {
-                *o = i as u8;
-            }
-            for i in (1..len).rev() {
-                order.swap(i, rnd() as usize % (i + 1));
-            }
             let mut c1 = ctx;
             let (mut t1, mut t2) = ([0u32; TOPS_LEN * NW], [0u32; TOPS_LEN * NW]);
-            hw.wots_chains(&mut c1, &order[..len], &mut t1[..nw * len]);
-            let digests = chains_spec(&ctx, &order[..len], &mut t2[..nw * len], nw);
+            hw.wots_chains(&mut c1, &mut t1[..nw * len]);
+            let digests = chains_spec(&ctx, &mut t2[..nw * len], nw);
             assert_eq!(t1, t2, "{len} chains of {steps} steps");
             assert_eq!(digests, len as u32 * (steps + 1));
             assert_eq!(hw.regs().digests(), digests);
@@ -1179,16 +1157,16 @@ mod tests {
         }
     }
 
-    /// An index outside `tops` stops the routine.
+    /// More chains than `tops` holds stops the routine.
     #[test]
     #[should_panic]
-    fn wots_chains_index_outside_tops() {
+    fn wots_chains_outside_tops() {
         use super::{Stm32Hash, model::EngineModel};
         let hw = Stm32Hash::new(EngineModel::new());
         let mut ctx = [7u32; CTX];
-        ctx[CTX - 1] = 15;
-        let mut tops = [0u32; 8];
-        hw.wots_chains(&mut ctx, &[1, 2], &mut tops);
+        (ctx[CTX - 2], ctx[CTX - 1]) = (3, 15);
+        let mut tops = [0u32; 2 * NW];
+        hw.wots_chains(&mut ctx, &mut tops);
     }
 
     /// Before its chain: the chains before it are computed, no digest
@@ -1200,15 +1178,15 @@ mod tests {
         use std::panic::{AssertUnwindSafe, catch_unwind};
         let hw = Stm32Hash::new(EngineModel::new());
         let mut ctx = [7u32; CTX];
-        ctx[CTX - 1] = 15;
-        let mut tops = [0u32; 8];
+        (ctx[CTX - 2], ctx[CTX - 1]) = (3, 15);
+        let mut tops = [0u32; 2 * NW];
         let r = catch_unwind(AssertUnwindSafe(|| {
-            hw.wots_chains(&mut ctx, &[1, 2, 0], &mut tops);
+            hw.wots_chains(&mut ctx, &mut tops);
         }));
         assert!(r.is_err());
-        assert_eq!(hw.regs().digests(), 16);
-        assert_eq!(tops[..4], [0; 4]);
-        assert_ne!(tops[4..], [0; 4]);
+        assert_eq!(hw.regs().digests(), 32);
+        assert_ne!(tops[..NW], [0; NW]);
+        assert_ne!(tops[NW..], [0; NW]);
     }
 
     /// More steps than a byte's w has: refused.
@@ -1218,8 +1196,8 @@ mod tests {
         use super::{Stm32Hash, model::EngineModel};
         let hw = Stm32Hash::new(EngineModel::new());
         let mut ctx = [7u32; CTX];
-        ctx[CTX - 1] = 256;
-        let mut tops = [0u32; 4];
-        hw.wots_chains(&mut ctx, &[0], &mut tops);
+        (ctx[CTX - 2], ctx[CTX - 1]) = (1, 256);
+        let mut tops = [0u32; NW];
+        hw.wots_chains(&mut ctx, &mut tops);
     }
 }

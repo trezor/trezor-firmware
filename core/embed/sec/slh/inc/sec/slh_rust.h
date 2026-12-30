@@ -22,7 +22,7 @@
 // The Rust SLH signer (rust/trezor-slh) in this world, behind the benchmark
 // dispatcher (sec/src/slh_rust.rs). Its caller is trusted: a pointer is
 // valid for its length and not NULL, but where noted (a cache: none;
-// opt_rand: deterministic; an abort's signature: none to wipe). Variants
+// opt_rand: deterministic). Variants
 // and sets are the slh_secure_variant and slh_secure_params ids. A key is
 // the signer's own (trezor_slh::Key) in SLH_RUST_KEY_MAX bytes of the
 // caller's: SK.seed and SK.prf in key_sk bytes each, then PK.seed and
@@ -31,10 +31,10 @@
 // PK.seed || PK.root.
 //
 // An int32_t result is above 0 when done (1, a length or a progress), else
-// the refusal: minus its reason (1..11, trezor_slh::Error in order:
+// the refusal: minus its reason (1..10, trezor_slh::Error in order:
 // InvalidParams, BackendMismatch, Unsupported, BadLength, BufferTooSmall,
-// Grinding, RootMismatch, Fault, Locked, NotRedundant, Inactive), or 0 with
-// none to give. Other results are 0 on failure.
+// Grinding, RootMismatch, Fault, NotRedundant, Inactive), or 0 with none to
+// give. Other results are 0 on failure.
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -85,11 +85,10 @@ typedef struct {
 // stat, stat_add: the HASH backend's counters with SLH_RUST_HW_STATS=1
 // (slh_rust.rs, stats): 0 operation cycles, 1 digests, 2/3 thash
 // cycles/calls, 4/5 T stream, 6/7 chain slot, 8/9 WOTS leaf, 10/11 FORS
-// leaf, 12/13 FORS tree, 14 SR polls, 15 RNG cycles; stat(0xff) resets.
+// leaf, 12/13 FORS tree, 14 SR polls; stat(0xff) resets.
 // kat: F, H, PRF, T35, chain and WOTS leaf of fixed inputs into out[op]; n.
 // keygen: the key of seed, the top cache filled (cache NULL: none); 1.
-// sign: mode 0 fast (one pass), 1 redundant, 2 verified; the signature's
-// length.
+// sign: mode 0 fast (one pass), 1 redundant; the signature's length.
 // sign_begin, _step, _finish, _abort: signing in steps (steps: 1 all of
 // FORS in the first step, 2 redundant): the total progress, the progress
 // done after a step, the signature's length at the end (0: unfinished).
@@ -115,7 +114,7 @@ typedef struct {
     (const uint8_t *msg, size_t msg_len, const uint8_t *cache,             \
      size_t cache_len, uint8_t *sig, size_t sig_len))                      \
   F(int32_t, sign_finish, (uint8_t *sig, size_t sig_len))                  \
-  F(void, sign_abort, (uint8_t *sig, size_t sig_len))
+  F(void, sign_abort, (void))
 
 #define SLH_RUST_ENTRIES_FULL(F)                                              \
   F(uint32_t, stat, (uint32_t i))                                             \
@@ -153,8 +152,8 @@ typedef struct {
 // makes it of the results): bits 28..31 the operation (1 keygen, 2 sign,
 // 3 verify, 4..6 sign begin, step, finish, 7..9 keygen begin, step, finish,
 // 10 check, 11 hash-level known answers, 12 official vectors), 24..27 the
-// reason (1..11 as above; 0 refused before signing, 12 unfinished, 13
-// signature differs, 14 PK.root differs, 15 rejected / differs), 12..23 the
+// reason (1..10 as above; 0 refused before signing, 11 unfinished, 12
+// signature differs, 13 PK.root differs, 14 rejected / differs), 12..23 the
 // step (stepped: steps run; known answers: the operation), 0..11 the
 // progress then, per mille. 0: none.
 

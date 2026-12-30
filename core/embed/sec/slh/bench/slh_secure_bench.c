@@ -360,7 +360,7 @@ static uint32_t g_kg_done, g_kg_total;
 #endif
 
 static void end_sessions(void) {
-  if (g_steps_id != 0) slh_rust_sign_abort(NULL, 0);
+  if (g_steps_id != 0) slh_rust_sign_abort();
 #if !SLH_RUST_MIN
   if (g_keygen_id != 0) slh_rust_keygen_abort();
 #endif
@@ -383,7 +383,7 @@ static uint32_t kat(const slh_rust_set *set, uint32_t variant) {
       for (int op = 0; op < 6; op++) {
         // The first that differs: F, H, PRF, T, chain, WOTS leaf.
         if (memcmp(out[op], slh_bench_vectors[i].out[op], n) != 0) {
-          note(11, 15, (uint32_t)op, 0, 0);
+          note(11, 14, (uint32_t)op, 0, 0);
           return 0;
         }
       }
@@ -403,7 +403,7 @@ static uint32_t verify(const slh_rust_set *set, const uint8_t *pk,
                        const uint8_t *msg, size_t msg_len, const uint8_t *sig,
                        size_t sig_len) {
   uint32_t ok = slh_rust_verify(set, pk, msg, msg_len, sig, sig_len);
-  if (!ok) note(3, 15, 0, 0, 0);
+  if (!ok) note(3, 14, 0, 0, 0);
   return ok;
 }
 
@@ -610,7 +610,7 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
         const known_answer *ka =
             &known_answers[variant_family[variant]][params];
         bool root = memcmp(work + key_bytes(&z) - z.n, ka->pk_root, z.n) == 0;
-        note(10, root ? 13 : 14, 0, 0, 0);
+        note(10, root ? 12 : 13, 0, 0, 0);
       }
       break;
 
@@ -640,8 +640,8 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
           ok = g_done = (uint32_t)r;
         } else {
           // The progress before the step; a session that is not active has
-          // none (reason 11).
-          bool at = r != -11;
+          // none (reason 10).
+          bool at = r != -10;
           note(5, -r, step, at ? g_done : 0, at ? g_total : 0);
           g_steps_id = 0;
         }
@@ -652,7 +652,7 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
       if (g_steps_id == id) {
         r = slh_rust_sign_finish(sig, sig_len);
         if (r == 0) {  // unfinished
-          note(6, 12, g_steps, g_done, g_total);
+          note(6, 11, g_steps, g_done, g_total);
         } else if (r < 0) {
           note(6, -r, g_steps, 0, 0);
         }
@@ -703,7 +703,7 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
 
     case SLH_SECURE_OP_OFFICIAL:
       ok = official(&z, set, variant, params, work, work_len);
-      if (!ok) note(12, 15, 0, 0, 0);
+      if (!ok) note(12, 14, 0, 0, 0);
       break;
 #else
     // The production-shaped glue has no keygen in steps (its finish ends
@@ -714,7 +714,7 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
       break;
 
     case SLH_SECURE_OP_OFFICIAL:
-      note(12, 15, 0, 0, 0);
+      note(12, 14, 0, 0, 0);
       break;
 #endif
 

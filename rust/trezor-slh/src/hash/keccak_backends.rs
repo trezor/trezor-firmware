@@ -36,8 +36,8 @@ impl Backend for KeccakC {
     }
     #[inline]
     fn thash(&self, hc: &HashCtx, out: &mut [u8], adrs: &Adrs, input: &[u8]) {
-        // leanSPHINCS-160's one-block hashes on the C's Thumb-2
-        // Keccak (the C signer's path, slh_hash_keccak.c).
+        // leanSPHINCS-160's one-block hashes on the image's Thumb-2
+        // Keccak (sec/slh/slh_keccak.c).
         #[cfg(slh_keccak_bi)]
         if trezor_slh_ffi::keccak_bi_thash_20(out, hc.pk_seed(), adrs.bytes(), input) {
             return;

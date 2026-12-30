@@ -1,5 +1,5 @@
 //! Bonsai, ZIP 274 (zcash/zips zip-0274.md; reference valargroup/bonsai,
-//! ZPQ-B2SB-160; `slh_bonsai.c`) on the shared core: key derivation from
+//! ZPQ-B2SB-160) on the shared core: key derivation from
 //! the 40-byte secret K and the public seed S, the message with its context
 //! (M'), and signing and verification by
 //! [`PARAMS_BONSAI`] (regular key) or
@@ -149,5 +149,5 @@ pub fn verify(pk: &[u8], msg: &[u8], ctx: &[u8], sig: &[u8]) -> bool {
         return false;
     };
     let b = fixed_backend!(Blake2);
-    crate::core::verify(&PARAMS_BONSAI, b, &pk[..N], &pk[N..], framed, sig)
+    crate::verifier::verify(&PARAMS_BONSAI, b, &pk[..N], &pk[N..], framed, sig)
 }

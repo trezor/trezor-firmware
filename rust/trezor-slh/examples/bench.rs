@@ -3,22 +3,12 @@
 
 use std::hint::black_box;
 use std::time::{Duration, Instant};
-use trezor_slh::{Backend, PARAMS_128S, Platform, Sha2, Shake, SignSession, State, Step, Steps};
+use trezor_slh::{Backend, PARAMS_128S, Platform, Sha2, Shake, SignSession, Step, Steps};
 
-/// The benchmark's platform: xorshift (not a real RNG).
-struct Rng(u32, State);
+/// The benchmark's platform: no memory-error flags.
+struct Plat;
 
-impl Platform for Rng {
-    fn rand32(&mut self) -> u32 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 17;
-        self.0 ^= self.0 << 5;
-        self.0
-    }
-    fn state(&mut self) -> &mut State {
-        &mut self.1
-    }
-}
+impl Platform for Plat {}
 
 fn ms(d: Duration, i: u32) -> f64 {
     d.as_secs_f64() * 1e3 / f64::from(i)
@@ -29,7 +19,7 @@ fn bench(b: &'static dyn Backend, name: &str, iters: u32) {
     let seed: Vec<u8> = (0..48).map(|i| (i * 17 + 3) as u8).collect();
     let msg = [0x42u8; 32];
     let mut sig = vec![0u8; p.sig_bytes()];
-    let mut plat = Rng(0x9E37_79B9, State::new());
+    let mut plat = Plat;
     // Through the concrete type in the fast build (monomorphized), as a
     // caller would.
     macro_rules! run {
@@ -118,7 +108,7 @@ fn per<T>(iters: u32, mut f: impl FnMut() -> T) -> f64 {
 }
 
 /// The schemes: keygen (with the top cache), fast and redundant signing
-/// (from the cache), as rust_xcheck.c's bench.
+/// (from the cache).
 #[allow(unused_variables, unused_mut)]
 fn schemes(iters: u32) {
     use trezor_slh::SignMode::{Fast, Redundant};
@@ -126,7 +116,7 @@ fn schemes(iters: u32) {
     let msg = [0x42u8; 40];
     let mut sig = vec![0u8; 8192];
     let mut cache = vec![0u8; 1 << 21];
-    let mut plat = Rng(0x9E37_79B9, State::new());
+    let mut plat = Plat;
     let row = |name: &str, k: f64, s: f64, r: f64| {
         println!("Rust {name:<8} keygen {k:8.2} ms  sign {s:8.2} ms  redundant {r:8.2} ms");
     };

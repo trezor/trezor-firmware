@@ -1,6 +1,7 @@
 //! Signing in steps: every mode releases the one-call signature (and so
-//! the C's, tests/xcheck.rs), progress grows to its total, stepped keygen
-//! is keygen, sessions refuse what they must; the shuffled layer orders.
+//! the recorded known answers', tests/xcheck.rs), progress grows to its
+//! total, stepped keygen is keygen, sessions refuse what they must; the
+//! memory check's windows.
 
 mod common;
 use common::{Mock, sign1, stepped};
@@ -11,7 +12,7 @@ use trezor_slh::{
 
 /// A small pruned WOTS+C set with bulk secrets.
 fn tiny(bulk: bool) -> Params {
-    // The test's own set (hardening.md H24).
+    // The test's own set, admitted.
     let p = tiny_set(bulk);
     trezor_slh::test_admit(&p);
     p
@@ -32,8 +33,6 @@ fn tiny_set(bulk: bool) -> Params {
             len: 32,
             w: 16,
             bulk,
-            start: 0,
-            stride: 0,
         },
         wotsc_sum: 240,
         wotsc_zero: 0,
@@ -111,12 +110,10 @@ fn modes(p: &Params, b: &dyn Backend, with_cache: bool) {
             b.name()
         );
     }
-    for m in [SignMode::Redundant, SignMode::Verified, SignMode::Fast] {
+    for m in [SignMode::Redundant, SignMode::Fast] {
         sig.fill(0x55);
         let r = trezor_slh::sign_checked(p, b, &mut *plat, m, &key, msg, opt, tc, &mut sig);
-        let refused = (m == SignMode::Redundant && !config::HAVE_REDUNDANT)
-            || (m == SignMode::Verified && !config::HAVE_VERIFY);
-        if refused {
+        if m == SignMode::Redundant && !config::HAVE_REDUNDANT {
             assert_eq!(r, Err(Error::Unsupported));
         } else if config::REQUIRE_REDUNDANT && m != SignMode::Redundant {
             assert_eq!(r, Err(Error::NotRedundant));
@@ -125,7 +122,6 @@ fn modes(p: &Params, b: &dyn Backend, with_cache: bool) {
             assert!(sig == good, "{} {m:?}", p.name);
         }
     }
-    assert_eq!(plat.state.fault_count(), 0);
 }
 
 #[test]
@@ -210,7 +206,7 @@ fn session_refusals() {
     let mut plat = Mock::new();
     let mut s = SignSession::new(p, b);
     // An unknown mode is refused (first as not redundant where only
-    // redundant signing is built, as the C checks in that order).
+    // redundant signing is allowed).
     let want = if config::REQUIRE_REDUNDANT {
         Error::NotRedundant
     } else {
@@ -230,7 +226,7 @@ fn session_refusals() {
     s.begin(&mut *plat, &key, msg, None, None, &mut sig, mode)
         .unwrap();
     assert_eq!(s.step(&mut *plat, msg, &mut sig), Ok(Step::More));
-    s.abort(&mut *plat, &mut sig);
+    s.abort(&mut *plat);
     assert!(!s.is_active());
     assert_eq!(s.progress(), (0, 0));
     assert_eq!(s.step(&mut *plat, msg, &mut sig), Err(Error::Inactive));
@@ -244,91 +240,101 @@ fn session_refusals() {
         Err(Error::BufferTooSmall)
     );
     assert!(!s.is_active());
-    if !config::COUNT_REFUSALS {
-        assert_eq!(plat.state.fault_count(), 0);
-    }
+    // A set the key was not made for is refused: the key is bound to its
+    // set at key generation.
+    let other = tiny(false);
+    let mut s = SignSession::new(&other, b);
+    let mut sig = vec![0u8; other.sig_bytes().max(p.sig_bytes())];
+    assert_eq!(
+        s.begin(&mut *plat, &key, msg, None, None, &mut sig, mode),
+        Err(Error::Fault)
+    );
+    assert!(!s.is_active());
+    // A set the build does not admit is refused too.
+    let mut unknown = tiny_set(false);
+    unknown.k = 6;
+    let mut s = SignSession::new(&unknown, b);
+    assert_eq!(
+        s.begin(&mut *plat, &key, msg, None, None, &mut sig, mode),
+        Err(Error::Fault)
+    );
 }
 
-/// The layer trees as signing builds them: the first tree's leaves a fresh
-/// permutation, not in index order, another for the next signature; each
-/// leaf's chains in a cyclic order with a stride coprime to len.
-#[test]
-fn layer_orders() {
-    if !config::SHUFFLE_LEAVES && !config::SHUFFLE_CHAINS {
-        return;
-    }
-    let p = &PARAMS_128S;
-    let key = trezor_slh::keygen(p, &Sha2, &seed(p), None).unwrap();
-    let mut sig = vec![0u8; p.sig_bytes()];
-    let leaves = 1usize << p.live[0];
-    let len = u32::from(p.wots.len);
-    let mut plat = Mock::new();
-    let mut first = [vec![], vec![]];
-    for run in &mut first {
-        plat.state.hooks.leaf_n = 0;
-        sign1(
-            p,
-            &Sha2,
-            &mut plat,
-            &key,
-            b"layer order",
-            None,
-            None,
-            &mut sig,
-        )
-        .unwrap();
-        assert!(plat.state.hooks.leaf_n >= leaves);
-        let mut seen = vec![false; leaves];
-        let (mut in_place, mut plain_chains) = (0, 0);
-        for i in 0..leaves {
-            let e = plat.state.hooks.leaf_log[i];
-            let (idx, start, stride) = ((e & 0xffff) as usize, (e >> 16) & 0xff, e >> 24);
-            assert!(idx < leaves && !seen[idx]);
-            seen[idx] = true;
-            run.push(idx);
-            in_place += usize::from(idx == i);
-            if config::SHUFFLE_CHAINS {
-                let (mut a, mut b) = (stride, len);
-                while b != 0 {
-                    (a, b) = (b, a % b);
-                }
-                assert!(start < len && (1..len).contains(&stride) && a == 1);
-                plain_chains += usize::from(start == 0 && stride == 1);
-            }
-        }
-        if config::SHUFFLE_LEAVES {
-            assert!(in_place < leaves / 8);
-        }
-        if config::SHUFFLE_CHAINS {
-            assert!(plain_chains < leaves / 8);
-        }
-    }
-    if config::SHUFFLE_LEAVES {
-        assert_ne!(first[0], first[1]);
-    }
-}
-
-/// The memory check (hardening.md, H5): each operation of a session is a window
-/// whose errors the session keeps. An error in a middle step's window
-/// refuses the signature and counts, even with a one-shot signature (whose
-/// windows clear the flags) run between the steps; flags raised between
-/// the operations are not the signer's and change nothing; no window is
-/// left open.
+/// The memory check: each operation of a session (begin, every step) is a
+/// window of the platform's memory-error flags. An error in any window
+/// refuses the signature there: the buffer zeroed, the session ended, no
+/// window left open. Flags raised between the operations are not the
+/// signer's and change nothing. So is a one-call signature refused.
 #[test]
 fn memory_windows() {
-    if !config::MEMORY_CHECK || !config::HAVE_REDUNDANT {
+    if !config::MEMORY_CHECK {
         return;
     }
     let p = &tiny(false);
     let b: &dyn Backend = &Sha2;
     let key = trezor_slh::keygen(p, b, &seed(p), None).unwrap();
     let msg = b"m";
-    let run = |at: Option<u32>, between: bool, one_shot: bool| -> (usize, u32, bool) {
+    let modes: &[Steps] = match (config::HAVE_REDUNDANT, config::REQUIRE_REDUNDANT) {
+        (true, true) => &[Steps::REDUNDANT],
+        (true, false) => &[Steps::REDUNDANT, Steps::FORS_TREES],
+        _ => &[Steps::FORS_TREES],
+    };
+    for &mode in modes {
+        // The windows of a good signature: begin's and one per step.
+        let mut plat = Mock::new();
+        let mut good = vec![0u8; p.sig_bytes()];
+        let r = stepped(
+            p,
+            b,
+            &mut plat,
+            &key,
+            msg,
+            None,
+            None,
+            &mut good,
+            mode,
+            |_, _, _| {},
+        );
+        assert_eq!((r.last, r.len), (Ok(Step::Done), p.sig_bytes()));
+        let windows = plat.windows;
+        assert_eq!(windows, r.steps + 1);
+        assert!(!plat.ecc_open);
+        for at in 0..windows {
+            // Either flag: an uncorrectable error (2), a corrected one (1).
+            for val in [2, 1] {
+                let mut plat = Mock::new();
+                plat.ecc_in = Some(at);
+                plat.ecc_val = Some(val);
+                let mut sig = vec![0xaau8; p.sig_bytes()];
+                let mut s = SignSession::new(p, b);
+                let mut r = s
+                    .begin(&mut *plat, &key, msg, None, None, &mut sig, mode)
+                    .map(|()| Step::More);
+                let mut ops = 1;
+                while r == Ok(Step::More) {
+                    r = s.step(&mut *plat, msg, &mut sig);
+                    ops += 1;
+                }
+                assert_eq!(r, Err(Error::Fault), "window {at} {mode:?}");
+                assert_eq!(ops, at + 1, "refused in another operation");
+                assert!(!s.is_active() && !plat.ecc_open);
+                if at == 0 {
+                    // A refused begin wrote nothing.
+                    assert!(sig.iter().all(|&x| x == 0xaa));
+                } else {
+                    assert!(sig.iter().all(|&x| x == 0), "window {at}: not zeroed");
+                }
+                assert_eq!(s.finish(&mut *plat, &mut sig), 0);
+                assert!(plat.wipes >= 1);
+            }
+        }
+    }
+    // Flags raised between the operations (outside every window) are not
+    // the signer's.
+    if config::HAVE_REDUNDANT {
         let mut plat = Mock::new();
         let mut sig = vec![0u8; p.sig_bytes()];
-        let mut other = vec![0u8; p.sig_bytes()];
         let mut s = SignSession::new(p, b);
-        plat.ecc_in = at;
         s.begin(
             &mut *plat,
             &key,
@@ -339,120 +345,31 @@ fn memory_windows() {
             Steps::REDUNDANT,
         )
         .unwrap();
-        let mut k = 0;
         loop {
-            if between && k == 2 {
-                plat.ecc = 2; // outside every window
-            }
-            if one_shot && k == 3 {
-                let (w, at) = (plat.windows, plat.ecc_in.take());
-                let _ = trezor_slh::sign_checked(
-                    p,
-                    b,
-                    &mut *plat,
-                    SignMode::Redundant,
-                    &key,
-                    msg,
-                    None,
-                    None,
-                    &mut other,
-                );
-                plat.windows = w;
-                plat.ecc_in = at;
-            }
-            let r = s.step(&mut *plat, msg, &mut sig);
-            k += 1;
-            if r != Ok(Step::More) {
+            plat.ecc = 2;
+            if s.step(&mut *plat, msg, &mut sig).unwrap() == Step::Done {
                 break;
             }
         }
-        let len = s.finish(&mut *plat, &mut sig);
-        (len, plat.state.fault_count(), plat.ecc_open)
-    };
-    assert_eq!(run(None, false, false), (p.sig_bytes(), 0, false));
-    // Window 5: a step of the first pass (the begin is window 0).
-    assert_eq!(run(Some(5), false, false), (0, 1, false));
-    assert_eq!(run(Some(2), false, true), (0, 1, false));
-    assert_eq!(run(None, true, false), (p.sig_bytes(), 0, false));
-}
-
-/// hardening.md H27 (test_slh_sign.c's memory_window_test): an error in a
-/// step's window, then an abort before the final check, is counted once (it
-/// was dropped with the session).
-#[test]
-fn memory_error_then_abort() {
-    if !config::MEMORY_CHECK || !config::HAVE_REDUNDANT {
-        return;
+        assert_eq!(s.finish(&mut *plat, &mut sig), p.sig_bytes());
+        // One call: an error in a window of it refuses, the buffer zeroed.
+        let mut plat = Mock::new();
+        plat.ecc_in = Some(3);
+        sig.fill(0xaa);
+        assert_eq!(
+            trezor_slh::sign_checked(
+                p,
+                b,
+                &mut *plat,
+                SignMode::Redundant,
+                &key,
+                msg,
+                None,
+                None,
+                &mut sig,
+            ),
+            Err(Error::Fault)
+        );
+        assert!(sig.iter().all(|&x| x == 0));
     }
-    let p = &tiny(false);
-    let b: &dyn Backend = &Sha2;
-    let key = trezor_slh::keygen(p, b, &seed(p), None).unwrap();
-    let msg = b"m";
-    let mut plat = Mock::new();
-    let mut sig = vec![0u8; p.sig_bytes()];
-    let mut s = SignSession::new(p, b);
-    plat.ecc_in = Some(2);
-    s.begin(
-        &mut *plat,
-        &key,
-        msg,
-        None,
-        None,
-        &mut sig,
-        Steps::REDUNDANT,
-    )
-    .unwrap();
-    for _ in 0..3 {
-        let _ = s.step(&mut *plat, msg, &mut sig);
-    }
-    plat.ecc_in = None;
-    assert_eq!(plat.state.fault_count(), 0, "counted before the abort");
-    s.abort(&mut *plat, &mut sig);
-    assert_eq!(
-        plat.state.fault_count(),
-        1,
-        "an abort dropped the memory error"
-    );
-}
-
-/// hardening.md H27: a memory error that rises in the last step's window
-/// after the final check (the release runs there; the window closes later)
-/// makes finish refuse and count it, instead of releasing.
-#[test]
-fn memory_error_after_final_check() {
-    if !config::MEMORY_CHECK || !config::HAVE_REDUNDANT {
-        return;
-    }
-    let p = &tiny(false);
-    let b: &dyn Backend = &Sha2;
-    let key = trezor_slh::keygen(p, b, &seed(p), None).unwrap();
-    let msg = b"m";
-    let mut plat = Mock::new();
-    let mut sig = vec![0u8; p.sig_bytes()];
-    let mut s = SignSession::new(p, b);
-    s.begin(
-        &mut *plat,
-        &key,
-        msg,
-        None,
-        None,
-        &mut sig,
-        Steps::REDUNDANT,
-    )
-    .unwrap();
-    // The flags rise only as the last step's window closes, after the
-    // final check (which runs in that step).
-    let steps = s.steps();
-    for k in 0..steps {
-        plat.ecc_end = (k + 1 == steps).then_some(plat.windows);
-        let r = s.step(&mut *plat, msg, &mut sig);
-        assert!(r.is_ok(), "step {k}: {r:?}");
-    }
-    plat.ecc_end = None;
-    let len = s.finish(&mut *plat, &mut sig);
-    assert_eq!(
-        len, 0,
-        "released despite a memory error after the final check"
-    );
-    assert_eq!(plat.state.fault_count(), 1, "not counted once");
 }

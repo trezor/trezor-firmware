@@ -1,15 +1,14 @@
-//! The effective build switches, derived from the features as slh_config.h
-//! derives them from its defines (src/config.rs documents the mapping).
+//! The effective build switches, derived from the features and, in the
+//! firmware's build, from its defines (src/config.rs documents them).
 
 fn main() {
     let f = |name: &str| {
         let var = format!("CARGO_FEATURE_{}", name.to_uppercase().replace('-', "_"));
         std::env::var_os(var).is_some()
     };
-    // The firmware's benchmark build selects the C signer by its defines
-    // (SLH_DEFINES_SECURE, core/embed/sec/slh/build.rs); the Rust one in the
-    // same image follows them: SLH_SMALL=1 is `small`, SLH_MAX_* set the
-    // limits.
+    // The firmware's build configures the signer by defines
+    // (SLH_DEFINES_SECURE, read by core/embed/sec/slh/build.rs too):
+    // SLH_SMALL=1 is `small`, SLH_MAX_* set the limits.
     println!("cargo::rerun-if-env-changed=SLH_DEFINES_SECURE");
     let defines = std::env::var("SLH_DEFINES_SECURE").unwrap_or_default();
     let define = |name: &str| -> Option<String> {
@@ -20,10 +19,37 @@ fn main() {
             .map(|(_, v)| v.to_string())
             .next_back()
     };
-    // The firmware's Rust signer (with `defines`): a variant and the model's
-    // row of variants.txt fill in the SLH_RUST_* switches the defines leave
-    // unset (that file says how; default smallft, whatever the C's
-    // SLH_SMALL).
+    // A countermeasure this signer does not have must not be asked for: a
+    // build that names one stops, so none is believed on that is not there.
+    for gone in [
+        "SLH_REDUNDANCY",
+        "SLH_FINAL_VERIFY",
+        "SLH_MASK_OUTPUT",
+        "SLH_WOTSC_FIRST",
+        "SLH_FAULT_HARDENING",
+        "SLH_HARDEN_INFECT",
+        "SLH_HARDEN_COUNTS",
+        "SLH_HARDEN_COPY",
+        "SLH_HARDEN_POISON",
+        "SLH_HARDEN_LOCKOUT",
+        "SLH_COUNT_REFUSALS",
+        "SLH_FAULT_STORE",
+        "SLH_SHUFFLE_FORS",
+        "SLH_SHUFFLE_WOTS",
+        "SLH_SHUFFLE_LEAVES",
+        "SLH_SHUFFLE_CHAINS",
+        "SLH_SHUFFLE_SUBTREES",
+        "SLH_TREE_RECHECK",
+        "SLH_RANDOM_DELAYS",
+    ] {
+        assert!(
+            define(gone).is_none(),
+            "{gone}: this signer has no such switch (src/config.rs lists them)"
+        );
+    }
+    // The firmware's signer (with `defines`): a variant and the model's row
+    // of variants.txt fill in the SLH_RUST_* switches the defines leave
+    // unset (that file says how; default smallft, whatever SLH_SMALL).
     let preset = if f("defines") {
         variant_preset(&define("SLH_RUST_VARIANT"))
     } else {
@@ -45,9 +71,9 @@ fn main() {
     let limit = |name: &str, default: usize| -> usize {
         define(name).map_or(default, |v| v.parse().expect(name))
     };
-    // The firmware's defaults: the C's secmon profile (128s_shrincs,
-    // slh_config.h: n 16, d 7, k 14, heights 13, 35 chains) unless
-    // SLH_PROFILE_SECURE=full; the defines above override them.
+    // The firmware's defaults: the limits of 128s and SHRINCS (n 16, d 7,
+    // k 14, heights 13, 35 chains) unless SLH_PROFILE_SECURE=full; the
+    // defines above override them.
     let profile = f("defines") && std::env::var("SLH_PROFILE_SECURE").map_or(true, |p| p != "full");
     let pick = |full: usize, prof: usize| if profile { prof } else { full };
     // The full limits cover the four schemes (128s, SHRINCS, Bonsai,
@@ -56,7 +82,7 @@ fn main() {
     let max_d = limit("SLH_MAX_D", 7);
     let max_k = limit("SLH_MAX_K", pick(18, 14));
     // The schemes and the HASH peripheral backend: the features, or with
-    // `defines` the C's switches.
+    // `defines` the firmware's switches.
     let from_defines = f("defines");
     println!("cargo::rerun-if-env-changed=SLH_PROFILE_SECURE");
     let full = std::env::var("SLH_PROFILE_SECURE").is_ok_and(|p| p == "full");
@@ -98,7 +124,7 @@ fn main() {
              /// Largest tree height, hypertree layer or FORS (leanSPHINCS-160: 20).\n\
              pub const MAX_TREE_H: usize = {};\n\
              /// Most WOTS chains (Bonsai: 53).\npub const MAX_WOTS_LEN: usize = {};\n\
-             /// Bytes of each unit's SHA-256 the per-root recomputation keeps\n\
+             /// Bytes of each unit's SHA-256 the redundant computation keeps\n\
              /// (SLH_UNIT_SHA_LEN; lib.rs says why 8).\n\
              pub const UNIT_SHA_LEN: usize = {};\n",
             limit("SLH_MAX_TREE_H", pick(20, 13)),
@@ -107,39 +133,20 @@ fn main() {
         ),
     )
     .unwrap();
-    // The countermeasures: the features, or with `defines` the C's switches
-    // (slh_config.h's names and defaults; SLH_FAULT_HARDENING=0 turns the
-    // SLH_HARDEN_* defaults off), so a build selects them as the C's.
-    let hardening = define("SLH_FAULT_HARDENING").is_none_or(|v| v != "0");
     // A production build (the firmware's `production`) signs redundantly
     // only: require-redundant defaults to on, and lib.rs stops a build that
-    // has it off or has no redundancy (slh_config.h's rule for the C).
+    // has it off or has no redundancy.
     let production = f("production");
+    // The countermeasures: the features, or with `defines` the firmware's
+    // switches (src/config.rs lists the names and defaults).
     let cm = |feature: &str| -> bool {
         let (name, default) = match feature {
             "verify" => ("SLH_HAVE_VERIFY", true),
             "redundant" => ("SLH_HAVE_REDUNDANT", true),
             "require-redundant" => ("SLH_REQUIRE_REDUNDANT", production),
-            "final-verify" => ("SLH_FINAL_VERIFY", true),
-            "mask-output" => ("SLH_MASK_OUTPUT", true),
             "r-twice" => ("SLH_R_TWICE", true),
             "r-thrice" => ("SLH_R_THRICE", true),
-            "tree-recheck" => ("SLH_TREE_RECHECK", true),
-            "shuffle-subtrees" => ("SLH_SHUFFLE_SUBTREES", true),
-            "harden-infect" => ("SLH_HARDEN_INFECT", hardening),
-            "harden-counts" => ("SLH_HARDEN_COUNTS", hardening),
-            "harden-copy" => ("SLH_HARDEN_COPY", hardening),
-            "harden-poison" => ("SLH_HARDEN_POISON", hardening),
-            "harden-lockout" => ("SLH_HARDEN_LOCKOUT", hardening),
-            "count-refusals" => ("SLH_COUNT_REFUSALS", false),
-            "fault-store" => ("SLH_FAULT_STORE", false),
-            "shuffle-fors" => ("SLH_SHUFFLE_FORS", true),
-            "shuffle-wots" => ("SLH_SHUFFLE_WOTS", true),
-            "shuffle-leaves" => ("SLH_SHUFFLE_LEAVES", true),
-            "shuffle-chains" => ("SLH_SHUFFLE_CHAINS", true),
-            "random-delays" => ("SLH_RANDOM_DELAYS", false),
             "decode-twice" => ("SLH_DECODE_TWICE", true),
-            "wotsc-first" => ("SLH_WOTSC_FIRST", true),
             "memory-check" => ("SLH_MEMORY_CHECK", true),
             _ => unreachable!("{feature}"),
         };
@@ -151,22 +158,9 @@ fn main() {
                 feature == "require-redundant" && production
             }
     };
-    // The redundant computation: the per-root recomputation (each unit of
-    // pass 2 compared with pass 1's digest before it is released).
     let redundant = cm("redundant");
-    let lockout = cm("harden-lockout");
-    let fault_store = cm("fault-store");
-    assert!(
-        !fault_store || lockout,
-        "fault-store keeps the lockout's count (harden-lockout)"
-    );
-    let shuffle_fors = cm("shuffle-fors") && redundant;
-    let shuffle_any = shuffle_fors
-        || cm("shuffle-wots")
-        || cm("shuffle-leaves")
-        || cm("shuffle-chains")
-        || cm("shuffle-subtrees");
-    let infect = cm("harden-infect");
+    // R derived again where a set it matters for is built (a small
+    // hypertree: Bonsai, leanSPHINCS-160).
     let r_twice = redundant && cm("r-twice") && (bonsai || leansphincs160);
     let cfgs = [
         ("slh_small", small),
@@ -174,55 +168,11 @@ fn main() {
         ("slh_redundant", redundant),
         ("slh_require_redundant", cm("require-redundant")),
         ("slh_production", production),
-        // The finished signature verified (needs the verifier).
-        (
-            "slh_final_verify",
-            redundant && cm("verify") && cm("final-verify"),
-        ),
-        // R derived again in pass 2, where a set it matters for is built (a
-        // small hypertree: Bonsai, leanSPHINCS-160).
         ("slh_r_twice", r_twice),
-        // R derived a third time in the final check, its search replayed
-        // (with r-twice: its inputs are the second derivation's).
+        // A third time in pass 2's first step (its inputs are r-twice's).
         ("slh_r_thrice", r_twice && cm("r-thrice")),
-        // The masked release (needs the final verification).
-        (
-            "slh_mask_output",
-            redundant && cm("verify") && cm("final-verify") && cm("mask-output"),
-        ),
-        ("slh_harden_infect", infect),
-        ("slh_harden_counts", cm("harden-counts")),
-        ("slh_harden_copy", cm("harden-copy")),
-        ("slh_harden_poison", cm("harden-poison")),
-        ("slh_harden_lockout", lockout),
-        // Counting is for the lockout: without it there is nothing to count.
-        ("slh_count_refusals", cm("count-refusals") && lockout),
-        ("slh_fault_store", fault_store),
-        ("slh_shuffle_fors", shuffle_fors),
-        ("slh_shuffle_wots", cm("shuffle-wots")),
-        ("slh_shuffle_leaves", cm("shuffle-leaves")),
-        // Each FORS tree's subtrees in a random order.
-        ("slh_shuffle_subtrees", cm("shuffle-subtrees")),
-        // Every level of a shuffled tree hashed again (the shuffled
-        // build's: with shuffle-leaves or shuffle-subtrees).
-        (
-            "slh_tree_recheck",
-            (cm("shuffle-leaves") || cm("shuffle-subtrees")) && cm("tree-recheck"),
-        ),
-        ("slh_shuffle_chains", cm("shuffle-chains")),
-        ("slh_shuffle_any", shuffle_any),
-        ("slh_random_delays", cm("random-delays")),
         ("slh_decode_twice", cm("decode-twice")),
-        // The scan sits in the verifier, for the WOTS+C sets.
-        (
-            "slh_wotsc_first",
-            cm("wotsc-first") && cm("verify") && (bonsai || leansphincs160),
-        ),
         ("slh_memory_check", cm("memory-check")),
-        (
-            "slh_need_rng",
-            cm("random-delays") || (redundant && infect) || shuffle_any,
-        ),
         (
             "slh_progress_by_work",
             !(small
@@ -239,9 +189,8 @@ fn main() {
         // is slower); SLH_RUST_EXTERN_SHA256/_KECCAK/_BLAKE2 set each.
         ("slh_extern_sha256", ext("SLH_RUST_EXTERN_SHA256", true)),
         ("slh_extern_keccak", ext("SLH_RUST_EXTERN_KECCAK", true)),
-        // leanSPHINCS-160's one-block hashes on the C's Thumb-2 Keccak, as the
-        // C signer takes them (slh_config.h: SLH_KECCAK_NATIVE_THASH): the
-        // image's Keccak, on the device, unless SLH_KECCAK_NATIVE_THASH=0.
+        // leanSPHINCS-160's one-block hashes on the image's Thumb-2 Keccak, on
+        // the device, unless SLH_KECCAK_NATIVE_THASH=0.
         (
             "slh_keccak_bi",
             ext("SLH_RUST_EXTERN_KECCAK", true)
@@ -252,16 +201,16 @@ fn main() {
         ("slh_extern_blake2", ext("SLH_RUST_EXTERN_BLAKE2", false)),
         ("slh_extern_hmac", ext("SLH_RUST_EXTERN_HMAC", true)),
         // The HASH backend's FORS-tree walk: fast builds, or small with
-        // SLH_RUST_HW_FORS_TREE=1 (the C's small build has none).
+        // SLH_RUST_HW_FORS_TREE=1.
         (
             "slh_hw_fors_tree",
             !small
                 || f("hw-fors-tree")
                 || (from_defines && rdef("SLH_RUST_HW_FORS_TREE").is_some_and(|v| v != "0")),
         ),
-        // The parameter-set features only the enabled schemes need, as the
-        // C's SLH_HAVE_WOTSC / _PRUNING / _BULK: with `trim` (SLH_RUST_TRIM=1)
-        // the rest is not compiled and is_valid refuses such sets.
+        // The parameter-set features only the enabled schemes need: with
+        // `trim` (SLH_RUST_TRIM=1) the rest is not compiled and is_valid
+        // refuses such sets.
         ("slh_wotsc", !trim || bonsai || leansphincs160),
         ("slh_pruning", !trim || bonsai || leansphincs160),
         ("slh_bulk", !trim || leansphincs160),

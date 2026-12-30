@@ -1,6 +1,6 @@
 //! The SLH signer (rust/trezor-slh) behind the benchmark dispatcher
 //! (sec/slh/bench/slh_secure_bench.c, `SLH_RUST`): `extern "C"` functions
-//! over the crate's API, the platform (RNG, the signer's state) and the
+//! over the crate's API, the platform (the memory-error flags) and the
 //! stepped sessions in this world's RAM. Benchmark builds only
 //! (`slh_rust`). The prototypes are in sec/slh/inc/sec/slh_rust.h.
 //!
@@ -22,7 +22,6 @@
 )]
 
 use core::mem::MaybeUninit;
-
 use core::ptr::addr_of_mut;
 
 #[cfg(slh_rust_shrincs)]
@@ -39,18 +38,13 @@ use trezor_slh::bonsai;
 use trezor_slh::leansphincs160;
 #[cfg(all(slh_rust_shrincs, not(slh_rust_min)))]
 use trezor_slh::shrincs;
-use trezor_slh::{Backend, Key, PARAMS_128S, Params, Platform, SignSession, State, Steps};
+use trezor_slh::{Backend, Key, PARAMS_128S, Params, Platform, SignSession, Steps};
 #[cfg(slh_rust_bonsai)]
 use trezor_slh::{Blake2, PARAMS_BONSAI};
 #[cfg(not(slh_rust_min))]
 use trezor_slh::{HashCtx, KeygenSession, SignMode, WotsParams, adrs::types};
 #[cfg(slh_rust_leansphincs160)]
 use trezor_slh::{KeccakC, PARAMS_LEANSPHINCS160};
-
-unsafe extern "C" {
-    // sys/rng.h (rng_get is an inline wrapper of it).
-    fn rng_fill_buffer(buf: *mut u8, len: usize);
-}
 
 // The variants (slh_secure_variant) and sets (slh_secure_params). SHA-2 on
 // the HASH peripheral (rust-sha2-hw) or in software (rust-sha2), one or the
@@ -360,37 +354,15 @@ mod hw {
     }
 }
 
-/// The platform: the firmware's RNG over the signer's state between calls
-/// (the detections, the refusal marks, the RNG pool).
-struct Plat(State);
-
-static mut PLAT: Plat = Plat(State::new());
+/// The platform: SRAM2's ECC flags over each operation of a signature
+/// (sec/slh/stm32u5/slh_memory_ecc.c), where the world has them.
+struct Plat;
 
 impl Platform for Plat {
-    fn rand32(&mut self) -> u32 {
-        #[cfg(slh_rust_hw_stats)]
-        let t = stats::now();
-        let mut r = [0u8; 4];
-        // SAFETY: the firmware's RNG into 4 bytes of ours.
-        unsafe { rng_fill_buffer(r.as_mut_ptr(), r.len()) };
-        #[cfg(slh_rust_hw_stats)]
-        stats::add(15, stats::now().wrapping_sub(t));
-        u32::from_le_bytes(r)
-    }
-    fn state(&mut self) -> &mut State {
-        &mut self.0
-    }
-    // SRAM2's ECC flags over each operation of a signature
-    // (sec/slh/stm32u5/slh_memory_ecc.c).
     #[cfg(slh_rust_ecc)]
     fn memory_begin(&mut self) {
         // SAFETY: no arguments; RAMCFG is this world's (secure, privileged).
         unsafe { slh_memory_begin() }
-    }
-    #[cfg(slh_rust_ecc)]
-    fn memory_errors(&mut self) -> u32 {
-        // SAFETY: as above.
-        unsafe { slh_memory_errors() }
     }
     #[cfg(slh_rust_ecc)]
     fn memory_end(&mut self) -> u32 {
@@ -402,12 +374,13 @@ impl Platform for Plat {
 #[cfg(slh_rust_ecc)]
 unsafe extern "C" {
     fn slh_memory_begin();
-    fn slh_memory_errors() -> u32;
     fn slh_memory_end() -> u32;
 }
 
 fn plat() -> &'static mut Plat {
-    // SAFETY: one call at a time (the dispatcher's busy word).
+    // SAFETY: one call at a time (the dispatcher's busy word); the
+    // platform holds no state.
+    static mut PLAT: Plat = Plat;
     unsafe { &mut *addr_of_mut!(PLAT) }
 }
 
@@ -746,8 +719,6 @@ fn kat(b: &backend_arg!(), blake: bool, out: &mut [[u8; 20]]) -> u32 {
         len: wots.0,
         w: wots.1,
         bulk: false,
-        start: 0,
-        stride: 0,
     };
     trezor_slh::wots_pk(b, &hc, &mut out[5][..n], &w, 4, 0x0a0b0c0d0e, 77);
     n as u32
@@ -777,8 +748,8 @@ pub unsafe extern "C" fn slh_rust_keygen(
     }
 }
 
-/// One-call signing of msg with the key (mode 0 fast, 1 redundant, 2
-/// verified; opt_rand NULL: deterministic); the length, or the refusal.
+/// One-call signing of msg with the key (mode 0 fast, 1 redundant; opt_rand
+/// NULL: deterministic); the length, or the refusal.
 #[cfg(not(slh_rust_min))]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn slh_rust_sign(
@@ -806,7 +777,6 @@ pub unsafe extern "C" fn slh_rust_sign(
     };
     let m = match mode {
         1 => SignMode::Redundant,
-        2 => SignMode::Verified,
         _ => SignMode::Fast,
     };
     let pl = plat();
@@ -865,7 +835,7 @@ pub unsafe extern "C" fn slh_rust_sign_begin(
     sig_len: usize,
     steps: u32,
 ) -> i32 {
-    unsafe { slh_rust_sign_abort(sig, sig_len) };
+    slh_rust_sign_abort();
     let k = unsafe { key_in(key) };
     // SAFETY: the caller's message and cache stay where they are while the
     // session runs (the step calls repoint the cache).
@@ -938,14 +908,13 @@ pub unsafe extern "C" fn slh_rust_sign_finish(sig: *mut u8, sig_len: usize) -> i
     r
 }
 
-/// Ends a session in progress (sig NULL: no buffer to wipe).
+/// Ends a session in progress.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn slh_rust_sign_abort(sig: *mut u8, sig_len: usize) {
+pub extern "C" fn slh_rust_sign_abort() {
     let s = sessions();
     if s.signing != 0 {
-        let sig = unsafe { opt_mut(sig, sig_len) }.unwrap_or(&mut []);
         // SAFETY: the mark says a session is there.
-        unsafe { s.sign.assume_init_mut() }.abort(plat(), sig);
+        unsafe { s.sign.assume_init_mut() }.abort(plat());
     }
     sign_end(s);
 }

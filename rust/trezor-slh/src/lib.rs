@@ -1,6 +1,6 @@
-//! A SPHINCS-family signer over a pluggable hash layer, ported from the C
-//! framework in `core/embed/sec/slh` (stage 1: the generic core, the SHA-2
-//! and SHAKE backends, FIPS 205 message hashing).
+//! A SPHINCS-family signer over a pluggable hash layer: SLH-DSA-128s
+//! (FIPS 205, on SHA-2 and SHAKE), SHRINCS (BIP 363, its stateless path),
+//! Bonsai (ZIP 274) and leanSPHINCS-160.
 //!
 //! The structure is run-time parameters ([`Params`]): per-layer tree heights
 //! with pruning, WOTS with a checksum or WOTS+C, bulk secrets, FORS. With
@@ -10,23 +10,31 @@
 //! Two configurations, the same keys and signatures:
 //! - fast (the default): one copy of the core behind `&dyn Backend` and
 //!   `&dyn Platform`, with the fast primitives: the unrolled SHA-256 and the
-//!   SHA-2 backend's midstate and chain, WOTS-key and FORS-leaf slots (as
-//!   the C's sha2-opt), progress by hash work;
+//!   SHA-2 backend's midstate and chain, WOTS-key and FORS-leaf slots,
+//!   progress by hash work;
 //! - feature `small`: the core as fast, a rolled SHA-256 compression, no
-//!   slots (as sha2-small), progress by steps: the least flash.
+//!   slots, progress by steps: the least flash.
 //!
-//! A firmware build selects `small`, and the limits (`MAX_*`), by the C
-//! signer's defines (SLH_DEFINES_SECURE: SLH_SMALL=1, SLH_MAX_*; build.rs).
+//! A firmware build selects the switches and the limits (`MAX_*`) by defines
+//! (`SLH_DEFINES_SECURE`; build.rs, [`config`]).
 //!
-//! Signing runs in steps ([`SignSession`], `slh_steps.c`), with the fault
-//! countermeasures of the C behind the same switches (cargo features, see
-//! [`config`] for the mapping): the redundant computation (the signature
-//! twice, each unit of the second pass compared with the first's before it
-//! is released), its hardening (infection, verdict words, counts, poison, copy
-//! check), the lockout after [`config::FAULT_LIMIT`] detections, refusal
-//! counting and the persistent store, shuffled orders and random delays.
-//! The platform (RNG, fault hooks, the signer's state) is a trait the caller
-//! implements ([`Platform`]).
+//! Signing runs in steps ([`SignSession`]). The fault countermeasures, each
+//! a feature, together keep any single fault from getting a faulty
+//! signature out (steps.rs describes them):
+//! - `redundant`: the signature is computed twice, and each unit of the
+//!   second pass (a FORS tree, a hypertree layer) is written to the caller
+//!   only if it agrees with the first pass's;
+//! - `decode-twice`: the WOTS digits, the leaf positions and the FORS
+//!   indices, which both passes derive alike, are decoded a second,
+//!   different way;
+//! - `r-twice`, `r-thrice`: R, which both passes share, is derived again
+//!   twice before pass 2 writes a unit (in a build with Bonsai or
+//!   leanSPHINCS-160);
+//! - `memory-check`: the platform's memory-error flags are cleared before
+//!   and read after each operation ([`Platform`]).
+//!
+//! A refused signature leaves nothing: the caller's buffer and the session
+//! are zeroed.
 //!
 //! The schemes on top, each behind its feature (`shrincs` on by default):
 //! `shrincs` (BIP 363, stateless path), `bonsai` (ZIP 274, regular and
@@ -39,8 +47,8 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
-// The rule of slh_config.h, for the Rust signer: a production build signs
-// redundantly only (`production` turns `require-redundant` on).
+// A production build signs redundantly only (`production` turns
+// `require-redundant` on).
 #[cfg(all(slh_production, not(all(slh_redundant, slh_require_redundant))))]
 compile_error!(
     "production builds sign redundantly only: `redundant` and `require-redundant` must be on \
@@ -73,6 +81,10 @@ pub mod params;
 pub mod platform;
 mod steps;
 mod util;
+// Without `verify` the signer has no verifier; host tests (`test-hooks`)
+// keep it to check what the signer makes.
+#[cfg(any(slh_verify, slh_test_hooks))]
+mod verifier;
 
 #[cfg(slh_bonsai)]
 pub mod bonsai;
@@ -97,15 +109,15 @@ pub use hash::{Backend, HashCtx, MsgFamily, Stream, TreeOut, WotsParams};
 pub use params::PARAMS_LEANSPHINCS160;
 #[cfg(slh_shrincs)]
 pub use params::PARAMS_SHRINCS;
-/// Admits a set of a test's own (test builds only; hardening.md H24).
+/// Admits a set of a test's own (test builds only).
 #[cfg(slh_test_hooks)]
 pub use params::test_admit;
 pub use params::{MsgMode, PARAMS_128S, PARAMS_ALL, Params};
 #[cfg(slh_bonsai)]
 pub use params::{PARAMS_BONSAI, PARAMS_BONSAI_CUSTODY};
+pub use platform::Platform;
 #[cfg(slh_test_hooks)]
 pub use platform::TestHooks;
-pub use platform::{Platform, State};
 #[cfg(slh_test_hooks)]
 pub use steps::SessionFault;
 pub use steps::{KeygenSession, SignMode, SignSession, Step, Steps};
@@ -115,34 +127,23 @@ include!(concat!(env!("OUT_DIR"), "/limits.rs"));
 /// tree index and the bottom leaf index (FIPS 205 layout).
 pub const MAX_DIGEST: usize =
     (MAX_K * MAX_TREE_H).div_ceil(8) + (MAX_D * MAX_TREE_H).div_ceil(8) + MAX_TREE_H.div_ceil(8);
-// UNIT_SHA_LEN (limits.rs, SLH_UNIT_SHA_LEN as the C's slh_config.h): how
-// many bytes of each unit's SHA-256 the per-root recomputation keeps from
-// pass 1 and compares in pass 2: 8. The table has k + d entries (31 with
-// the full limits: 992 B of the session at 32 bytes, 248 B at 8).
+// UNIT_SHA_LEN (limits.rs; SLH_UNIT_SHA_LEN in the firmware's defines): how
+// many bytes of each unit's SHA-256 the redundant computation keeps from
+// pass 1 and compares in pass 2: 8. The table has k + d entries (25 with
+// the full limits: 800 B of the session at 32 bytes, 200 B at 8).
 //   What the length decides: a unit that a fault changed in the second pass
 //   only is released if its digest happens to agree with the first pass's
 //   in these bytes, 2^-64 a try at 8. A try is a fault injected into a
 //   signature on the device, never a computation: the unit worth releasing
 //   (a one-time key's second signature, another FORS secret) holds values
 //   the attacker does not have, so its digest cannot be worked out ahead
-//   and no fault or message chosen for it; and a miss is a refusal, which
-//   the lockout counts. It is no collision search either: the stored digest
-//   is one given value, not one of a pair to be found. The same fault in
-//   both passes agrees at any length: the shuffles and the delays are there
-//   for that, not the digest.
-//   4 bytes is possible, and the range below takes it: a try is still a
-//   fault on the device, and 2^-32 a try is one release in about 950 years
-//   of nothing but faulted 128s signatures (seven seconds each). Not
-//   recommended: that is near 1% a year against one device
-//   from single faults, where 8 bytes leave 2^-39; the lockout does not
-//   close the gap, as it counts a boot's refusals and a reset starts it
-//   again (the persistent count, `fault-store`, would: 10 tries a wipe);
-//   and it saves only 4 more bytes an entry (220 B of the 1,760). No
-//   production build compiles with fewer than 8.
-//   32 keeps every byte (the signer before this switch).
-// The digests that are not per unit (msg_sha, the signature recomputation's
-// first) stay 32 bytes: 64 B a session, and the message is the caller's
-// choice, where 8 bytes of a digest can be made to collide (2^32 work).
+//   and no fault or message chosen for it. It is no collision search
+//   either: the stored digest is one given value, not one of a pair to be
+//   found.
+//   4 bytes is possible, and the range below takes it: 2^-32 a try is one
+//   release in about 950 years of nothing but faulted 128s signatures
+//   (seven seconds each). Not recommended, and no production build
+//   compiles with fewer than 8. 32 keeps every byte.
 const _: () = assert!(
     UNIT_SHA_LEN >= 4 && UNIT_SHA_LEN <= 32,
     "SLH_UNIT_SHA_LEN: 4 to 32 bytes of each unit's SHA-256"
@@ -166,7 +167,8 @@ pub enum Error {
     InvalidParams,
     /// The backend does not compute this set ([`Params::backend_fits`]).
     BackendMismatch,
-    /// A message mode not ported yet.
+    /// A mode this build does not have (the redundant computation, a
+    /// message mode).
     Unsupported,
     /// A seed, randomizer or key of the wrong length.
     BadLength,
@@ -178,8 +180,6 @@ pub enum Error {
     RootMismatch,
     /// A check failed (a fault detected, or the passes differ): refused.
     Fault,
-    /// Signing refused: too many faults detected (the lockout).
-    Locked,
     /// Single-pass signing in a build that requires the redundant one.
     NotRedundant,
     /// The session is not active.
@@ -201,8 +201,7 @@ pub struct Key {
     pub pk_root: [u8; MAX_N],
     /// The digest of the set the key was made for ([`Params::digest`]):
     /// keygen writes it, [`Key::from_bytes`] and [`Key::bind`] for a key put
-    /// together from its parts; signing refuses a set whose digest differs
-    /// (hardening.md H24).
+    /// together from its parts; signing refuses a set whose digest differs.
     pub set_digest: [u8; 32],
 }
 
@@ -221,10 +220,8 @@ impl Key {
     /// Binds a key put together from its parts to set `p`: an error, and
     /// the digest cleared, for a set that is not admissible.
     pub fn bind(&mut self, p: &Params) -> Result<(), Error> {
-        if p.inadmissible(&mut self.set_digest) != 0 {
-            self.set_digest = [0; 32];
-            return Err(Error::InvalidParams);
-        }
+        self.set_digest = [0; 32];
+        self.set_digest = p.admitted().ok_or(Error::InvalidParams)?;
         Ok(())
     }
 
@@ -285,8 +282,8 @@ api! {
 
 api! {
     /// Signs `msg` (the raw message M, FIPS 205's internal interface) into
-    /// `sig` (at least [`sig_bytes`]) in one pass (`slh_sign`: the steps
-    /// with all of FORS in the first, no check); returns the signature
+    /// `sig` (at least [`sig_bytes`]) in one pass (the steps with all of
+    /// FORS in the first, no check); returns the signature
     /// length. With `opt_rand` (n bytes) the signature is randomized,
     /// without it deterministic (PK.seed, as FIPS 205). `top_cache` is
     /// keygen's. On error `sig` is zeroed.
@@ -301,11 +298,8 @@ api! {
 }
 
 api! {
-    /// [`sign`] with the checks of `mode` (`slh_sign_checked`):
-    /// [`SignMode::Redundant`] is the stepped redundant signature in one
-    /// call. On failure (but in `Fast` mode) `sig` is zeroed. In `Verified`
-    /// mode `sig` must be memory of the signer's world: the unchecked
-    /// signature is written there first.
+    /// [`sign`] with the checks of `mode`: [`SignMode::Redundant`] is the
+    /// stepped redundant signature in one call. On failure `sig` is zeroed.
     pub fn sign_checked(
         plat;
         mode: SignMode,
@@ -333,18 +327,31 @@ api! {
     ) -> Result<usize, Error> = steps::sign_checked_framed
 }
 
-// Without `verify` the signer has no verifier (`SLH_HAVE_VERIFY=0`); host
-// tests (`test-hooks`) keep it to check what the signer makes.
+/// Verifies `sig` on `msg` under PK.seed and PK.root (n bytes each).
 #[cfg(any(slh_verify, slh_test_hooks))]
-api! {
-    /// Verifies `sig` on `msg` under PK.seed and PK.root (n bytes each).
-    pub fn verify(pk_seed: &[u8], pk_root: &[u8], msg: &[u8], sig: &[u8]) -> bool
+pub fn verify(
+    params: &Params,
+    backend: &dyn Backend,
+    pk_seed: &[u8],
+    pk_root: &[u8],
+    msg: &[u8],
+    sig: &[u8],
+) -> bool {
+    verifier::verify(params, backend, pk_seed, pk_root, msg, sig)
 }
 
+/// [`verify`] of the message `pre || msg`, hashed in place.
 #[cfg(any(slh_verify, slh_test_hooks))]
-api! {
-    /// [`verify`] of the message `pre || msg`, hashed in place.
-    pub fn verify_framed(pk_seed: &[u8], pk_root: &[u8], pre: &[u8], msg: &[u8], sig: &[u8]) -> bool
+pub fn verify_framed(
+    params: &Params,
+    backend: &dyn Backend,
+    pk_seed: &[u8],
+    pk_root: &[u8],
+    pre: &[u8],
+    msg: &[u8],
+    sig: &[u8],
+) -> bool {
+    verifier::verify_framed(params, backend, pk_seed, pk_root, pre, msg, sig)
 }
 
 /// F^steps(x) along one WOTS chain, in place: `x` n bytes, hash addresses
@@ -385,12 +392,12 @@ pub fn top_cache_bytes(params: &Params) -> usize {
     params.top_cache_bytes()
 }
 
-/// Whether the core implements `params` (`slh_params_valid`).
+/// Whether the core implements `params`.
 pub fn params_valid(params: &Params) -> bool {
     params.is_valid()
 }
 
-/// Whether `backend` computes `params` (`slh_backend_fits`).
+/// Whether `backend` computes `params`.
 pub fn backend_fits<B: Backend + ?Sized>(params: &Params, backend: &B) -> bool {
     params.backend_fits(backend)
 }

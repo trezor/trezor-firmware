@@ -1,8 +1,7 @@
 //! The STM32U5 HASH peripheral backend (hash::stm32_hash) on the engine
-//! model: the same outputs as the software SHA-2 backend (and so the C's,
-//! whose sha2-hw-reseed rust_xcheck.c checks against its sha2), at hash
-//! level, for keys and signatures, one-call and stepped, and against the
-//! C's known answers in tests/data/xcheck.txt.
+//! model: the same outputs as the software SHA-2 backend, at hash level,
+//! for keys and signatures, one-call and stepped, and against the recorded
+//! known answers in tests/data/xcheck.txt.
 
 #![cfg(slh_stm32_hash)]
 
@@ -21,9 +20,7 @@ fn hw() -> Box<Stm32Hash<EngineModel>> {
 }
 
 /// The WOTS key in one routine (its register sequence on the engine model):
-/// the same keys and signatures as the software backend, the chains in
-/// shuffled orders too (the signer's own, from the platform's randomness,
-/// and every start and stride here).
+/// the same keys and signatures as the software backend.
 #[test]
 fn wots_key_routine() {
     let hw = hw();
@@ -66,43 +63,26 @@ fn wots_key_routine() {
         &msg,
         &s2
     ));
-    // WOTS keys in the chain orders of a start and a stride (one that
-    // reaches every chain, as the shuffle's), and of fewer chains and
-    // other step counts.
-    fn gcd(a: u8, b: u8) -> u8 {
-        if b == 0 { a } else { gcd(b, a % b) }
-    }
+    // WOTS keys of fewer chains and other step counts.
     let pk: Vec<u8> = (0..16).map(|i| 3 * i + 1).collect();
     let sk: Vec<u8> = (0..16).map(|i| 0xf0 - 5 * i).collect();
     let (hs, hh) = (HashCtx::new(&Sha2, &pk, &sk), HashCtx::new(&*hw, &pk, &sk));
     let (mut x, mut y) = ([0u8; 16], [0u8; 16]);
-    let mut orders = 0;
     for (len, w) in [(35u8, 16u8), (32, 16), (1, 2), (20, 255), (35, 1)] {
-        for start in [0u8, 1, 17, 34, 99, 255] {
-            for stride in [0u8, 1, 2, 3, 12, 34, 35, 36, 250] {
-                if stride % len != 0 && gcd(stride % len, len) != 1 {
-                    continue;
-                }
-                orders += 1;
-                let wp = WotsParams {
-                    len,
-                    w,
-                    bulk: false,
-                    start,
-                    stride,
-                };
-                let (layer, tree, keypair) = (u32::from(start % 7), 0x1122334455667788, 300);
-                trezor_slh::wots_pk(&Sha2, &hs, &mut x, &wp, layer, tree, keypair);
-                trezor_slh::wots_pk(&*hw, &hh, &mut y, &wp, layer, tree, keypair);
-                assert_eq!(x, y, "WOTS key {len} {w} {start} {stride}");
-            }
-        }
+        let wp = WotsParams {
+            len,
+            w,
+            bulk: false,
+        };
+        let (layer, tree, keypair) = (u32::from(len % 7), 0x1122334455667788, 300);
+        trezor_slh::wots_pk(&Sha2, &hs, &mut x, &wp, layer, tree, keypair);
+        trezor_slh::wots_pk(&*hw, &hh, &mut y, &wp, layer, tree, keypair);
+        assert_eq!(x, y, "WOTS key {len} {w}");
     }
-    assert_eq!(orders, 6 * (8 + 4 + 9 + 3 + 8));
 }
 
 /// Every hash-level operation: F, H, PRF, T in uneven pieces, chains,
-/// WOTS keys (in any chain order), FORS leaves; as the software backend.
+/// WOTS keys, FORS leaves; as the software backend.
 #[test]
 fn hash_level() {
     let hw = hw();
@@ -158,27 +138,21 @@ fn hash_level() {
         trezor_slh::hash_chain(&*hw, &hh, &mut y, &ch, start, steps);
         assert_eq!(x, y);
     }
-    for (start, stride) in [(0, 0), (11, 4), (34, 1), (200, 3)] {
+    let w = WotsParams {
+        len: 35,
+        w: 16,
+        bulk: false,
+    };
+    trezor_slh::wots_pk(&Sha2, &hs, &mut x, &w, 4, 0x0a0b0c0d0e, 77);
+    trezor_slh::wots_pk(&*hw, &hh, &mut y, &w, 4, 0x0a0b0c0d0e, 77);
+    assert_eq!(x, y, "WOTS key");
+    // 53 chains: longer than the slot's frame, the core's key (where the
+    // build's limits have such keys).
+    if trezor_slh::MAX_WOTS_LEN >= 53 {
         let w = WotsParams {
-            len: 35,
+            len: 53,
             w: 16,
             bulk: false,
-            start,
-            stride,
-        };
-        trezor_slh::wots_pk(&Sha2, &hs, &mut x, &w, 4, 0x0a0b0c0d0e, 77);
-        trezor_slh::wots_pk(&*hw, &hh, &mut y, &w, 4, 0x0a0b0c0d0e, 77);
-        assert_eq!(x, y, "WOTS key {start} {stride}");
-    }
-    // w = 4, 68 chains: longer than the slot's frame, the core's key
-    // (where the build's limits have such keys).
-    if trezor_slh::MAX_WOTS_LEN >= 68 {
-        let w = WotsParams {
-            len: 68,
-            w: 4,
-            bulk: false,
-            start: 0,
-            stride: 0,
         };
         trezor_slh::wots_pk(&Sha2, &hs, &mut x, &w, 1, 2, 3);
         trezor_slh::wots_pk(&*hw, &hh, &mut y, &w, 1, 2, 3);
@@ -188,7 +162,7 @@ fn hash_level() {
 }
 
 fn set(name: &'static str, hl: &[(u8, u8)], len: u8, w: u8, sum: u16, k: u8, a: u8) -> Params {
-    // The test's own set (hardening.md H24).
+    // The test's own set.
     let p = set_of(name, hl, len, w, sum, k, a);
     trezor_slh::test_admit(&p);
     p
@@ -211,8 +185,6 @@ fn set_of(name: &'static str, hl: &[(u8, u8)], len: u8, w: u8, sum: u16, k: u8, 
             len,
             w,
             bulk: false,
-            start: 0,
-            stride: 0,
         },
         wotsc_sum: sum,
         wotsc_zero: 0,
@@ -324,11 +296,10 @@ fn signatures() {
     }
 }
 
-/// The C's known answers (tests/data/xcheck.txt, its "sha2" lines, which
-/// the C checks across sha2, sha2-opt, sha2-small and sha2-hw-reseed) for
-/// the n = 16 sets on this backend.
+/// The recorded known answers (tests/data/xcheck.txt, its "sha2" lines)
+/// for the n = 16 sets on this backend.
 #[test]
-fn c_known_answers() {
+fn known_answers() {
     let hw = hw();
     let text = include_str!("data/xcheck.txt");
     let mut checked = 0;

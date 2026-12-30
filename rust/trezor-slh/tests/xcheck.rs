@@ -1,8 +1,8 @@
-//! Byte-exact cross-check against the C framework this crate was ported
-//! from: tests/data/xcheck.txt holds its public keys, top caches and
-//! signature hashes for the sets within the crate's limits (every signature
-//! passed the C verifier when the file was written). SLH_XCHECK overrides
-//! the file. The validity verdicts (VALID lines) are for the crate's full
+//! Byte-exact cross-check against recorded answers: tests/data/xcheck.txt
+//! holds the public keys, top caches and signature hashes of the C signer
+//! this crate was ported from (not part of this tree), for the sets within
+//! the crate's limits; every signature passed that signer's verifier when
+//! the file was written. SLH_XCHECK overrides the file. The validity verdicts (VALID lines) are for the crate's full
 //! limits.
 
 mod common;
@@ -39,13 +39,7 @@ const fn set(
         d: hl.len() as u8,
         height,
         live,
-        wots: WotsParams {
-            len,
-            w,
-            bulk,
-            start: 0,
-            stride: 0,
-        },
+        wots: WotsParams { len, w, bulk },
         wotsc_sum: sum,
         wotsc_zero: zero,
         k,
@@ -57,7 +51,7 @@ const fn set(
 
 use MsgMode::Default as D;
 
-/// rust_xcheck.c's `sets` and `checks`, in its order.
+/// The sets of the recorded answers, in the file's order.
 #[rustfmt::skip]
 fn sets() -> Vec<Params> {
     vec![
@@ -105,7 +99,7 @@ fn find(name: &str) -> Params {
         .iter()
         .find(|p| p.name == name)
         .unwrap_or_else(|| panic!("no set {name}"));
-    trezor_slh::test_admit(&p); // the test's own set (hardening.md H24)
+    trezor_slh::test_admit(&p); // the test's own set
     p
 }
 
@@ -154,14 +148,13 @@ fn lines(text: &str, kind: &str) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// The VALID lines of `text`: params_valid and backend_fits as the C's.
+/// The VALID lines of `text`: params_valid and backend_fits as recorded.
 fn valid_lines(text: &str, count: usize) {
     let v = lines(text, "VALID");
     assert_eq!(v.len(), count);
     for f in v {
         let p = find(&f[0]);
-        // ZIP 274 sets are valid with its hashing only (`bonsai`, as the C
-        // with SLH_HAVE_BONSAI).
+        // ZIP 274 sets are valid with its hashing only (`bonsai`).
         let zip_off = p.msg_mode == MsgMode::Zip274 && !cfg!(feature = "bonsai");
         assert_eq!(
             p.is_valid(),
@@ -216,7 +209,7 @@ fn keys_and_sigs(text: &str) -> (usize, usize, usize, usize) {
     #[allow(unused_mut)] // counted where the HASH backend is built
     let mut hw = 0;
     // Each key on its backend; the n = 16 SHA-2 ones also on the HASH
-    // peripheral backend (its engine model), as the C checks sha2-hw-reseed.
+    // peripheral backend (its engine model).
     let mut jobs = vec![];
     for f in lines(text, "KEY") {
         let Some(b) = backend(&f[1]) else {
@@ -300,7 +293,7 @@ fn keys_and_sigs(text: &str) -> (usize, usize, usize, usize) {
     }
     eprintln!(
         "cross-check: {keys} keys ({hw} on the HASH peripheral model), {sigs} \
-         signatures byte-exact with the C ({skipped} keys on backends this \
+         signatures byte-exact with the record ({skipped} keys on backends this \
          build leaves out)"
     );
     (keys, sigs, skipped, hw)
@@ -382,12 +375,12 @@ fn stepped_sigs(text: &str) -> usize {
             sigs += 1;
         }
     }
-    eprintln!("stepped: {sigs} signatures byte-exact with the C");
+    eprintln!("stepped: {sigs} signatures byte-exact with the record");
     sigs
 }
 
 /// Stepped signing (a step per FORS tree; redundant where built) releases
-/// the C's bytes: every small set's signature and 128s's first.
+/// the recorded bytes: every small set's signature and 128s's first.
 #[test]
 fn stepped_signatures() {
     let sigs = stepped_sigs(&data());

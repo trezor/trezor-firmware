@@ -1,14 +1,8 @@
-//! Message hashing (`slh_msg.c`): R = PRF_msg(SK.prf, opt_rand, M) and the
+//! Message hashing: R = PRF_msg(SK.prf, opt_rand, M) and the
 //! digest H_msg(R, PK.seed, PK.root, M). FIPS 205 SHA-2 or SHAKE by the
 //! backend's family, else its T; and the schemes' own message modes:
 //! ZIP 274 (randomizer, digest, digit hash, derived siblings on BLAKE2)
 //! and leanSPHINCS-160 (Keccak-256).
-
-// Items some configurations leave unused (the default one uses them all).
-#![cfg_attr(
-    not(all(slh_redundant, slh_harden_infect, slh_shuffle_fors)),
-    allow(dead_code, unused_imports, unused_variables, unused_mut)
-)]
 
 use crate::Error;
 #[cfg(any(slh_bonsai, slh_leansphincs160))]
@@ -32,7 +26,7 @@ use crate::util::wipe;
 #[cfg(slh_leansphincs160)]
 const LEANSPHINCS160_FRAME: [u8; 20] = *b"\x00\x12leanSPHINCS:160-v1";
 
-/// A message as two parts hashed one after the other (the C's `slh_msgv`):
+/// A message as two parts hashed one after the other:
 /// a prefix (a scheme's framing, BIP 363's 0 || len(ctx) || ctx || sf_root)
 /// and the caller's bytes, so a message of any length is hashed in place.
 #[derive(Clone, Copy)]
@@ -58,15 +52,6 @@ impl<'a> Msg<'a> {
             self
         }
     }
-    /// SHA-256 of the prefix and the bytes (to tell a changed message).
-    pub(crate) fn sha256(&self) -> [u8; 32] {
-        let mut h = crate::hash::sha256::Sha256::new();
-        h.update(self.pre);
-        h.update(self.body);
-        let mut d = [0u8; 32];
-        h.finalize_into(&mut d);
-        d
-    }
 }
 
 /// The randomizer R and its candidates while grinding (pruned sets).
@@ -89,16 +74,13 @@ impl RBase {
         sk_prf: &[u8],
         opt_rand: &[u8],
         msg: Msg<'_>,
-        poison: u8,
     ) -> Result<Self, Error> {
         #[cfg(slh_bonsai)]
         if p.msg_mode == MsgMode::Zip274 {
             // Candidate c is its own keyed hash, no opt_rand.
             return Ok(RBase::Zip(zip_rnd_begin(hc, &sk_prf[..hc.n()], msg)));
         }
-        // Poisoned, each derivation its own value (`r-twice`): a skipped
-        // derivation gives a value the other does not repeat.
-        let mut r0 = [poison; crate::MAX_N];
+        let mut r0 = [0u8; crate::MAX_N];
         let n = hc.n();
         prf_msg(p, b, hc, sk_prf, opt_rand, msg, &mut r0[..n])?;
         Ok(RBase::Plain(r0))
@@ -211,8 +193,7 @@ pub(crate) fn zip_sibling(hc: &HashCtx, layer: u32, tree: u64, z: u32, out: &mut
     zip_sibling_adrs(hc, &a, out);
 }
 
-/// The sibling of a given address (`prune_up` derives each one twice, the
-/// second address built another way).
+/// The sibling of a given address.
 #[cfg(slh_bonsai)]
 pub(crate) fn zip_sibling_adrs(hc: &HashCtx, a: &Adrs, out: &mut [u8]) {
     let mut b = Blake2b::new(64, hc.sk_prf(), &ZIP_PRN);
@@ -307,7 +288,7 @@ pub(crate) fn prf_msg<B: Backend + ?Sized>(
         #[allow(unreachable_patterns)]
         _ => return Err(Error::Unsupported),
     }
-    // FIPS 205 takes n bytes of SK.prf, also where it is longer (as the C).
+    // FIPS 205 takes n bytes of SK.prf, also where it is longer.
     let Some(sk_prf) = sk_prf.get(..n) else {
         return Err(Error::BadLength);
     };
@@ -385,7 +366,11 @@ pub(crate) fn h_msg<B: Backend + ?Sized>(
                 ],
                 &mut d,
             );
-            out.copy_from_slice(&d[..out.len()]);
+            // (A digest longer than the hash: no set of this mode's.)
+            let Some(d) = d.get(..out.len()) else {
+                return Err(Error::InvalidParams);
+            };
+            out.copy_from_slice(d);
             return Ok(());
         }
         #[cfg(slh_bonsai)]

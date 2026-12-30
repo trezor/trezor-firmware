@@ -1,5 +1,5 @@
 //! Test helpers: hex, a minimal JSON reader (no dependencies), message
-//! patterns shared with the C dumper.
+//! patterns shared with the cross-check fixtures.
 
 #![allow(dead_code, unreachable_pub)]
 
@@ -17,7 +17,7 @@ pub fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-/// The message of `len` bytes the C dumper (rust_xcheck.c) signs.
+/// The message of `len` bytes the cross-check fixtures (tests/data/xcheck.txt) sign.
 pub fn pattern(len: usize, salt: u8) -> Vec<u8> {
     (0..len)
         .map(|i| {
@@ -204,103 +204,54 @@ impl Parser<'_> {
     }
 }
 
-use trezor_slh::{Backend, Error, Key, Params, Platform, SignMode, State, config};
+use trezor_slh::{Backend, Error, Key, Params, Platform, SignMode, TestHooks, config};
 
-/// A test platform: an xorshift RNG (any sequence will do), the signer's
-/// state, and a simulated persistent store counting every detection.
+/// A test platform: the fault injection hooks, and simulated memory-error
+/// flags.
+#[derive(Default)]
 pub struct Mock {
-    pub state: State,
-    x: u32,
-    /// What the persistent store (the Optiga counter) would hold.
-    pub store: u32,
-    /// Simulated memory-error flags: a window per operation of a session
+    pub hooks: TestHooks,
+    /// The memory-error flags: a window per operation of a session
     /// (`memory_begin` .. `memory_end`); `ecc_in`: the window, counted from
-    /// 0, whose flags rise.
+    /// 0, in which they rise.
     pub ecc: u32,
     pub windows: u32,
     pub ecc_in: Option<u32>,
     pub ecc_open: bool,
-    /// The flags that rise in that window: 2 as RAMCFG's DED, 1 as a
-    /// corrected error (SEDC).
-    pub ecc_val: u32,
-    /// A window whose flags rise late, at its second read.
-    pub ecc_late: Option<u32>,
-    pub ecc_reads: u32,
-    /// A window whose flags rise only as it closes (after every read).
-    pub ecc_end: Option<u32>,
+    /// The flags that rise in that window (None: 2, as RAMCFG's DED; 1 is
+    /// a corrected error, SEDC).
+    pub ecc_val: Option<u32>,
+    /// Sessions wiped (`wipe_session`).
+    pub wipes: u32,
 }
 
 impl Mock {
-    /// Another RNG stream (each run of a statistical test its own).
-    pub fn reseed(&mut self, seed: u32) {
-        self.x = seed | 1;
-    }
-
     pub fn new() -> Box<Self> {
-        Box::new(Mock {
-            state: State::new(),
-            x: 0x9E37_79B9,
-            store: 0,
-            ecc: 0,
-            windows: 0,
-            ecc_in: None,
-            ecc_open: false,
-            ecc_val: 2,
-            ecc_late: None,
-            ecc_reads: 0,
-            ecc_end: None,
-        })
-    }
-
-    pub fn seeded(x: u32) -> Box<Self> {
-        let mut m = Self::new();
-        m.x = x | 1;
-        m
+        Box::default()
     }
 }
 
 impl Platform for Mock {
-    fn rand32(&mut self) -> u32 {
-        self.x ^= self.x << 13;
-        self.x ^= self.x >> 17;
-        self.x ^= self.x << 5;
-        self.x
-    }
-    fn state(&mut self) -> &mut State {
-        &mut self.state
-    }
-    fn fault_detected(&mut self, _count: u32) {
-        self.store += 1;
-    }
-    fn fault_persisted(&mut self) -> u32 {
-        self.store
-    }
     fn memory_begin(&mut self) {
         self.ecc = 0;
         self.ecc_open = true;
-        self.ecc_reads = 0;
         if self.ecc_in == Some(self.windows) {
-            self.ecc = self.ecc_val;
+            self.ecc = self.ecc_val.unwrap_or(2);
         }
         self.windows += 1;
     }
-    fn memory_errors(&mut self) -> u32 {
-        if self.ecc_late == Some(self.windows.wrapping_sub(1)) {
-            self.ecc_reads += 1;
-            if self.ecc_reads >= 2 {
-                self.ecc = self.ecc_val;
-            }
-        }
-        self.ecc
-    }
     fn memory_end(&mut self) -> u32 {
-        let mut e = self.ecc;
-        if self.ecc_end == Some(self.windows.wrapping_sub(1)) {
-            e |= self.ecc_val;
-        }
+        let e = self.ecc;
         self.ecc = 0;
         self.ecc_open = false;
         e
+    }
+    fn wipe_session(&mut self, data: &mut trezor_slh::platform::SessionData) {
+        self.wipes += 1;
+        data.zero();
+    }
+    fn test_hooks(&mut self) -> Option<&mut TestHooks> {
+        Some(&mut self.hooks)
     }
 }
 
@@ -340,7 +291,7 @@ use trezor_slh::{Adrs, AdrsLayout};
 
 /// Fault injection: a backend behind a wrapper that flips one bit of the
 /// output of hash call number `fault_at` (thash and T; no slots, so every
-/// F goes through it), as test_slh_sign.c's keccak-fault.
+/// F goes through it).
 pub struct FaultBackend<'a> {
     pub inner: &'a dyn Backend,
     pub calls: Cell<u64>,

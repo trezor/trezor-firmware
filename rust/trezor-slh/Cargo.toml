@@ -3,37 +3,23 @@ name = "trezor-slh"
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
-description = "SPHINCS-family signing framework (SLH-DSA core), a port of core/embed/sec/slh"
+description = "SPHINCS-family signing framework: SLH-DSA-128s, SHRINCS, Bonsai, leanSPHINCS-160"
 publish = false
 # build.rs passes the effective switches to dependents' build scripts
 # (DEP_TREZOR_SLH_*), so the firmware glue compiles what the crate has.
 links = "trezor_slh"
 
-# The C's build switches (slh_config.h) as features; build.rs derives the
-# effective switches as the C does, and src/config.rs documents the mapping.
+# The build switches as features; build.rs derives the effective switches,
+# and src/config.rs documents them.
 [features]
 default = [
     "sha2",
     "shake",
     "verify",
     "redundant",
-    "final-verify",
-    "mask-output",
     "r-twice",
     "r-thrice",
-    "harden-infect",
-    "harden-counts",
-    "harden-copy",
-    "harden-poison",
-    "harden-lockout",
-    "shuffle-fors",
-    "shuffle-wots",
-    "shuffle-leaves",
-    "tree-recheck",
-    "shuffle-subtrees",
-    "shuffle-chains",
     "decode-twice",
-    "wotsc-first",
     "memory-check",
     "shrincs",
     "blake2s-unroll",
@@ -42,11 +28,11 @@ default = [
 # The two configurations (lib.rs), the same outputs:
 # - fast (the default): one copy of the core behind `&dyn Backend` and
 #   `&dyn Platform`, the fast primitives (unrolled SHA-256, sha2-opt slots);
-# - `small` (SLH_SMALL): the core as fast, a rolled SHA-256 compression, no
-#   backend slots, progress by steps.
+# - `small`: the core as fast, a rolled SHA-256 compression, no backend
+#   slots, progress by steps.
 small = []
-# The firmware's selection (SLH_DEFINES_SECURE, as the C signer reads it in
-# the same image), on top of the features: SLH_HAVE_SHRINCS (default 1),
+# The firmware's selection (SLH_DEFINES_SECURE), on top of the features:
+# the countermeasures (src/config.rs), SLH_HAVE_SHRINCS (default 1),
 # SLH_HAVE_BONSAI, SLH_HAVE_LEANSPHINCS160 (default 0; leanSPHINCS-160 1
 # in SLH_PROFILE_SECURE=full), SLH_HASH_SHA2_HW
 # (stm32-hash, default 1); the SLH_RUST_* switches from a variant and the
@@ -59,8 +45,7 @@ defines = ["dep:trezor-slh-ffi"]
 # host tests, the C built from trezor-crypto.
 extern-primitives = ["dep:trezor-slh-ffi"]
 # Only the parameter-set features the enabled schemes use (WOTS+C, pruned
-# trees, bulk secrets), as the C's SLH_HAVE_WOTSC/_PRUNING/_BULK:
-# SLH_RUST_TRIM=1 with `defines`.
+# trees, bulk secrets): SLH_RUST_TRIM=1 with `defines`.
 trim = []
 # The HASH backend's per-digest register writes straight-line, not loops
 # (SLH_RUST_HW_UNROLL=1 with `defines`): the firmware's size-optimized LTO
@@ -85,81 +70,46 @@ extern-hmac = ["dep:trezor-slh-ffi"]
 # Backends (and their FIPS 205 message hashes).
 sha2 = []
 shake = []
-# SLH-DSA-SHA2 on the STM32U5 HASH peripheral (hash::stm32_hash, the C's
-# sha2-hw-reseed), over a register-access trait the firmware implements.
+# SLH-DSA-SHA2 on the STM32U5 HASH peripheral (hash::stm32_hash), over a
+# register-access trait the firmware implements.
 stm32-hash = []
 # hash::stm32_hash::model, the engine model, for host builds of the
 # firmware glue (the test hooks include it).
 hw-model = []
-# SLH_HAVE_VERIFY: verify, SignMode::Verified, the whole-signature check.
+# verify, verify_framed and the schemes' verifiers.
 verify = []
-# The redundant computation (Steps::REDUNDANT), the per-root recomputation:
-# the signature is computed twice; pass 1 keeps a digest of each unit (a
-# FORS tree, a layer), pass 2 recomputes each unit and writes it to the
-# caller only if its digest agrees. A difference refuses the signature.
+# The redundant computation (Steps::REDUNDANT): the signature is computed
+# twice; pass 1 keeps a digest of each unit (a FORS tree, a layer), pass 2
+# recomputes each unit and writes it to the caller only if its digest
+# agrees. A difference refuses the signature.
 redundant = []
-# SLH_REQUIRE_REDUNDANT: refuse single-pass signing.
+# Single-pass signing refused.
 require-redundant = []
 # A production build of the firmware (sec's `production`): signs
-# redundantly only, as the C signer's PRODUCTION=1 (slh_config.h). It turns
-# `require-redundant` on, and a build that has it off (SLH_REQUIRE_REDUNDANT=0
-# with `defines`) or has no `redundant` stops (compile_error!). Development
-# builds may leave it off.
+# redundantly only. It turns `require-redundant` on, and a build that has
+# it off (SLH_REQUIRE_REDUNDANT=0 with `defines`) or has no `redundant`
+# stops (compile_error!). Development builds may leave it off.
 production = []
-# SLH_FINAL_VERIFY: the per-root recomputation's last step verifies the
-# finished signature (slh_config.h says why).
-final-verify = []
-# SLH_MASK_OUTPUT: the per-root mode's units masked until the final
-# verification releases them (slh_config.h; hardening.md H1).
-mask-output = []
-# SLH_R_TWICE: R derived again in pass 2 (slh_config.h; hardening.md H2), for
-# the sets it matters for (Bonsai, leanSPHINCS) where they are built.
+# R derived again at the switch to pass 2, its search replayed, for the
+# sets it matters for (Bonsai, leanSPHINCS-160) where they are built.
 r-twice = []
-# SLH_R_THRICE: R derived a third time in the final check, its search
-# replayed (slh_config.h; hardening.md H28), with r-twice.
+# R derived a third time as pass 2's first step starts, with r-twice.
 r-thrice = []
-# SLH_HARDEN_*: the hardening of the comparisons.
-harden-infect = []
-harden-counts = []
-harden-copy = []
-harden-poison = []
-harden-lockout = []
-# SLH_DECODE_TWICE: the WOTS digits and leaf positions decoded a second
-# way in the signer and the verifier (slh_config.h says why).
+# The WOTS digits and the leaf positions decoded a second way in the
+# signer.
 decode-twice = []
-# SLH_WOTSC_FIRST: the signer's final verification takes a WOTS+C counter
-# only as its key's first acceptable one (slh_config.h, gaps.md G26).
-wotsc-first = []
-# SLH_MEMORY_CHECK: the platform's memory-error flags read over each
-# redundant signature (Platform::memory_errors).
+# The platform's memory-error flags cleared before and read after each
+# operation of a signing session (Platform::memory_begin, memory_end).
 memory-check = []
-# SLH_COUNT_REFUSALS: every refusal of a started session counts.
-count-refusals = []
-# SLH_FAULT_STORE: signing refused at the persistent store's limit.
-fault-store = []
-# SLH_SHUFFLE_*: random orders.
-shuffle-fors = []
-shuffle-wots = []
-shuffle-leaves = []
-shuffle-chains = []
-# SLH_TREE_RECHECK: every level of a shuffled tree hashed a second time and
-# compared (slh_config.h; hardening.md H29), with shuffle-leaves or
-# shuffle-subtrees.
-tree-recheck = []
-# SLH_SHUFFLE_SUBTREES: each FORS tree's 2^5 subtrees in a random order, the
-# levels above them as a layer tree's (slh_config.h; hardening.md H30).
-shuffle-subtrees = []
-# SLH_RANDOM_DELAYS: dummy hash calls.
-random-delays = []
-# SLH_PROGRESS_BY_WORK=0 in a fast build: progress by steps.
+# Progress by steps in a fast build.
 progress-by-steps = []
-# Schemes (SLH_HAVE_*): SHRINCS (BIP 363, its stateless path, on SHA-2),
-# Bonsai (ZIP 274, with the BLAKE2 backend), leanSPHINCS-160 as EIP-8141
-# (Keccak-256 over ADRSc). FIPS 205's SLH-DSA-*-128s is always built.
+# Schemes: SHRINCS (BIP 363, its stateless path, on SHA-2), Bonsai (ZIP 274,
+# with the BLAKE2 backend), leanSPHINCS-160 (Keccak-256 over ADRSc).
+# FIPS 205's SLH-DSA-*-128s is always built.
 shrincs = []
 bonsai = []
 leansphincs160 = []
-# SLH_TEST_HOOKS: fault injection for host tests; never in a release.
+# Fault injection for host tests; never in a release.
 test-hooks = []
 
 [dependencies]

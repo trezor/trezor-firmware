@@ -12,11 +12,10 @@
 //! Optional slots let a backend take over a whole loop. The default
 //! `chain` and `wots_leaf` run the core's generic code (one copy, on the
 //! backend as a trait object): an image links that code only if it has a
-//! backend that keeps a default, as the C's `SLH_GENERIC_WOTS`. The default
+//! backend that keeps a default. The default
 //! `fors_tree` likewise runs the core's walk over a FORS tree's leaves, in
 //! a build where the core asks that slot. The default `fors_leaf` and PRF
-//! stream decline, and the core runs its generic code, as a NULL slot in
-//! the C table.
+//! stream decline, and the core runs its generic code.
 
 #[cfg(slh_bonsai)]
 mod b2;
@@ -82,37 +81,11 @@ impl MsgFamily {
 pub struct WotsParams {
     /// Chains: 35 for SLH-DSA-128s.
     pub len: u8,
-    /// Winternitz parameter: 4, 8 or 16.
+    /// Winternitz parameter: 8 or 16.
     pub w: u8,
     /// Secrets from one PRF stream per key and FORS tree, if the backend
     /// has one (leanSPHINCS).
     pub bulk: bool,
-    /// A key's chains in a cyclic order: chain (start + c * stride) mod len
-    /// at step c (0 and 0: index order). The chain ends still enter T_len in
-    /// index order, so the key is the same.
-    pub start: u8,
-    /// See `start`.
-    pub stride: u8,
-}
-
-impl WotsParams {
-    /// The order's first chain.
-    #[inline]
-    pub fn first(&self) -> usize {
-        usize::from(self.start) % usize::from(self.len)
-    }
-
-    /// The chain after `i` in the order.
-    #[inline]
-    pub fn next(&self, i: usize) -> usize {
-        let s = usize::from(self.stride) % usize::from(self.len);
-        let i = i + if s != 0 { s } else { 1 };
-        if i >= usize::from(self.len) {
-            i - usize::from(self.len)
-        } else {
-            i
-        }
-    }
 }
 
 /// Per-key hash context: the seeds plus what the backend precomputes from

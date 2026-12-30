@@ -55,7 +55,6 @@ from unicorn.arm_const import (
     UC_ARM_REG_LR,
     UC_ARM_REG_PC,
     UC_ARM_REG_R0,
-    UC_ARM_REG_R1,
     UC_ARM_REG_SP,
 )
 
@@ -114,13 +113,7 @@ class Machine:
         self.map(RET, PAGE)
         self.map(WORK, WORK_SIZE)
         self.map(HASH & ~(PAGE - 1), PAGE)
-        self.buf, self.words, self.hr, self.saved, self.rng = (
-            b"",
-            0,
-            [0] * 8,
-            [],
-            0x12345678,
-        )
+        self.buf, self.words, self.hr, self.saved = b"", 0, [0] * 8, []
         self.skip_scrub, self.scrub_sp = False, None
         self.caller, self.overflow = 64, None
         self.uc.hook_add(
@@ -129,11 +122,6 @@ class Machine:
         self.uc.hook_add(UC_HOOK_MEM_UNMAPPED, self.on_unmapped)
         self.uc.hook_add(UC_HOOK_MEM_WRITE, self.on_write, begin=HASH, end=HASH + 0x3FF)
         self.uc.hook_add(UC_HOOK_MEM_READ, self.on_read, begin=HASH, end=HASH + 0x3FF)
-        for f in ("rng_fill_buffer", "rng_fill_buffer_strong"):
-            if f in self.syms:
-                self.uc.hook_add(
-                    UC_HOOK_CODE, self.on_rng, begin=self.syms[f], end=self.syms[f]
-                )
         if "stack_scrub" in self.syms:
             a = self.syms["stack_scrub"]
             self.uc.hook_add(UC_HOOK_CODE, self.on_scrub, begin=a, end=a)
@@ -193,18 +181,6 @@ class Machine:
             v = len(self.saved) - 1
         uc.mem_write(addr, struct.pack("<I", v))
 
-    def on_rng(self, uc, addr, size, _):
-        buf, n = uc.reg_read(UC_ARM_REG_R0), uc.reg_read(UC_ARM_REG_R1)
-        out, x = bytearray(), self.rng
-        while len(out) < n:
-            x ^= (x << 13) & 0xFFFFFFFF
-            x ^= x >> 17
-            x ^= (x << 5) & 0xFFFFFFFF
-            out += struct.pack("<I", x)
-        self.rng = x
-        uc.mem_write(buf, bytes(out[:n]))
-        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
-
     def on_scrub(self, uc, addr, size, _):
         self.scrub_sp = uc.reg_read(UC_ARM_REG_SP)  # slh_bench_local's frame is above
         if self.skip_scrub:
@@ -212,10 +188,10 @@ class Machine:
 
     def snapshot(self):
         mem = [(lo, bytes(self.uc.mem_read(lo, n))) for lo, n in self.ram]
-        return mem, (self.buf, self.words, list(self.hr), list(self.saved), self.rng)
+        return mem, (self.buf, self.words, list(self.hr), list(self.saved))
 
     def restore(self, snap):
-        mem, (self.buf, self.words, hr, saved, self.rng) = snap
+        mem, (self.buf, self.words, hr, saved) = snap
         self.hr, self.saved = list(hr), list(saved)
         for lo, data in mem:
             self.uc.mem_write(lo, data)

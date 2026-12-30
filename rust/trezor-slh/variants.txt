@@ -1,19 +1,19 @@
-# The Rust signer's variants and its per-model defaults, for the firmware's
+# The signer's variants and its per-model defaults, for the firmware's
 # build (trezor-slh's `defines`): build.rs expands them into the SLH_RUST_*
 # switches, xtask takes the crate's opt-level from them. The plain cargo
 # features (host tests) do not read this file.
 #
-# The signer is built into the world that runs the C one: secmon (T3W1,
-# T3T2), the kernel (T3B1, T3T1), both on the HASH peripheral, or the
-# coreapp (T2T1, T2B1) on the image's software SHA-256; the HASH switches
-# of a variant mean nothing there.
+# The signer is built into secmon (T3W1, T3T2) or the kernel (T3B1, T3T1),
+# both on the HASH peripheral, or into the coreapp (T2T1, T2B1) on the
+# image's software SHA-256; the HASH switches of a variant mean nothing
+# there.
 #
 # Which switches a build gets, the first that sets one:
 #   1. SLH_DEFINES_SECURE (e.g. "SLH_RUST_VARIANT=ext SLH_RUST_HW_UNROLL=0");
 #   2. the model's row below (the model xtask builds for, SLH_RUST_MODEL);
 #   3. the variant's row (SLH_RUST_VARIANT, else the model's, else smallft).
 # The opt-level: SLH_RUST_OPT, else the variant's ("-": s with SLH_SMALL=1,
-# else 3, as before variants).
+# else 3).
 #
 # variant <name> <opt-level> <switches>
 #   smallft: the default; small core, the image's SHA-256, Keccak and
@@ -23,7 +23,7 @@
 #            tries and pruned siblings; on T3W1 BLAKE2b unrolled is
 #            1,258 B and Bonsai's verify about 8% fewer instructions);
 #            trimmed (no WOTS+C, pruning or bulk code no built scheme
-#            uses, as the C's SLH_HAVE_*).
+#            uses).
 #   ext:     the fast core with the same primitives, both BLAKE2 unrolled,
 #            trimmed.
 #   none:    no preset: only the switches given (SLH_SMALL selects small).

@@ -1,5 +1,5 @@
-//! SHRINCS (BIP 363 v0.2.0, bitcoin/bips#2407 at 0e04c85; `slh_shrincs.c`)
-//! on the shared core, its stateless path only: the SLH-DSA fallback
+//! SHRINCS (BIP 363 v0.2.0, bitcoin/bips#2407 at 0e04c85) on the shared
+//! core, its stateless path only: the SLH-DSA fallback
 //! ([`PARAMS_SHRINCS`]). Keygen also computes the
 //! stateful FXMSS tree's root, which the public key carries and the
 //! stateless path binds, so keys are the BIP's; stateful signatures are
@@ -348,7 +348,7 @@ pub fn verify(backend: &backend_ty!(), pk: &[u8], msg: &[u8], ctx: &[u8], sig: &
     let Ok(pre) = prefix(&pk[32..], msg, ctx, &mut buf) else {
         return false;
     };
-    crate::core::verify_framed(
+    crate::verifier::verify_framed(
         &PARAMS_SHRINCS,
         backend,
         &pk[..16],
