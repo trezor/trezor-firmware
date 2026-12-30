@@ -166,8 +166,7 @@ mod hw {
 /// SLH_RUST_HW_STATS=1: cycle and call counters of the HASH backend
 /// (SLH_SECURE_OP_RUST_STATS): 0 operation cycles (the dispatcher), 1
 /// digests, 2/3 thash cycles/calls, 4/5 T stream, 6/7 chain slot, 8/9 WOTS
-/// leaf slot, 10/11 FORS leaf slot, 12/13 FORS tree slot, 14 SR polls, 15
-/// cycles in the RNG.
+/// leaf slot, 10/11 FORS leaf slot, 12/13 FORS tree slot, 14 SR polls.
 #[cfg(slh_rust_hw_stats)]
 mod stats {
     use core::ptr::{addr_of_mut, read_volatile, write_volatile};
@@ -227,6 +226,7 @@ mod stats {
         fn name(&self) -> &'static str {
             self.0.name()
         }
+        // The wrapped backend's family (hardening.md H33).
         fn suite(&self) -> u32 {
             self.0.suite()
         }

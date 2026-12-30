@@ -384,7 +384,13 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         steps: Steps,
     ) -> Result<(), Error> {
         self.clear(plat);
+        // The session's reference to the set is read once, here: its
+        // complement is made from that value before the checks below, the
+        // steps hold the stored reference to it, and begin ends by checking
+        // it. (Made after the checks, a reference changed in between would
+        // get a complement that agrees with it.)
         let p = self.p;
+        self.d.p_inv = !(p as *const Params as usize);
         if !p.is_valid() {
             return Err(Error::InvalidParams);
         }
@@ -481,9 +487,12 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             d.pass_steps
         };
         d.redundant = redundant;
-        d.p_inv = !(p as *const Params as usize);
         self.top_cache = top_cache;
         self.d.total = (0..self.d.steps).map(|i| self.step_units(i)).sum();
+        // The stored reference is still the one begin read and checked.
+        if !self.params_intact() {
+            return Err(Error::Fault);
+        }
         self.d.active = true;
         Ok(())
     }

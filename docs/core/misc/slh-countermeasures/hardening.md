@@ -1303,13 +1303,26 @@ reviewed with Codex.
   a table, its bytes the same, has no authority. keygen checks it before
   `key_ctx` (the first call); begin stores the pointer, reads it back and
   checks the stored one with the set and the key's commitment (refused and
-  counted), then `vt_inv` from it holds it at every step.
+  counted). The complements `p_inv` and `vt_inv` are made from the
+  read-back pointers before these checks, and begin ends by checking the
+  stored pointers against them: made after the checks (as first written), a
+  pointer changed between the two got a complement that agreed with it, and
+  that one fault passed every later step. (Rust reads `self.p` once, before
+  its checks, and makes `p_inv` from that checked value.)
 - **At the point of use:** the final check recomputes the commitment
-  through the session's set and backend, into the error word and the
-  release key.
+  through the session's set and backend into the error word (refused and
+  counted), and recomputes it **again**, separately, into the release key's
+  term (`rel_e = e | set_word`). Both uses of one word, as first written,
+  fell to one fault zeroing it: the gate passed and the release key was
+  right.
 
-A backend the key was not made for now needs a fault at begin and another
-on the final check and the release key, as the set. In host tests only,
+A set or backend the key was not made for now needs, at least: the swap;
+where a complement holds the pointer (the set in both signers, the C
+backend), a second fault at begin, as a swap before the read-back is
+checked and one after it disagrees with its complement; and one on each of
+the final check's two recomputations. Four for those; three for the Rust
+backend, a trait object with no complement (its family is what the final
+check recomputes). Was two: the swap in begin's window, and the one word. In host tests only,
 `slh_test_admit_backend` admits a table built at run time (the fault
 backend, its wrapped backend's family; the shuffle test's wrapper, a family
 of its own: its message hashes go through T).
@@ -1318,12 +1331,15 @@ of its own: its message hashes go through T).
 at signing (counted); a SHA-2 key signed on SHAKE refused and counted; an
 equivalent implementation (sha2-opt for a key made on sha2) signs; a table
 computing SHA-2's functions but naming another family, swapped past begin
-with its inverse kept, refused at the final check and counted. Rust
+with its inverse kept, refused at the final check and counted; a set swapped
+the same way with the error word's set term zeroed (test hook 65536):
+released, but as noise (removed, the second recomputation: released, and it
+verifies). Rust
 `backend_family`. The fault-simulation harnesses commit their keys the same
 way (the family read from the image's table).
 
-**Cost.** One SHA-256 of 46 bytes more at keygen, begin and the final
-check.
+**Cost.** One SHA-256 of 46 bytes more at keygen and begin, two at the final
+check (with the set's digest: two of the set's encoding).
 
 **Left** ([G44](gaps.md#g44-calls-through-backend-tables)): the signer still calls through function
 pointers (C) and a trait object (Rust); the checks bound which table is
