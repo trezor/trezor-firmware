@@ -1,6 +1,8 @@
 syntax = "proto2";
 package hw.trezor.messages.nostr;
 
+import "options.proto";
+
 // Sugar for easier handling in Java
 option java_outer_classname = "TrezorMessageNostr";
 option java_package = "com.satoshilabs.trezor.lib.protobuf";
@@ -11,7 +13,10 @@ option java_package = "com.satoshilabs.trezor.lib.protobuf";
  * @next NostrPubkey
  */
 message NostrGetPubkey {
-    repeated uint32 address_n = 1;  // used to derive the key
+    option (experimental_message) = true;
+
+    repeated uint32 address_n = 1;   // used to derive the key
+    optional bool show_display = 2;  // show the npub on the display and wait for confirmation
 }
 
 /**
@@ -19,6 +24,8 @@ message NostrGetPubkey {
  * @end
  */
 message NostrPubkey {
+    option (experimental_message) = true;
+
     required bytes pubkey = 1;  // pubkey derived from the seed
 }
 
@@ -26,6 +33,8 @@ message NostrPubkey {
  * @embed
  */
 message NostrTag {
+    option (experimental_message) = true;
+
     // Nostr tags consist of at least one string (the key)
     // followed by an arbitrary number of strings,
     // the first of which (if present) is called "value".
@@ -42,6 +51,8 @@ message NostrTag {
  * @next Failure
  */
 message NostrSignEvent {
+    option (experimental_message) = true;
+
     repeated uint32 address_n = 1;  // used to derive the key
 
     // Nostr event fields, except the ones that are calculated by the signer
@@ -58,7 +69,35 @@ message NostrSignEvent {
  * @end
  */
 message NostrEventSignature {
+    option (experimental_message) = true;
+
     required bytes pubkey = 1;     // pubkey used to sign the event
     required bytes id = 2;         // ID of the event
     required bytes signature = 3;  // signature of the event
+}
+
+/**
+ * Request: Ask the device to authorize a contact name for a contact identity key.
+ * The device shows the name and the npub and, once the user confirms, returns a MAC
+ * that binds the two. Transaction signing then shows the name for an output whose
+ * address the identity attested (ContactInfo).
+ * @start
+ * @next NostrContactAuthorization
+ * @next Failure
+ */
+message NostrAuthorizeContact {
+    option (experimental_message) = true;
+
+    required bytes pubkey = 1;  // x-only identity pubkey of the contact (see ContactInfo.pubkey)
+    required string name = 2;   // name of the contact: printable ASCII without leading or trailing space
+}
+
+/**
+ * Response: MAC binding the contact name to the contact identity key
+ * @end
+ */
+message NostrContactAuthorization {
+    option (experimental_message) = true;
+
+    required bytes mac = 1;  // HMAC-SHA256 under this wallet's contact MAC key
 }

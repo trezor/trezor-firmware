@@ -210,6 +210,11 @@ def sign_tx(
     default=messages.CardanoDerivationType.ICARUS,
 )
 @click.option("-C", "--chunkify", is_flag=True)
+@click.option(
+    "--contact-attestation",
+    is_flag=True,
+    help="Also return the address attestation by the contact identity key (experimental)",
+)
 @with_session(cardano=True)
 def get_address(
     session: Session,
@@ -228,7 +233,8 @@ def get_address(
     testnet: str,
     derivation_type: messages.CardanoDerivationType,
     chunkify: bool,
-) -> str:
+    contact_attestation: bool,
+) -> str | dict[str, str | None]:
     """
     Get Cardano address.
 
@@ -262,6 +268,24 @@ def get_address(
         script_payment_hash_bytes,
         script_staking_hash_bytes,
     )
+
+    if contact_attestation:
+        resp = cardano.get_authenticated_address(
+            session,
+            address_parameters,
+            protocol_magic,
+            network_id,
+            show_display,
+            derivation_type=derivation_type,
+            chunkify=chunkify,
+            contact_attestation=True,
+        )
+        contact = resp.contact
+        return {
+            "address": resp.address,
+            "contact_pubkey": contact.pubkey.hex() if contact else None,
+            "contact_signature": contact.signature.hex() if contact else None,
+        }
 
     return cardano.get_address(
         session,

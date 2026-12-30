@@ -30,6 +30,8 @@ pub struct NostrGetPubkey {
     // message fields
     // @@protoc_insertion_point(field:hw.trezor.messages.nostr.NostrGetPubkey.address_n)
     pub address_n: ::std::vec::Vec<u32>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.nostr.NostrGetPubkey.show_display)
+    pub show_display: ::std::option::Option<bool>,
     // special fields
     // @@protoc_insertion_point(special_field:hw.trezor.messages.nostr.NostrGetPubkey.special_fields)
     pub special_fields: ::protobuf::SpecialFields,
@@ -46,13 +48,37 @@ impl NostrGetPubkey {
         ::std::default::Default::default()
     }
 
+    // optional bool show_display = 2;
+
+    pub fn show_display(&self) -> bool {
+        self.show_display.unwrap_or(false)
+    }
+
+    pub fn clear_show_display(&mut self) {
+        self.show_display = ::std::option::Option::None;
+    }
+
+    pub fn has_show_display(&self) -> bool {
+        self.show_display.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_show_display(&mut self, v: bool) {
+        self.show_display = ::std::option::Option::Some(v);
+    }
+
     fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
-        let mut fields = ::std::vec::Vec::with_capacity(1);
+        let mut fields = ::std::vec::Vec::with_capacity(2);
         let mut oneofs = ::std::vec::Vec::with_capacity(0);
         fields.push(::protobuf::reflect::rt::v2::make_vec_simpler_accessor::<_, _>(
             "address_n",
             |m: &NostrGetPubkey| { &m.address_n },
             |m: &mut NostrGetPubkey| { &mut m.address_n },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "show_display",
+            |m: &NostrGetPubkey| { &m.show_display },
+            |m: &mut NostrGetPubkey| { &mut m.show_display },
         ));
         ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<NostrGetPubkey>(
             "NostrGetPubkey",
@@ -78,6 +104,9 @@ impl ::protobuf::Message for NostrGetPubkey {
                 8 => {
                     self.address_n.push(is.read_uint32()?);
                 },
+                16 => {
+                    self.show_display = ::std::option::Option::Some(is.read_bool()?);
+                },
                 tag => {
                     ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
                 },
@@ -93,6 +122,9 @@ impl ::protobuf::Message for NostrGetPubkey {
         for value in &self.address_n {
             my_size += ::protobuf::rt::uint32_size(1, *value);
         };
+        if let Some(v) = self.show_display {
+            my_size += 1 + 1;
+        }
         my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
         self.special_fields.cached_size().set(my_size as u32);
         my_size
@@ -102,6 +134,9 @@ impl ::protobuf::Message for NostrGetPubkey {
         for v in &self.address_n {
             os.write_uint32(1, *v)?;
         };
+        if let Some(v) = self.show_display {
+            os.write_bool(2, v)?;
+        }
         os.write_unknown_fields(self.special_fields.unknown_fields())?;
         ::std::result::Result::Ok(())
     }
@@ -120,12 +155,14 @@ impl ::protobuf::Message for NostrGetPubkey {
 
     fn clear(&mut self) {
         self.address_n.clear();
+        self.show_display = ::std::option::Option::None;
         self.special_fields.clear();
     }
 
     fn default_instance() -> &'static NostrGetPubkey {
         static instance: NostrGetPubkey = NostrGetPubkey {
             address_n: ::std::vec::Vec::new(),
+            show_display: ::std::option::Option::None,
             special_fields: ::protobuf::SpecialFields::new(),
         };
         &instance
@@ -1104,20 +1141,406 @@ impl ::protobuf::reflect::ProtobufValue for NostrEventSignature {
     type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
 }
 
+// @@protoc_insertion_point(message:hw.trezor.messages.nostr.NostrAuthorizeContact)
+#[derive(PartialEq,Clone,Default,Debug)]
+pub struct NostrAuthorizeContact {
+    // message fields
+    // @@protoc_insertion_point(field:hw.trezor.messages.nostr.NostrAuthorizeContact.pubkey)
+    pub pubkey: ::std::option::Option<::std::vec::Vec<u8>>,
+    // @@protoc_insertion_point(field:hw.trezor.messages.nostr.NostrAuthorizeContact.name)
+    pub name: ::std::option::Option<::std::string::String>,
+    // special fields
+    // @@protoc_insertion_point(special_field:hw.trezor.messages.nostr.NostrAuthorizeContact.special_fields)
+    pub special_fields: ::protobuf::SpecialFields,
+}
+
+impl<'a> ::std::default::Default for &'a NostrAuthorizeContact {
+    fn default() -> &'a NostrAuthorizeContact {
+        <NostrAuthorizeContact as ::protobuf::Message>::default_instance()
+    }
+}
+
+impl NostrAuthorizeContact {
+    pub fn new() -> NostrAuthorizeContact {
+        ::std::default::Default::default()
+    }
+
+    // required bytes pubkey = 1;
+
+    pub fn pubkey(&self) -> &[u8] {
+        match self.pubkey.as_ref() {
+            Some(v) => v,
+            None => &[],
+        }
+    }
+
+    pub fn clear_pubkey(&mut self) {
+        self.pubkey = ::std::option::Option::None;
+    }
+
+    pub fn has_pubkey(&self) -> bool {
+        self.pubkey.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_pubkey(&mut self, v: ::std::vec::Vec<u8>) {
+        self.pubkey = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_pubkey(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.pubkey.is_none() {
+            self.pubkey = ::std::option::Option::Some(::std::vec::Vec::new());
+        }
+        self.pubkey.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_pubkey(&mut self) -> ::std::vec::Vec<u8> {
+        self.pubkey.take().unwrap_or_else(|| ::std::vec::Vec::new())
+    }
+
+    // required string name = 2;
+
+    pub fn name(&self) -> &str {
+        match self.name.as_ref() {
+            Some(v) => v,
+            None => "",
+        }
+    }
+
+    pub fn clear_name(&mut self) {
+        self.name = ::std::option::Option::None;
+    }
+
+    pub fn has_name(&self) -> bool {
+        self.name.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_name(&mut self, v: ::std::string::String) {
+        self.name = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_name(&mut self) -> &mut ::std::string::String {
+        if self.name.is_none() {
+            self.name = ::std::option::Option::Some(::std::string::String::new());
+        }
+        self.name.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_name(&mut self) -> ::std::string::String {
+        self.name.take().unwrap_or_else(|| ::std::string::String::new())
+    }
+
+    fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+        let mut fields = ::std::vec::Vec::with_capacity(2);
+        let mut oneofs = ::std::vec::Vec::with_capacity(0);
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "pubkey",
+            |m: &NostrAuthorizeContact| { &m.pubkey },
+            |m: &mut NostrAuthorizeContact| { &mut m.pubkey },
+        ));
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "name",
+            |m: &NostrAuthorizeContact| { &m.name },
+            |m: &mut NostrAuthorizeContact| { &mut m.name },
+        ));
+        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<NostrAuthorizeContact>(
+            "NostrAuthorizeContact",
+            fields,
+            oneofs,
+        )
+    }
+}
+
+impl ::protobuf::Message for NostrAuthorizeContact {
+    const NAME: &'static str = "NostrAuthorizeContact";
+
+    fn is_initialized(&self) -> bool {
+        if self.pubkey.is_none() {
+            return false;
+        }
+        if self.name.is_none() {
+            return false;
+        }
+        true
+    }
+
+    fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+        while let Some(tag) = is.read_raw_tag_or_eof()? {
+            match tag {
+                10 => {
+                    self.pubkey = ::std::option::Option::Some(is.read_bytes()?);
+                },
+                18 => {
+                    self.name = ::std::option::Option::Some(is.read_string()?);
+                },
+                tag => {
+                    ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                },
+            };
+        }
+        ::std::result::Result::Ok(())
+    }
+
+    // Compute sizes of nested messages
+    #[allow(unused_variables)]
+    fn compute_size(&self) -> u64 {
+        let mut my_size = 0;
+        if let Some(v) = self.pubkey.as_ref() {
+            my_size += ::protobuf::rt::bytes_size(1, &v);
+        }
+        if let Some(v) = self.name.as_ref() {
+            my_size += ::protobuf::rt::string_size(2, &v);
+        }
+        my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+        self.special_fields.cached_size().set(my_size as u32);
+        my_size
+    }
+
+    fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+        if let Some(v) = self.pubkey.as_ref() {
+            os.write_bytes(1, v)?;
+        }
+        if let Some(v) = self.name.as_ref() {
+            os.write_string(2, v)?;
+        }
+        os.write_unknown_fields(self.special_fields.unknown_fields())?;
+        ::std::result::Result::Ok(())
+    }
+
+    fn special_fields(&self) -> &::protobuf::SpecialFields {
+        &self.special_fields
+    }
+
+    fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+        &mut self.special_fields
+    }
+
+    fn new() -> NostrAuthorizeContact {
+        NostrAuthorizeContact::new()
+    }
+
+    fn clear(&mut self) {
+        self.pubkey = ::std::option::Option::None;
+        self.name = ::std::option::Option::None;
+        self.special_fields.clear();
+    }
+
+    fn default_instance() -> &'static NostrAuthorizeContact {
+        static instance: NostrAuthorizeContact = NostrAuthorizeContact {
+            pubkey: ::std::option::Option::None,
+            name: ::std::option::Option::None,
+            special_fields: ::protobuf::SpecialFields::new(),
+        };
+        &instance
+    }
+}
+
+impl ::protobuf::MessageFull for NostrAuthorizeContact {
+    fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+        static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+        descriptor.get(|| file_descriptor().message_by_package_relative_name("NostrAuthorizeContact").unwrap()).clone()
+    }
+}
+
+impl ::std::fmt::Display for NostrAuthorizeContact {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        ::protobuf::text_format::fmt(self, f)
+    }
+}
+
+impl ::protobuf::reflect::ProtobufValue for NostrAuthorizeContact {
+    type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+}
+
+// @@protoc_insertion_point(message:hw.trezor.messages.nostr.NostrContactAuthorization)
+#[derive(PartialEq,Clone,Default,Debug)]
+pub struct NostrContactAuthorization {
+    // message fields
+    // @@protoc_insertion_point(field:hw.trezor.messages.nostr.NostrContactAuthorization.mac)
+    pub mac: ::std::option::Option<::std::vec::Vec<u8>>,
+    // special fields
+    // @@protoc_insertion_point(special_field:hw.trezor.messages.nostr.NostrContactAuthorization.special_fields)
+    pub special_fields: ::protobuf::SpecialFields,
+}
+
+impl<'a> ::std::default::Default for &'a NostrContactAuthorization {
+    fn default() -> &'a NostrContactAuthorization {
+        <NostrContactAuthorization as ::protobuf::Message>::default_instance()
+    }
+}
+
+impl NostrContactAuthorization {
+    pub fn new() -> NostrContactAuthorization {
+        ::std::default::Default::default()
+    }
+
+    // required bytes mac = 1;
+
+    pub fn mac(&self) -> &[u8] {
+        match self.mac.as_ref() {
+            Some(v) => v,
+            None => &[],
+        }
+    }
+
+    pub fn clear_mac(&mut self) {
+        self.mac = ::std::option::Option::None;
+    }
+
+    pub fn has_mac(&self) -> bool {
+        self.mac.is_some()
+    }
+
+    // Param is passed by value, moved
+    pub fn set_mac(&mut self, v: ::std::vec::Vec<u8>) {
+        self.mac = ::std::option::Option::Some(v);
+    }
+
+    // Mutable pointer to the field.
+    // If field is not initialized, it is initialized with default value first.
+    pub fn mut_mac(&mut self) -> &mut ::std::vec::Vec<u8> {
+        if self.mac.is_none() {
+            self.mac = ::std::option::Option::Some(::std::vec::Vec::new());
+        }
+        self.mac.as_mut().unwrap()
+    }
+
+    // Take field
+    pub fn take_mac(&mut self) -> ::std::vec::Vec<u8> {
+        self.mac.take().unwrap_or_else(|| ::std::vec::Vec::new())
+    }
+
+    fn generated_message_descriptor_data() -> ::protobuf::reflect::GeneratedMessageDescriptorData {
+        let mut fields = ::std::vec::Vec::with_capacity(1);
+        let mut oneofs = ::std::vec::Vec::with_capacity(0);
+        fields.push(::protobuf::reflect::rt::v2::make_option_accessor::<_, _>(
+            "mac",
+            |m: &NostrContactAuthorization| { &m.mac },
+            |m: &mut NostrContactAuthorization| { &mut m.mac },
+        ));
+        ::protobuf::reflect::GeneratedMessageDescriptorData::new_2::<NostrContactAuthorization>(
+            "NostrContactAuthorization",
+            fields,
+            oneofs,
+        )
+    }
+}
+
+impl ::protobuf::Message for NostrContactAuthorization {
+    const NAME: &'static str = "NostrContactAuthorization";
+
+    fn is_initialized(&self) -> bool {
+        if self.mac.is_none() {
+            return false;
+        }
+        true
+    }
+
+    fn merge_from(&mut self, is: &mut ::protobuf::CodedInputStream<'_>) -> ::protobuf::Result<()> {
+        while let Some(tag) = is.read_raw_tag_or_eof()? {
+            match tag {
+                10 => {
+                    self.mac = ::std::option::Option::Some(is.read_bytes()?);
+                },
+                tag => {
+                    ::protobuf::rt::read_unknown_or_skip_group(tag, is, self.special_fields.mut_unknown_fields())?;
+                },
+            };
+        }
+        ::std::result::Result::Ok(())
+    }
+
+    // Compute sizes of nested messages
+    #[allow(unused_variables)]
+    fn compute_size(&self) -> u64 {
+        let mut my_size = 0;
+        if let Some(v) = self.mac.as_ref() {
+            my_size += ::protobuf::rt::bytes_size(1, &v);
+        }
+        my_size += ::protobuf::rt::unknown_fields_size(self.special_fields.unknown_fields());
+        self.special_fields.cached_size().set(my_size as u32);
+        my_size
+    }
+
+    fn write_to_with_cached_sizes(&self, os: &mut ::protobuf::CodedOutputStream<'_>) -> ::protobuf::Result<()> {
+        if let Some(v) = self.mac.as_ref() {
+            os.write_bytes(1, v)?;
+        }
+        os.write_unknown_fields(self.special_fields.unknown_fields())?;
+        ::std::result::Result::Ok(())
+    }
+
+    fn special_fields(&self) -> &::protobuf::SpecialFields {
+        &self.special_fields
+    }
+
+    fn mut_special_fields(&mut self) -> &mut ::protobuf::SpecialFields {
+        &mut self.special_fields
+    }
+
+    fn new() -> NostrContactAuthorization {
+        NostrContactAuthorization::new()
+    }
+
+    fn clear(&mut self) {
+        self.mac = ::std::option::Option::None;
+        self.special_fields.clear();
+    }
+
+    fn default_instance() -> &'static NostrContactAuthorization {
+        static instance: NostrContactAuthorization = NostrContactAuthorization {
+            mac: ::std::option::Option::None,
+            special_fields: ::protobuf::SpecialFields::new(),
+        };
+        &instance
+    }
+}
+
+impl ::protobuf::MessageFull for NostrContactAuthorization {
+    fn descriptor() -> ::protobuf::reflect::MessageDescriptor {
+        static descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::MessageDescriptor> = ::protobuf::rt::Lazy::new();
+        descriptor.get(|| file_descriptor().message_by_package_relative_name("NostrContactAuthorization").unwrap()).clone()
+    }
+}
+
+impl ::std::fmt::Display for NostrContactAuthorization {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        ::protobuf::text_format::fmt(self, f)
+    }
+}
+
+impl ::protobuf::reflect::ProtobufValue for NostrContactAuthorization {
+    type RuntimeType = ::protobuf::reflect::rt::RuntimeTypeMessage<Self>;
+}
+
 static file_descriptor_proto_data: &'static [u8] = b"\
-    \n\x14messages-nostr.proto\x12\x18hw.trezor.messages.nostr\"-\n\x0eNostr\
-    GetPubkey\x12\x1b\n\taddress_n\x18\x01\x20\x03(\rR\x08addressN\"%\n\x0bN\
-    ostrPubkey\x12\x16\n\x06pubkey\x18\x01\x20\x02(\x0cR\x06pubkey\"H\n\x08N\
-    ostrTag\x12\x10\n\x03key\x18\x01\x20\x02(\tR\x03key\x12\x14\n\x05value\
-    \x18\x02\x20\x01(\tR\x05value\x12\x14\n\x05extra\x18\x03\x20\x03(\tR\x05\
-    extra\"\xb2\x01\n\x0eNostrSignEvent\x12\x1b\n\taddress_n\x18\x01\x20\x03\
-    (\rR\x08addressN\x12\x1d\n\ncreated_at\x18\x02\x20\x02(\rR\tcreatedAt\
-    \x12\x12\n\x04kind\x18\x03\x20\x02(\rR\x04kind\x126\n\x04tags\x18\x04\
+    \n\x14messages-nostr.proto\x12\x18hw.trezor.messages.nostr\x1a\roptions.\
+    proto\"V\n\x0eNostrGetPubkey\x12\x1b\n\taddress_n\x18\x01\x20\x03(\rR\
+    \x08addressN\x12!\n\x0cshow_display\x18\x02\x20\x01(\x08R\x0bshowDisplay\
+    :\x04\x88\xb2\x19\x01\"+\n\x0bNostrPubkey\x12\x16\n\x06pubkey\x18\x01\
+    \x20\x02(\x0cR\x06pubkey:\x04\x88\xb2\x19\x01\"N\n\x08NostrTag\x12\x10\n\
+    \x03key\x18\x01\x20\x02(\tR\x03key\x12\x14\n\x05value\x18\x02\x20\x01(\t\
+    R\x05value\x12\x14\n\x05extra\x18\x03\x20\x03(\tR\x05extra:\x04\x88\xb2\
+    \x19\x01\"\xb8\x01\n\x0eNostrSignEvent\x12\x1b\n\taddress_n\x18\x01\x20\
+    \x03(\rR\x08addressN\x12\x1d\n\ncreated_at\x18\x02\x20\x02(\rR\tcreatedA\
+    t\x12\x12\n\x04kind\x18\x03\x20\x02(\rR\x04kind\x126\n\x04tags\x18\x04\
     \x20\x03(\x0b2\".hw.trezor.messages.nostr.NostrTagR\x04tags\x12\x18\n\
-    \x07content\x18\x05\x20\x02(\tR\x07content\"[\n\x13NostrEventSignature\
-    \x12\x16\n\x06pubkey\x18\x01\x20\x02(\x0cR\x06pubkey\x12\x0e\n\x02id\x18\
-    \x02\x20\x02(\x0cR\x02id\x12\x1c\n\tsignature\x18\x03\x20\x02(\x0cR\tsig\
-    natureB9\n#com.satoshilabs.trezor.lib.protobufB\x12TrezorMessageNostr\
+    \x07content\x18\x05\x20\x02(\tR\x07content:\x04\x88\xb2\x19\x01\"a\n\x13\
+    NostrEventSignature\x12\x16\n\x06pubkey\x18\x01\x20\x02(\x0cR\x06pubkey\
+    \x12\x0e\n\x02id\x18\x02\x20\x02(\x0cR\x02id\x12\x1c\n\tsignature\x18\
+    \x03\x20\x02(\x0cR\tsignature:\x04\x88\xb2\x19\x01\"I\n\x15NostrAuthoriz\
+    eContact\x12\x16\n\x06pubkey\x18\x01\x20\x02(\x0cR\x06pubkey\x12\x12\n\
+    \x04name\x18\x02\x20\x02(\tR\x04name:\x04\x88\xb2\x19\x01\"3\n\x19NostrC\
+    ontactAuthorization\x12\x10\n\x03mac\x18\x01\x20\x02(\x0cR\x03mac:\x04\
+    \x88\xb2\x19\x01B9\n#com.satoshilabs.trezor.lib.protobufB\x12TrezorMessa\
+    geNostr\
 ";
 
 /// `FileDescriptorProto` object which was a source for this generated file
@@ -1134,13 +1557,16 @@ pub fn file_descriptor() -> &'static ::protobuf::reflect::FileDescriptor {
     static file_descriptor: ::protobuf::rt::Lazy<::protobuf::reflect::FileDescriptor> = ::protobuf::rt::Lazy::new();
     file_descriptor.get(|| {
         let generated_file_descriptor = generated_file_descriptor_lazy.get(|| {
-            let mut deps = ::std::vec::Vec::with_capacity(0);
-            let mut messages = ::std::vec::Vec::with_capacity(5);
+            let mut deps = ::std::vec::Vec::with_capacity(1);
+            deps.push(super::options::file_descriptor().clone());
+            let mut messages = ::std::vec::Vec::with_capacity(7);
             messages.push(NostrGetPubkey::generated_message_descriptor_data());
             messages.push(NostrPubkey::generated_message_descriptor_data());
             messages.push(NostrTag::generated_message_descriptor_data());
             messages.push(NostrSignEvent::generated_message_descriptor_data());
             messages.push(NostrEventSignature::generated_message_descriptor_data());
+            messages.push(NostrAuthorizeContact::generated_message_descriptor_data());
+            messages.push(NostrContactAuthorization::generated_message_descriptor_data());
             let mut enums = ::std::vec::Vec::with_capacity(0);
             ::protobuf::reflect::GeneratedFileDescriptor::new_generated(
                 file_descriptor_proto(),

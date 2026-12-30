@@ -1,0 +1,1 @@
+Add experimental pay-to-contact for Cardano: CardanoGetAddress attests a receive address with the contact identity key, NostrAuthorizeContact binds a contact name to that key, and CardanoSignTx shows the name of a contact whose attestation and name both verify.

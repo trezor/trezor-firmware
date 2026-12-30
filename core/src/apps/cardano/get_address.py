@@ -3,9 +3,37 @@ from typing import TYPE_CHECKING
 from . import seed
 
 if TYPE_CHECKING:
-    from trezor.messages import CardanoAddress, CardanoGetAddress
+    from trezor.messages import (
+        CardanoAddress,
+        CardanoAddressParametersType,
+        CardanoGetAddress,
+    )
 
     from apps.common.keychain import Keychain as Slip21Keychain
+
+
+def _can_attest(parameters: CardanoAddressParametersType, address: str) -> bool:
+    """Attest only a base address of an account's receive key, staked by the
+    same account: the address that wallets show to receive."""
+    from trezor.enums import CardanoAddressType
+
+    from apps.common import contacts
+
+    from .helpers.paths import ACCOUNT_PATH_LENGTH, CHAIN_STAKING_KEY
+    from .seed import is_shelley_path
+
+    address_n = parameters.address_n  # local_cache_attribute
+    staking = parameters.address_n_staking  # local_cache_attribute
+    return (
+        parameters.address_type == CardanoAddressType.BASE
+        and is_shelley_path(address_n)
+        and contacts.is_attestable_path(address_n)
+        and len(staking) == 5
+        and staking[:ACCOUNT_PATH_LENGTH] == address_n[:ACCOUNT_PATH_LENGTH]
+        and staking[3] == CHAIN_STAKING_KEY
+        and staking[4] == 0
+        and contacts.is_attestable_address(address)
+    )
 
 
 @seed.with_keychain
@@ -59,4 +87,15 @@ async def get_address(
             address_parameters, address, msg.protocol_magic, chunkify=bool(msg.chunkify)
         )
 
-    return CardanoAddress(address=address, mac=mac)
+    contact = None
+    if msg.contact_attestation and _can_attest(address_parameters, address):
+        from apps.common import contacts
+
+        # No screen, so that the host can supply a contact with unused addresses.
+        # The Trezor signs only an address it derived itself, and the payer's
+        # Trezor checks the signature before it names the contact, so a host
+        # cannot get a foreign address attested. A host can still collect these
+        # non-expiring proofs of ownership without the user knowing.
+        contact = await contacts.attest_address(SLIP44_ID, address)
+
+    return CardanoAddress(address=address, mac=mac, contact=contact)

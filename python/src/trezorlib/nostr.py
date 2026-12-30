@@ -25,10 +25,11 @@ if TYPE_CHECKING:
 
 
 @workflow()
-def get_pubkey(session: "Session", n: "Address") -> bytes:
+def get_pubkey(session: "Session", n: "Address", show_display: bool = False) -> bytes:
     return session.call(
         messages.NostrGetPubkey(
             address_n=n,
+            show_display=show_display or None,
         ),
         expect=messages.NostrPubkey,
     ).pubkey
@@ -40,3 +41,17 @@ def sign_event(
     sign_event: messages.NostrSignEvent,
 ) -> messages.NostrEventSignature:
     return session.call(sign_event, expect=messages.NostrEventSignature)
+
+
+@workflow()
+def authorize_contact(session: "Session", pubkey: bytes, name: str) -> bytes:
+    """Ask the user to authorize `name` for the contact identity `pubkey`.
+
+    Returns the MAC to send as `ContactInfo.mac`, together with `ContactInfo.name`,
+    in the `contact` of a transaction output that carries the contact's
+    attestation of its address.
+    """
+    return session.call(
+        messages.NostrAuthorizeContact(pubkey=pubkey, name=name),
+        expect=messages.NostrContactAuthorization,
+    ).mac

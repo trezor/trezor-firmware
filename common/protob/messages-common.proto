@@ -206,6 +206,22 @@ message PaymentRequest {
 }
 
 /**
+ * Pay-to-contact data of an address (experimental), shared by the coin apps.
+ * The receiver's Trezor attests one of its addresses (pubkey, signature); a
+ * transaction output also carries the contact name that the payer authorized
+ * with NostrAuthorizeContact (name, mac).
+ * @embed
+ */
+message ContactInfo {
+    option (experimental_message) = true;
+
+    required bytes pubkey = 1;     // x-only public key of the contact identity (m/44'/1237'/0'/0/0)
+    required bytes signature = 2;  // BIP-340 signature of the contact address attestation digest
+    optional string name = 3;      // contact name, authorized by NostrAuthorizeContact
+    optional bytes mac = 4;        // NostrContactAuthorization.mac of name
+}
+
+/**
  * Structure representing a semantic version (major.minor.patch.build)
  * @embed
  */

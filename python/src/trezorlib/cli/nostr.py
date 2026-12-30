@@ -38,10 +38,12 @@ def cli() -> None:
 
 @cli.command()
 @click.option("-a", "--account", default=0, help="Account index")
+@click.option("-d", "--show-display", is_flag=True, help="Show the npub on the device")
 @with_session
 def get_pubkey(
     session: Session,
     account: int,
+    show_display: bool,
 ) -> str:
     """Return the pubkey derived by the given path."""
 
@@ -50,7 +52,37 @@ def get_pubkey(
     return nostr.get_pubkey(
         session,
         address_n,
+        show_display=show_display,
     ).hex()
+
+
+@cli.command()
+@click.argument("pubkey")
+@click.argument("name")
+@with_session
+def authorize_contact(
+    session: Session,
+    pubkey: str,
+    name: str,
+) -> dict[str, str]:
+    """Authorize a contact name for a contact identity (experimental).
+
+    PUBKEY is the contact's x-only identity pubkey in hex, as `get-pubkey` prints
+    it. Returns the MAC that a transaction output to this contact carries.
+    """
+
+    try:
+        pubkey_bytes = bytes.fromhex(pubkey)
+    except ValueError:
+        raise click.ClickException("PUBKEY must be hex")
+
+    mac = nostr.authorize_contact(session, pubkey_bytes, name)
+
+    return {
+        "contact_pubkey": pubkey_bytes.hex(),
+        "contact_name": name,
+        "contact_mac": mac.hex(),
+    }
 
 
 @cli.command()
