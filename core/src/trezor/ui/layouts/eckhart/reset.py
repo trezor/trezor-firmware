@@ -260,7 +260,7 @@ def slip39_prompt_threshold(
         )
 
     return _prompt_number(
-        TR.reset__slip39_checklist_set_threshold,
+        TR.reset__title_set_threshold,
         description,
         info,
         count,

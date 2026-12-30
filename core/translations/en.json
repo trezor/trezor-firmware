@@ -44,8 +44,8 @@
     "address__public_key_confirmed": {
       "Bolt": "",
       "Caesar": "",
-      "Delizia": "Public key confirmed",
-      "Eckhart": "Public key confirmed"
+      "Delizia": "Public key confirmed.",
+      "Eckhart": "Public key confirmed."
     },
     "address__qr_code": "QR code",
     "address__title_cosigner": "(cosigner)",
@@ -199,7 +199,12 @@
     "bitcoin__key_compare_with_cosigner": "Compare with the cosigner.",
     "bitcoin__key_matches_this_trezor": "Matches this Trezor.",
     "bitcoin__key_origin": "Key origin",
-    "bitcoin__locktime_no_effect": "Locktime is set but will have no effect.",
+    "bitcoin__locktime_no_effect": {
+      "Bolt": "Locktime is set but will have no effect.",
+      "Caesar": "Locktime is set but will have no effect",
+      "Delizia": "Locktime is set but will have no effect.",
+      "Eckhart": "Locktime is set but will have no effect."
+    },
     "bitcoin__locktime_set_to": "Locktime set to",
     "bitcoin__locktime_set_to_blockheight": "Locktime set to blockheight",
     "bitcoin__lot_of_change_outputs": {
@@ -228,7 +233,12 @@
     "bitcoin__title_update_transaction": "Update transaction",
     "bitcoin__unknown_path": "Unknown path",
     "bitcoin__unusually_high_fee": "Unusually high fee.",
-    "bitcoin__unverified_external_inputs": "The transaction contains unverified external inputs.",
+    "bitcoin__unverified_external_inputs": {
+      "Bolt": "The transaction contains unverified external inputs.",
+      "Caesar": "The transaction contains unverified external inputs",
+      "Delizia": "The transaction contains unverified external inputs.",
+      "Eckhart": "The transaction contains unverified external inputs."
+    },
     "bitcoin__valid_signature": "The signature is valid.",
     "bitcoin__view_descriptor": "View descriptor",
     "bitcoin__voting_rights": "Voting rights to",
@@ -410,12 +420,7 @@
       "Eckhart": ""
     },
     "buttons__continue": "Continue",
-    "buttons__continue_anyway": {
-      "Bolt": "Continue anyway",
-      "Caesar": "Continue anyway",
-      "Delizia": "Continue anyway",
-      "Eckhart": "Continue anyway"
-    },
+    "buttons__continue_anyway": "Continue anyway",
     "buttons__details": "Details",
     "buttons__disconnect": {
       "Bolt": "",
@@ -1592,9 +1597,9 @@
       "Eckhart": ""
     },
     "reset__by_continuing": {
-      "Bolt": "By continuing you agree to Trezor Company's terms and conditions.",
-      "Caesar": "By continuing you agree to Trezor Company's terms and conditions.",
-      "Delizia": "By continuing you agree to Trezor Company's terms and conditions.",
+      "Bolt": "By continuing you agree to Trezor Company's Terms of Use.",
+      "Caesar": "By continuing, you agree to Trezor Company's Terms of Use.",
+      "Delizia": "By continuing, you agree to Trezor Company's Terms of Use.",
       "Eckhart": "By continuing, you agree to Trezor Company's Terms of Use."
     },
     "reset__cancel_create_wallet": {
@@ -1999,7 +2004,7 @@
       "Bolt": "Set threshold",
       "Caesar": "",
       "Delizia": "Set threshold",
-      "Eckhart": ""
+      "Eckhart": "Set recovery threshold"
     },
     "reset__title_shamir_backup": "Multi-share backup",
     "reset__to_form_group_template": {
@@ -2207,7 +2212,12 @@
       "Eckhart": "Cancel sign?"
     },
     "send__confirm_sending": "Sending amount",
-    "send__from_multiple_accounts": "Sending from multiple accounts.",
+    "send__from_multiple_accounts": {
+      "Bolt": "Sending from multiple accounts.",
+      "Caesar": "Sending from multiple accounts",
+      "Delizia": "Sending from multiple accounts.",
+      "Eckhart": "Sending from multiple accounts."
+    },
     "send__incl_transaction_fee": {
       "Bolt": "",
       "Caesar": "",
@@ -2227,7 +2237,12 @@
       "Delizia": "Using different paths for different XPUBs.",
       "Eckhart": "Using different paths for different XPUBs."
     },
-    "send__receiving_to_multisig": "Receiving to a multisig address.",
+    "send__receiving_to_multisig": {
+      "Bolt": "Receiving to a multisig address.",
+      "Caesar": "Receiving to a multisig address",
+      "Delizia": "Receiving to a multisig address.",
+      "Eckhart": "Receiving to a multisig address."
+    },
     "send__send_from": "Send from",
     "send__send_in_the_app": {
       "Bolt": "",
