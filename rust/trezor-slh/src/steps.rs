@@ -2195,9 +2195,13 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             // held only what a verifying signature does not show (R,
             // memory errors, the set): the lockout and the pass's counts
             // then gated the bytes through one branch.
+            // The set and backend recomputed once more for it (hardening.md
+            // H33): the error word's term (sw) and this one come from two
+            // computations, so a fault that zeroes one still leaves the
+            // release key wrong.
             #[cfg(slh_mask_output)]
             {
-                self.d.rel_e = e;
+                self.d.rel_e = e | self.set_word();
             }
             if ok {
                 // The token, from fresh loads of the folds (token_word).

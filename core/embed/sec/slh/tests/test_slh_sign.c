@@ -2443,6 +2443,37 @@ static int params_test(void) {
         c4 ? "ok" : "FAIL");
   }
   ok &= c4;
+#if SLH_MASK_OUTPUT
+  // The same with the error word's set term zeroed (skip 65536): the gate
+  // then passes, but the release key's own recomputation of the set still
+  // differs, so what comes out is noise (hardening.md H33).
+  slh_fault_reset();
+  STORE_WIPE();
+  bool c5 = false;
+  if (slh_sign_begin(&st, p, &slh_hash_sha2, &key, msg, sizeof(msg), seed, NULL,
+                     sig, SLH_STEPS_REDUNDANT)) {
+    st.p = &lower;
+    st.p_inv = ~(uintptr_t)&lower;
+    slh_test_skip = 65536;
+    slh_test_hits = 0;
+    int r;
+    while ((r = slh_sign_step(&st)) > 0) {
+    }
+    size_t lf = r < 0 ? 0 : slh_sign_finish(&st);
+    bool hit = (slh_test_hits & 65536) != 0;
+    slh_test_skip = 0;
+    // Released (the gate passed with its word zeroed), but noise.
+    c5 = hit && lf != 0 &&
+         !slh_verify(p, &slh_hash_sha2, key.pk_seed, key.pk_root, msg,
+                     sizeof(msg), sig, lf);
+    printf("the same, the gate's set word zeroed: %s  %s\n",
+           !hit ? "HOOK NOT HIT"
+           : lf ? (c5 ? "released as noise" : "RELEASED, VERIFIES")
+                : "refused",
+           c5 ? "ok" : "FAIL");
+  }
+  ok &= c5;
+#endif
 #endif
 #if SLH_HAVE_REDUNDANT && !SLH_REDUNDANT_PER_STEP && SLH_HAVE_VERIFY
   // hardening.md H33, the backend: (a) a copy of a table, its bytes the

@@ -292,6 +292,10 @@ mod stats {
         fn name(&self) -> &'static str {
             self.0.name()
         }
+        // The wrapped backend's family (hardening.md H33).
+        fn suite(&self) -> u32 {
+            self.0.suite()
+        }
         fn adrs_layout(&self) -> trezor_slh::AdrsLayout {
             self.0.adrs_layout()
         }

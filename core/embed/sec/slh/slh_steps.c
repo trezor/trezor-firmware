@@ -642,6 +642,12 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
   s->hc.vt = vt;
   p = *(const slh_params *const volatile *)&s->p;
   vt = *(const slh_hash_vt *const volatile *)&s->hc.vt;
+  // Their complements now, before the checks: made at the end of begin, a
+  // pointer changed after the checks got a complement that agreed with it,
+  // one fault; now such a change disagrees with its complement at the next
+  // step (hardening.md H33).
+  s->p_inv = ~(uintptr_t)p;
+  s->vt_inv = ~(uintptr_t)vt;
   if (!slh_params_valid(p)) return false;
   {
     uint8_t dg[32], cm[32];
@@ -876,10 +882,15 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
   TEST_ORDER(1, s->fors_perm, p->k);
 #endif
   s->mode_w = s->redundant ? REDUNDANT_W : SINGLE_W;
-  // From the stored pointers, read back (a pointer faulted on its way to
-  // the store is then caught by the digest above, not agreed with here).
-  s->p_inv = ~(uintptr_t)*(const slh_params *const volatile *)&s->p;
-  s->vt_inv = ~(uintptr_t)*(const slh_hash_vt *const volatile *)&s->hc.vt;
+  // The complements were made before the checks (above): the pointers must
+  // still agree with them, not be agreed with again here.
+  if ((((uintptr_t)s->p ^ s->p_inv) | ((uintptr_t)s->hc.vt ^ s->vt_inv)) !=
+      UINTPTR_MAX) {
+    memzero(s, sizeof(*s));
+    memzero(sig, n);  // R, written by steps_digest (hardening.md H12)
+    fault_detected();
+    return false;
+  }
   s->sig_inv = ~(uintptr_t)sig;
   for (unsigned i = 0; i < s->steps; i++) s->total += step_units(s, i);
   s->active = true;
@@ -1764,6 +1775,12 @@ static bool final_check(slh_sign_session *s) {
   (void)p;
   // The set, hashed again (set_word); a difference is a fault.
   uint32_t sw = set_word(s);
+#ifdef SLH_TEST_HOOKS
+  if (TEST_SKIP(65536)) {  // host tests: this word zeroed
+    TEST_HIT(65536);
+    sw = 0;
+  }
+#endif
   // One fault, counted once: the verifier counts a decoding difference
   // itself, and the refusal below would count it again.
   uint32_t faults = g_faults;
@@ -1847,7 +1864,10 @@ static bool final_check(slh_sign_session *s) {
   // term of the verdict as this check saw it. It held only what a verifying
   // signature does not show (R, memory errors, the set): the lockout and
   // the pass's counts then gated the bytes through one branch.
-  s->rel_e = e;
+  // The set and backend recomputed once more for it (hardening.md H33): the
+  // error word's term (sw) and this one come from two computations, so a
+  // fault that zeroes one still leaves the release key wrong.
+  s->rel_e = e | set_word(s);
 #endif
   if (ok) {  // the token, gated by value as well
 #if SLH_FINAL_VERIFY

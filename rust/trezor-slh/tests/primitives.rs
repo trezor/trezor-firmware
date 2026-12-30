@@ -82,6 +82,9 @@ impl trezor_slh::Backend for Declines {
     fn name(&self) -> &'static str {
         "declines"
     }
+    fn suite(&self) -> u32 {
+        trezor_slh::Sha2.suite()
+    }
     fn adrs_layout(&self) -> trezor_slh::AdrsLayout {
         trezor_slh::Sha2.adrs_layout()
     }

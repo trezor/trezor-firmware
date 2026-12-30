@@ -387,7 +387,11 @@ uint32_t slh_params_inadmissible(const slh_params *p, uint8_t digest[32]) {
 // The admissible backends (hardening.md H33): every table this build may
 // link, by address. Weak, so that a table the build leaves out is a null
 // entry rather than a link error. A copy of a table, or bytes made to look
-// like one, is not admissible: no call goes through it.
+// like one, is not admissible: no call goes through it. Some are declared
+// in slh_hash.h already (in some builds only): redeclared here as weak, the
+// warning for the repeat off.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wredundant-decls"
 extern const slh_hash_vt slh_hash_sha2 __attribute__((weak));
 extern const slh_hash_vt slh_hash_sha2_opt __attribute__((weak));
 extern const slh_hash_vt slh_hash_sha2_small __attribute__((weak));
@@ -398,6 +402,7 @@ extern const slh_hash_vt slh_hash_keccak_c __attribute__((weak));
 extern const slh_hash_vt slh_hash_blake2 __attribute__((weak));
 extern const slh_hash_vt slh_hash_blake2s __attribute__((weak));
 extern const slh_hash_vt slh_hash_sha2_hw_reseed __attribute__((weak));
+#pragma GCC diagnostic pop
 static const slh_hash_vt *const BACKENDS[] = {
     &slh_hash_sha2,     &slh_hash_sha2_opt,     &slh_hash_sha2_small,
     &slh_hash_shake,    &slh_hash_shake128,     &slh_hash_keccak,
