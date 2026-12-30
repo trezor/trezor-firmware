@@ -133,9 +133,10 @@ typedef struct {
   uint8_t sk_prf[SLH_MAX_SK];
   uint8_t pk_seed[SLH_MAX_N];
   uint8_t pk_root[SLH_MAX_N];
-  // The digest of the set the key was made for (slh_params_digest): keygen
+  // The set and the backend's function family the key was made for
+  // (slh_key_commit over slh_params_digest and slh_hash_vt.suite): keygen
   // writes it, slh_key_bind for a key put together from its parts; signing
-  // refuses a set whose digest differs (hardening.md H24).
+  // refuses a set or a backend family that differs (hardening.md H24, H33).
   uint8_t set_digest[32];
 } slh_key;
 
@@ -157,9 +158,19 @@ typedef struct {
 // digest gets the set's digest either way.
 void slh_params_digest(const slh_params *p, uint8_t digest[32]);
 uint32_t slh_params_inadmissible(const slh_params *p, uint8_t digest[32]);
+// The hash backend (hardening.md H33): 0 when vt is one of the tables this
+// build has (by address) and names its function family, else nonzero.
+uint32_t slh_backend_inadmissible(const slh_hash_vt *vt);
+// What a key records (slh_key.set_digest): SHA-256 of a tag, the set's
+// digest and the backend's function family (slh_hash_vt.suite), so that the
+// key is bound to the functions it is signed with, not to one
+// implementation of them.
+void slh_key_commit(const uint8_t set_digest[32], uint32_t suite,
+                    uint8_t out[32]);
 // Binds a key put together from its parts (stored, from test vectors) to
-// set p: false, and the key's digest cleared, for a set not admissible.
-bool slh_key_bind(const slh_params *p, slh_key *key);
+// set p on backend vt: false, and the key's digest cleared, for a set or a
+// backend not admissible.
+bool slh_key_bind(const slh_params *p, const slh_hash_vt *vt, slh_key *key);
 
 size_t slh_sig_bytes(const slh_params *p);
 // Bytes of the top-layer cache: the 2^live leaves of the top tree.
@@ -264,11 +275,13 @@ typedef struct {
   uint16_t fors_steps;  // steps FORS takes: k, or 1
   uint16_t pass_steps;  // steps of one signature: fors_steps + d
   bool redundant;       // SLH_STEPS_REDUNDANT
-  // The parameter set (hardening.md H24): the inverse of the pointer, from
-  // the stored pointer, compared at every step; and the key's set digest
-  // as begin copied it, which the last step compares the set it signed
-  // with, hashed again, against.
-  uintptr_t p_inv;  // ~(uintptr_t)p
+  // The parameter set and the hash backend (hardening.md H24, H33): the
+  // inverses of their pointers, from the stored pointers, compared at
+  // every step; and the key's commitment to both as begin copied it, which
+  // the last step compares the set it signed with, hashed again, and its
+  // backend's family against.
+  uintptr_t p_inv;   // ~(uintptr_t)p
+  uintptr_t vt_inv;  // ~(uintptr_t)hc.vt
   uint8_t set_digest[32];
   // The top layer's root must equal it before its auth path is released
   // (cached nodes are checked: ZIP 274, "Signing").

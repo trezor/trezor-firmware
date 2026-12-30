@@ -23,6 +23,7 @@ void ref_slh_sign(unsigned char *pk, unsigned char *sig,
 // wrapper signs exactly as Keccak does.
 #define FAULT_BACKEND slh_hash_keccak_c
 #define FAULT_NAME "keccak-c-fault"
+#define FAULT_SUITE SLH_SUITE_KECCAK_C
 static uint64_t g_calls, g_fault_at = UINT64_MAX, g_fired;
 static void fault(uint8_t *out) {
   if (g_calls++ == g_fault_at) {
@@ -47,8 +48,13 @@ static void f_t_finish(slh_stream *st, uint8_t *out) {
   FAULT_BACKEND.t_finish(st, out);
   fault(out);
 }
+// Admits a backend table built in a test (slh_params.c, test builds only).
+void slh_test_admit_backend(const slh_hash_vt *vt);
+// The wrapped backend's functions, its family too (hardening.md H33); a
+// table built here, admitted in main (slh_test_admit_backend).
 static slh_hash_vt fault_vt = {
     .name = FAULT_NAME,
+    .suite = FAULT_SUITE,
     .seed = f_seed,
     .thash = f_thash,
     .t_begin = f_t_begin,
@@ -795,6 +801,64 @@ static int params_test(void) {
   }
   ok &= c4;
 #endif
+#if SLH_HAVE_REDUNDANT
+  // hardening.md H33, the backend: (a) a copy of a table, its bytes the
+  // same, is not admissible (keygen refuses it; signing through it is
+  // refused); (b) a key made on SHA-2, signed on SHAKE (another family):
+  // refused at begin; (c) an equivalent implementation (sha2-opt for a key
+  // made on sha2): signs; (d) swapped past begin's checks, its inverse
+  // kept, for a table that computes SHA-2's functions but names another
+  // family (as a backend with the same tree hash and other message
+  // functions would): both passes run to the end and agree, the last step
+  // refuses; (e) the pointer alone changed, its inverse not: the next step
+  // refuses.
+  {
+    static slh_hash_vt copy, other;
+    copy = slh_hash_sha2;
+    other = slh_hash_sha2;
+    other.suite = 0x7E57A002u;
+    slh_test_admit_backend(&other);
+    slh_key k2, kc;
+    bool a = !slh_keygen(p, &copy, &kc, seed, NULL);
+    a = a && slh_sign_checked(p, &copy, SLH_SIGN_REDUNDANT, &key, msg,
+                              sizeof(msg), seed, NULL, sig) == 0;
+    bool b = slh_sign_checked(p, &slh_hash_shake, SLH_SIGN_REDUNDANT, &key, msg,
+                              sizeof(msg), seed, NULL, sig) == 0;
+    bool c = slh_sign_checked(p, &slh_hash_sha2_opt, SLH_SIGN_REDUNDANT, &key,
+                              msg, sizeof(msg), seed, NULL, sig) != 0;
+    bool d = false, e = false;
+    slh_sign_session sb;
+    if (slh_keygen(p, &slh_hash_sha2, &k2, seed, NULL) &&
+        slh_sign_begin(&sb, p, &slh_hash_sha2, &k2, msg, sizeof(msg), seed,
+                       NULL, sig, SLH_STEPS_REDUNDANT)) {
+      sb.hc.vt = &other;
+      sb.vt_inv = ~(uintptr_t)&other;
+      unsigned steps = 0, want = sb.steps;
+      int r;
+      do {
+        r = slh_sign_step(&sb);
+        steps++;
+      } while (r > 0);
+      size_t lf = r < 0 ? 0 : slh_sign_finish(&sb);
+      d = lf == 0 && r == -1 && steps == want;
+    }
+    if (slh_sign_begin(&sb, p, &slh_hash_sha2, &k2, msg, sizeof(msg), seed,
+                       NULL, sig, SLH_STEPS_REDUNDANT)) {
+      sb.hc.vt = &other;
+      e = slh_sign_step(&sb) == -1 && slh_sign_finish(&sb) == 0;
+    }
+    printf(
+        "backend: a copy of a table %s; another family than the key's %s; an "
+        "equivalent implementation %s; another family past begin %s; its "
+        "pointer changed, the inverse not %s  %s\n",
+        a ? "refused" : "ADMITTED", b ? "refused" : "NOT REFUSED",
+        c ? "signs" : "REFUSED",
+        d ? "refused by the last step" : "RELEASED OR REFUSED EARLY",
+        e ? "refused at the next step" : "NOT REFUSED",
+        a && b && c && d && e ? "ok" : "FAIL");
+    ok &= a && b && c && d && e;
+  }
+#endif
   return !ok;
 }
 
@@ -805,6 +869,7 @@ static double now(void) {
 }
 
 int main(int argc, char **argv) {
+  slh_test_admit_backend(&fault_vt);
   int failed = 0;
   // SK.seed, SK.prf and PK.seed of the largest set (slh_keygen).
   uint8_t seed[2 * SLH_MAX_SK + SLH_MAX_N], opt[SLH_MAX_N];

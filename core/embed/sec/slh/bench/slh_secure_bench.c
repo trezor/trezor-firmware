@@ -214,14 +214,15 @@ static size_t work_bytes(const slh_params *p) {
   return key_bytes(p) + slh_top_cache_bytes(p) + slh_sig_bytes(p);
 }
 
-static void key_load(slh_key *key, const uint8_t *w, const slh_params *p) {
+static void key_load(slh_key *key, const uint8_t *w, const slh_params *p,
+                     const slh_hash_vt *vt) {
   size_t sk = sk_bytes(p), n = p->n;
   memset(key, 0, sizeof(*key));
   memcpy(key->sk_seed, w, sk);
   memcpy(key->sk_prf, w + sk, sk);
   memcpy(key->pk_seed, w + 2 * sk, n);
   memcpy(key->pk_root, w + 2 * sk + n, n);
-  (void)slh_key_bind(p, key);  // the set the benchmark signs with
+  (void)slh_key_bind(p, vt, key);  // the set and backend it signs with
 }
 
 static void key_store(uint8_t *w, const slh_key *key, const slh_params *p) {
@@ -314,7 +315,7 @@ static uint32_t official(const slh_params *p, const slh_hash_vt *vt,
     memcpy(key.sk_prf, v->sk + 16, 16);
     memcpy(key.pk_seed, v->sk + 32, 16);
     memcpy(key.pk_root, v->sk + 48, 16);
-    (void)slh_key_bind(p, &key);
+    (void)slh_key_bind(p, vt, &key);
     size_t len =
         slh_sign(p, vt, &key, v->msg, v->msg_len, v->opt_rand, NULL, work);
     memzero(&key, sizeof(key));
@@ -619,14 +620,14 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
 
     case SLH_SECURE_OP_SIGN:
     case SLH_SECURE_OP_SIGN_FULL:
-      key_load(&key, work, p);
+      key_load(&key, work, p, vt);
       ok = slh_sign(p, vt, &key, MSG, sizeof(MSG) - 1, key.pk_seed,
                     op == SLH_SECURE_OP_SIGN ? cache : NULL, sig) == sig_len;
       break;
 
 #if SLH_HAVE_VERIFY
     case SLH_SECURE_OP_VERIFY:
-      key_load(&key, work, p);
+      key_load(&key, work, p, vt);
       ok = slh_verify(p, vt, key.pk_seed, key.pk_root, MSG, sizeof(MSG) - 1,
                       sig, sig_len);
       break;
@@ -637,7 +638,7 @@ static uint32_t bench_local(uint32_t op, uint32_t variant, uint32_t params,
       break;
 
     case SLH_SECURE_OP_SIGN_BEGIN: {
-      key_load(&key, work, p);
+      key_load(&key, work, p, vt);
       end_sessions();
       if (slh_sign_begin(&g_steps, p, vt, &key, MSG, sizeof(MSG) - 1,
                          key.pk_seed, no_cache ? NULL : cache, sig, steps)) {

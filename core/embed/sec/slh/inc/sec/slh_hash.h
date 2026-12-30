@@ -225,10 +225,25 @@ enum {
   SLH_MSG_FAMILY_SHAKE = 2,
 };
 
+// The function family a backend computes (hardening.md H33): every
+// function it can be asked for (F, H, T, PRF, PRF_msg, H_msg, the address
+// encoding, the secret derivation), the same for implementations that give
+// the same bytes (SHA-256 in software, optimized, small, on the HASH
+// peripheral). The key records it; signing refuses a backend of another
+// family, and a table that names none (0). (3, 4 and 7 are families this
+// suite does not build.)
+enum {
+  SLH_SUITE_SHA2 = 0x53A2C001,      // SHA-256 (FIPS 205 SHA-2, n <= 20)
+  SLH_SUITE_SHAKE = 0x53A2C002,     // SHAKE256 (FIPS 205 SHAKE)
+  SLH_SUITE_KECCAK_C = 0x53A2C005,  // Keccak-256 over ADRSc
+  SLH_SUITE_ZIP274 = 0x53A2C006,    // ZIP 274's BLAKE2s and BLAKE2b
+};
+
 struct slh_hash_vt {
   const char *name;
   uint8_t adrs_layout;
   uint8_t msg_family;  // SLH_MSG_FAMILY_*
+  uint32_t suite;      // SLH_SUITE_*: the function family (0: none)
   // Precompute from hc->pk_seed. Called once per key.
   void (*seed)(slh_hash_ctx *hc);
   // out = Hash(PK.seed || ADRS || in)[:n]; inlen <= 2n.

@@ -74,7 +74,9 @@ Every SHA-2 backend gives the same keys and signatures.
   `SLH_REQUIRE_REDUNDANT`), WOTS digits and leaf positions decoded a
   second way (`SLH_DECODE_TWICE`), R derived again in the second pass and
   in the last step (`SLH_R_TWICE`, `SLH_R_THRICE`: on where Bonsai or
-  leanSPHINCS-160 is built), the memory-error check (`SLH_MEMORY_CHECK`).
+  leanSPHINCS-160 is built), the memory-error check (`SLH_MEMORY_CHECK`),
+  and only the build's parameter sets and hash backends, each key bound to
+  the set and the function family it was made for (no switch).
 
 Set any of these for a build with `SLH_DEFINES` (every world) or
 `SLH_DEFINES_SECURE` (the signer's world), e.g.
