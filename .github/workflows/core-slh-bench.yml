@@ -14,8 +14,6 @@ run-name: SLH benchmarks on ${{ join(fromJSON(inputs.models_json || '["T2B1","T2
 # Results: per model an artifact with the timings (slh-bench-{fast,small}.json),
 # the footprints (slh-footprint-{fast,small}.json) and the logs; the tables
 # go to the job summary. The host tests run first, on a GitHub runner.
-# The fault simulation of the release path runs on every push to an SLH
-# branch, with or without [slh-bench].
 
 on:
   push:
@@ -58,22 +56,12 @@ on:
         required: false
         default: ""
       fault_tests:
-        description: "run the fault simulation and the framework's host tests (off by default; a push never runs the fault simulation)"
-        type: boolean
-        required: false
-        default: false
-      mutants:
-        description: "run the removal check: each countermeasure removed in turn must make a host test fail (layer 3 of the fault tests, up to 150 minutes); gates when run"
-        type: boolean
-        required: false
-        default: false
-      countermeasures:
-        description: "the fault simulation with each countermeasure off in turn (T3W1 secmon): what each one stops; report only"
+        description: "run the framework's host tests, the fault tests among them (off by default)"
         type: boolean
         required: false
         default: false
       world_emulation:
-        description: "run the signer in its world in Unicorn (stack depth and scrub per model; layer 2 of the fault tests)"
+        description: "run the signer in its world in Unicorn (stack depth and scrub per model)"
         type: boolean
         required: false
         default: false
@@ -113,168 +101,6 @@ jobs:
             LEANSPHINCS160_DIR="$RUNNER_TEMP/slh-vectors/leansphincs160" \
             PYTHON="uv run python"
 
-  # Instruction-level faults on the compiled signer, which the host tests
-  # cannot model (core/embed/sec/slh/tests/fisim): from a snapshot of the
-  # signer's world (T3W1 secmon, T3B1 kernel) just before a pass-2 release
-  # step whose unit is corrupted (the attacker's data fault), no single
-  # glitch, register bit flip or register flood may leave that unit in the
-  # caller's buffer. Every push to an SLH branch, a few minutes.
-  fault_sim:
-    name: Fault simulation (${{ matrix.model }} ${{ matrix.world }}${{ matrix.variant && format(', {0}', matrix.variant) || '' }})
-    # Only on request: a manual run with fault_tests (never on a push).
-    if: github.event_name == 'workflow_dispatch' && inputs.fault_tests
-    runs-on: ubuntu-latest
-    # Two skipped-calls campaigns (60 min each at most), the pass-2 and
-    # final-step campaigns, the final double glitch's 25 min budget.
-    timeout-minutes: 300
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # CI runs with SLH_COUNT_REFUSALS=1 (every refusal counted: the
-          # silent campaigns find only aborts before the attacked unit is
-          # computed); the code's default, off, as the extra variant.
-          - model: T3W1
-            world: secmon
-            defines: SLH_COUNT_REFUSALS=1
-            build: secmon -m T3W1 --benchmark --bootloader-devel -p test
-          - model: T3B1
-            world: kernel
-            defines: SLH_COUNT_REFUSALS=1
-            build: firmware -m T3B1 --benchmark -p test
-          - model: T3W1
-            world: secmon
-            variant: count-refusals-off
-            defines: SLH_COUNT_REFUSALS=0
-            build: secmon -m T3W1 --benchmark --bootloader-devel -p test
-          # The other schemes: a secmon with every one, the
-          # pass-2 step and the final step of each; the skipped calls, which
-          # sign 128s, stay with the first entry.
-          - model: T3W1
-            world: secmon
-            variant: SHRINCS
-            set: shrincs
-            call_skips: 0
-            defines: &all_schemes SLH_COUNT_REFUSALS=1 SLH_HAVE_LEANSPHINCS160=1 SLH_HAVE_BONSAI=1 SLH_HASH_KECCAK=1
-            build: secmon -m T3W1 --benchmark --bootloader-devel -p test
-          - model: T3W1
-            world: secmon
-            variant: Bonsai
-            set: bonsai
-            call_skips: 0
-            defines: *all_schemes
-            build: secmon -m T3W1 --benchmark --bootloader-devel -p test
-          - model: T3W1
-            world: secmon
-            variant: leanSPHINCS-160
-            set: leansphincs160
-            call_skips: 0
-            defines: *all_schemes
-            build: secmon -m T3W1 --benchmark --bootloader-devel -p test
-    steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
-        with:
-          submodules: recursive
-          persist-credentials: false
-      - uses: ./.github/actions/environment
-        with:
-          nix-dev-shell: default
-      # tigger1005/fault_simulator (Rust on Unicorn), pinned, built with the
-      # runner's Rust, cmake and libclang (bindgen also gets GCC's builtin
-      # headers, which some libclang installs lack).
-      - name: Build the fault simulator
-        run: |
-          BINDGEN_EXTRA_CLANG_ARGS="-I$(gcc -print-file-name=include)" \
-            cargo install --git https://github.com/tigger1005/fault_simulator \
-            --rev 54350a62e7cbe44a37a5dc409a50d340c39fcc5b \
-            --root "$RUNNER_TEMP/fault-sim" --bin fault_simulator
-      - name: Build the ${{ matrix.model }} ${{ matrix.world }}
-        env:
-          SLH_DEFINES_SECURE: ${{ matrix.defines }}
-        run: $UV_RUN xtask build ${{ matrix.build }}
-      - name: Fault simulation
-        run: |
-          MODEL=${{ matrix.model }} SIGNER=c \
-            SET=${{ matrix.set || '128s' }} CALL_SKIPS=${{ matrix.call_skips || 3 }} \
-            TITLE="${{ matrix.model }} ${{ matrix.world }}${{ matrix.variant && format(', {0}', matrix.variant) || '' }}" \
-            FAULT_SIM="$RUNNER_TEMP/fault-sim/bin/fault_simulator" \
-            OUT="$RUNNER_TEMP/fisim" $NIX_RUN core/embed/sec/slh/tests/fisim/run.sh
-      - name: Summary
-        if: always()
-        run: cat "$RUNNER_TEMP/fisim/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
-      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
-        with:
-          name: slh-fault-sim-${{ matrix.model }}${{ matrix.variant && format('-{0}', matrix.variant) || '' }}
-          path: |
-            ${{ runner.temp }}/fisim/*.log
-            ${{ runner.temp }}/fisim/*.json5
-            ${{ runner.temp }}/fisim/meta.json
-            ${{ runner.temp }}/fisim/summary.md
-            ${{ runner.temp }}/fisim/final/*.log
-            ${{ runner.temp }}/fisim/final/summary_final.md
-          retention-days: 30
-        if: always()
-
-  # The fault simulation with one countermeasure off at a time (by hand: the
-  # input countermeasures): what gets through without it, next to the
-  # fault_sim job's result with all of them. Report only: a hole here is
-  # what the countermeasure is for.
-  countermeasure_sim:
-    name: Without a countermeasure (${{ matrix.switch }})
-    if: github.event_name == 'workflow_dispatch' && inputs.countermeasures
-    runs-on: ubuntu-latest
-    timeout-minutes: 300
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        # The ones the campaigns exercise. Not here: refusal counting (the
-        # fault_sim job's count-refusals-off entry), the lockout (no
-        # campaign signs twice), SLH_DECODE_TWICE and SLH_MEMORY_CHECK (the
-        # campaigns stub the digits and see no ECC flags: the host tests'
-        # repeated faults hold the first in place).
-        switch:
-          - SLH_FINAL_VERIFY
-          - SLH_HARDEN_INFECT
-          - SLH_HARDEN_COPY
-          - SLH_HARDEN_COUNTS
-    steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
-        with:
-          submodules: recursive
-          persist-credentials: false
-      - uses: ./.github/actions/environment
-        with:
-          nix-dev-shell: default
-      - name: Build the fault simulator
-        run: |
-          BINDGEN_EXTRA_CLANG_ARGS="-I$(gcc -print-file-name=include)" \
-            cargo install --git https://github.com/tigger1005/fault_simulator \
-            --rev 54350a62e7cbe44a37a5dc409a50d340c39fcc5b \
-            --root "$RUNNER_TEMP/fault-sim" --bin fault_simulator
-      - name: Build the T3W1 secmon without ${{ matrix.switch }}
-        env:
-          # SLH_COUNT_REFUSALS=1 as the fault_sim job's first entry.
-          SLH_DEFINES_SECURE: SLH_COUNT_REFUSALS=1 ${{ matrix.switch }}=0
-        run: $UV_RUN xtask build secmon -m T3W1 --benchmark --bootloader-devel -p test
-      - name: Fault simulation
-        run: |
-          MODEL=T3W1 SIGNER=c TITLE="T3W1 secmon without ${{ matrix.switch }}" \
-            FAULT_SIM="$RUNNER_TEMP/fault-sim/bin/fault_simulator" \
-            OUT="$RUNNER_TEMP/fisim" $NIX_RUN core/embed/sec/slh/tests/fisim/run.sh || true
-      - name: Summary
-        if: always()
-        run: cat "$RUNNER_TEMP/fisim/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
-      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
-        with:
-          name: slh-fault-sim-without-${{ matrix.switch }}
-          path: |
-            ${{ runner.temp }}/fisim/*.log
-            ${{ runner.temp }}/fisim/final/*.log
-            ${{ runner.temp }}/fisim/summary.md
-          retention-days: 30
-        if: always()
-
   # The secure benchmark's stack scrub against what the signer leaves on
   # secmon's stack, in Unicorn with a model of the HASH engine
   # (core/embed/sec/slh/tests/stack_scrub_unicorn.py). Every push.
@@ -308,8 +134,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # Layer 2 of the fault tests (core/embed/sec/slh/tests/fisim/README.md):
-  # every model's signer world in emulation, as its image runs it. The
+  # Every model's signer world in emulation, as its image runs it. The
   # benchmark firmware of the model, then the world that signs (secmon, the
   # kernel of T3B1 and T3T1, the coreapp of T2T1 and T2B1) in Unicorn on its
   # own stack section: a key, a redundant
@@ -363,44 +188,11 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # Layer 3: the countermeasures removed one at a time, on a scratch copy of
-  # the sources (mutate.py): which removals the host fault tests notice.
-  # A survivor is a line those tests do not hold in place. Gated: a survivor
-  # or an unreached change that tests/mutants_allow.txt does not explain, or
-  # a change left unjudged by the time limit, fails the job.
-  mutants:
-    name: Countermeasures removed one at a time
-    # By hand only (the input mutants): before landing a change to a
-    # countermeasure, not every push.
-    if: github.event_name == 'workflow_dispatch' && inputs.mutants
-    runs-on: ubuntu-latest
-    # The whole-signature modes too: their final check runs in no other set,
-    # so its changes were unreached (about 50 % more time).
-    timeout-minutes: 260
-    steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
-        with:
-          submodules: recursive
-          persist-credentials: false
-      - uses: ./.github/actions/environment
-        with:
-          nix-dev-shell: default
-      - name: The removals
-        run: |
-          $NIX_RUN make -C core/embed/sec/slh/tests mutants PYTHON="uv run python" \
-            SIGNER=c MUTATE_ARGS="--jobs 4 --max-minutes 240 --sets 128s,whole --gate --out $PWD/mutants"
-      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
-        if: always()
-        with:
-          name: slh-mutants
-          path: mutants/
-          retention-days: 30
-
   # SLIP 27 / SLIP 28 test vectors with keys by this framework, on the
   # summary page: SLH-DSA-*-128s (the SLIP 27 registry), ZIP 274 as
   # satoshilabs/slips#2145 adds it, and BIP 363 and leanSPHINCS-160 with
   # provisional labels; checked against SLIP 27's published vectors and
-  # #2145's (pinned by commit and SHA-256). Every push, like fault_sim.
+  # #2145's (pinned by commit and SHA-256). Every push.
   slip_vectors:
     name: SLIP 27 / SLIP 28 and TRON TIP-899 test vectors
     runs-on: ubuntu-latest

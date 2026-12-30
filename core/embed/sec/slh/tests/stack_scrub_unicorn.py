@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""The signers in their world, as the image runs them: the secure benchmark's
+"""The signer in its world, as the image runs it: the secure benchmark's
 entry (slh_secure_bench.c, slh_bench_local) in the world's own ELF, on the
-world's own stack section, in Unicorn (layer 2 of the fault tests:
-fisim/README.md). The HASH peripheral is the engine model of
-hw_wots_unicorn.py (SHA-256 of the bytes written, the flags always ready),
-the RNG a stand-in; a world without the peripheral computes its SHA-2 in
-its own code.
+world's own stack section, in Unicorn. The HASH peripheral is a model of
+the engine (SHA-256 of the bytes written, the flags always ready), the RNG
+a stand-in; a world without the peripheral computes its SHA-2 in its own
+code.
 
   stack_scrub_unicorn.py <secmon.elf|kernel.elf|firmware.elf>
                          [<variant>:<params> ...] [--caller BYTES]

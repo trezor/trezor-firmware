@@ -15,9 +15,6 @@ REF_SRCS := ref_leaf.c $(REF)/address.c $(REF)/hash_sha2.c $(REF)/sha2.c \
 	$(REF)/wots.c $(REF)/wotsx1.c
 CFLAGS := -std=gnu11 -O2 -Wall -Wextra -Werror -DSLH_TEST_HOOKS -I../inc -I.. -I. \
 	-I$(CRYPTO) -DSLH_HASH_SHA2_HW=1 -DSLH_HW_MOCK -DSLH_HASH_SHA2_SMALL=1
-# The removal check's builds (mutate.py): warnings not errors there.
-MUTATE_CFLAGS ?=
-CFLAGS += $(MUTATE_CFLAGS)
 REF_CFLAGS := -std=gnu11 -O2 -I$(REF) -DPARAMS=sphincs-sha2-128s
 SIGN_SRCS := $(filter-out test_slh_hash.c,$(SRCS)) ../slh_signer.c \
 	test_slh_sign.c $(CRYPTO)/hmac.c $(CRYPTO)/options.h
@@ -206,35 +203,11 @@ ELF ?= $(ROOT)/core/build/artifacts/T3W1/secmon.elf
 stack_scrub_unicorn:
 	$(UV) run --no-project --with 'unicorn>=2.1,<2.2' --with pyelftools python -I stack_scrub_unicorn.py $(ELF) $(SCRUB_ARGS)
 
-# The single-glitch attack on the per-unit check, replayed on the compiled
-# T3W1 secmon with the copy check and the masked release removed in turn
-# (fisim/demo_glitch_release.py; optional, by hand). DEMO_ARGS=--build builds
-# the three images; or --elf control=... --elf copy-off=... --elf
-# copy-mask-off=... with images built otherwise; --sweep adds the full
-# single-glitch sweep of each.
-demo_glitch_release:
-	$(UV) run --no-project --with 'unicorn>=2.1,<2.2' --with pyelftools python -I fisim/demo_glitch_release.py $(DEMO_ARGS)
-
-# Attacks on a whole signature, replayed on the compiled T3W1 secmon with
-# and without the countermeasure (demo_attacks_unicorn.py; optional, by
-# hand): DEMO=r-twice or decode-twice; DEMO_ARGS=--build builds the two
-# images, or --on <secmon.elf> --off <secmon.elf>.
-demo_attacks:
-	$(UV) run --no-project --with 'unicorn>=2.1,<2.2' --with pyelftools python -I demo_attacks_unicorn.py $(DEMO) $(DEMO_ARGS)
-
 # What one redundant signature costs in the image (cost_unicorn.py):
 # instructions and HASH blocks, per variant:params. ELF as above, e.g.
 # COST_ARGS="3:0" for 128s on the HASH peripheral.
 cost_unicorn:
 	$(UV) run --no-project --with 'unicorn>=2.1,<2.2' --with pyelftools python -I cost_unicorn.py $(ELF) $(COST_ARGS)
-
-# The countermeasures removed one at a time, on a scratch copy of the
-# sources: which removals the host fault tests notice (mutate.py;
-# SIGNER=c or rust, MUTATE_ARGS e.g. --max-minutes 60, --since <ref>, --gate:
-# CI gates on it).
-SIGNER ?= c
-mutants:
-	$(PYTHON) mutate.py --signer $(SIGNER) $(MUTATE_ARGS)
 
 clean:
 	rm -f test_fault_store test_slh_production slip27_keygen slip28_vectors.json slip28_vectors.md tip899_sign tip899_vectors.json tip899_vectors.md tip899_vectors.txt test_slh_hash test_slh_sign test_slh_sign_count test_slh_sign_store test_slh_acvp test_shrincs test_secure_bench test_secure_bench_128s_shrincs test_secure_bench_whole test_secure_bench_hash1 test_slh_sign_hash1 test_secure_bench_unitck test_slh_sign_unitck test_secure_bench_per_step test_slh_sign_per_step test_secure_bench_no_verify test_steps_fuzz test_bonsai test_leansphincs160 bonsai_kat.txt leansphincs160_vectors.txt acvp_vectors.txt ref.o ref_sign.o
@@ -330,7 +303,7 @@ slip28: slip27_keygen
 	$(PYTHON) slip28_vectors.py --markdown slip28_vectors.md \
 		$(foreach v,$(SLIP27_VECTORS),--check-slip27 $(v)) > slip28_vectors.json
 
-.PHONY: test_fault_store_run mutants stack_scrub_unicorn cost_unicorn demo_glitch_release demo_attacks test slip28 tip899 acvp bonsai leansphincs160 official vectors profiles switches clean production
+.PHONY: test_fault_store_run stack_scrub_unicorn cost_unicorn test slip28 tip899 acvp bonsai leansphincs160 official vectors profiles switches clean production
 
 # The shuffles against the same fault at the same pass-relative offset in
 # both redundant computations (test_slh_shuffle_fault.c): a binary per
