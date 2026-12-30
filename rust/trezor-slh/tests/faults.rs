@@ -264,6 +264,9 @@ fn state_and_control_faults() {
             cases.push((SessionFault::UnitBack, first + k + l + 1));
         }
     }
+    // A FORS tree of pass 2 computed twice: it compares equal again, so
+    // only the last step's count of the units sees the one left out.
+    cases.push((SessionFault::UnitBack, pass + 3));
     for (f, at) in cases {
         let mut sig = vec![0u8; len + 1024];
         let mut plat = Mock::new();
@@ -675,10 +678,39 @@ fn set_reference_and_record() {
         assert!(sig.iter().all(|&x| x == 0), "{f:?} {mode:?}: bytes");
         assert!(!units, "{f:?} {mode:?}: a byte written in pass 1");
     }
+    // The reference changed after the last step: finish gives no length
+    // and zeroes the whole buffer.
+    let mode = if config::HAVE_REDUNDANT {
+        Steps::FORS_TREES | Steps::REDUNDANT
+    } else {
+        Steps::FORS_TREES
+    };
+    let mut sig = vec![0u8; p.sig_bytes() + 64];
+    let mut plat = Mock::new();
+    let r = stepped(
+        p,
+        b,
+        &mut plat,
+        &key,
+        MSG,
+        Some(&s[..16]),
+        None,
+        &mut sig,
+        mode,
+        |i, st, _| {
+            // The call after the last step, before finish: all is done.
+            let (done, total) = st.progress();
+            if i > 0 && done == total {
+                st.test_fault(SessionFault::SetRef);
+            }
+        },
+    );
+    assert_eq!((r.last, r.len), (Ok(Step::Done), 0), "finish");
+    assert!(sig.iter().all(|&x| x == 0), "finish: bytes");
 }
 
-/// The backend (hardening.md H33): a key made on SHA-2 is refused when
-/// signed on SHAKE, another function family; an implementation of the same
+/// The backend: a key made on SHA-2 is refused when signed on SHAKE,
+/// another function family; an implementation of the same
 /// family (the HASH peripheral backend, on its engine model) signs with it;
 /// a backend that names no family makes no key and signs with none.
 #[test]
