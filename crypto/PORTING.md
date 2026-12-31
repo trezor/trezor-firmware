@@ -2,8 +2,10 @@
 
 When integrating `trezor-crypto` into a firmware or application target, the
 host platform must implement a small set of security-critical functions.
-If any required function is omitted, linking will fail with an undefined
-reference error.
+When linking final binaries that pull in `consteq.c` or `rand.c`, omitting a
+required function fails with an undefined reference error (though shared-library
+builds or subsets such as SHA-256-only targets may link without them depending
+on linker options and selected modules).
 
 ## Required Platform Functions
 
@@ -63,7 +65,7 @@ Called internally (including by `random32()`, `random_uniform()`, and
   `BIP32_CACHE_MAXDEPTH`, and if you define `-DUSE_BIP39_CACHE=1`, you must
   also define `BIP39_CACHE_SIZE` (or leave them undefined to keep the defaults).
 - **`secp256k1-zkp` callbacks (when `USE_SECP256K1_ZKP` is enabled):**
-  If you compile with `secp256k1-zkp` using custom callbacks, provide
-  `secp256k1_default_illegal_callback_fn` and
+  If you compile `secp256k1-zkp` with `-DUSE_EXTERNAL_DEFAULT_CALLBACKS` to use
+  custom callbacks, provide `secp256k1_default_illegal_callback_fn` and
   `secp256k1_default_error_callback_fn` (see
   `core/embed/crypto/src/fault_handler.c` for an example).
