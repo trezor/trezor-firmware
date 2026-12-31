@@ -1,0 +1,1 @@
+Added experimental bitcoin pay-to-contact, only on the bitcoin test networks (Testnet, Regtest and Signet): `--contact-attestation` in `trezorctl btc get-address` and `contact` in a transaction output.

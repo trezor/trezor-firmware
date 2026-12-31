@@ -551,6 +551,7 @@ if TYPE_CHECKING:
         script_type: "InputScriptType"
         ignore_xpub_magic: "bool | None"
         chunkify: "bool | None"
+        contact_attestation: "bool | None"
 
         def __init__(
             self,
@@ -562,6 +563,7 @@ if TYPE_CHECKING:
             script_type: "InputScriptType | None" = None,
             ignore_xpub_magic: "bool | None" = None,
             chunkify: "bool | None" = None,
+            contact_attestation: "bool | None" = None,
         ) -> None:
             pass
 
@@ -572,12 +574,14 @@ if TYPE_CHECKING:
     class Address(protobuf.MessageType):
         address: "str"
         mac: "AnyBytes | None"
+        contact: "ContactInfo | None"
 
         def __init__(
             self,
             *,
             address: "str",
             mac: "AnyBytes | None" = None,
+            contact: "ContactInfo | None" = None,
         ) -> None:
             pass
 
@@ -795,6 +799,7 @@ if TYPE_CHECKING:
         orig_hash: "AnyBytes | None"
         orig_index: "int | None"
         payment_req_index: "int | None"
+        contact: "ContactInfo | None"
 
         def __init__(
             self,
@@ -808,6 +813,7 @@ if TYPE_CHECKING:
             orig_hash: "AnyBytes | None" = None,
             orig_index: "int | None" = None,
             payment_req_index: "int | None" = None,
+            contact: "ContactInfo | None" = None,
         ) -> None:
             pass
 
