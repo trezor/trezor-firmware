@@ -837,7 +837,7 @@ bool slh_keygen_begin(slh_keygen_session *s, const slh_params *p,
   memzero(s, sizeof(*s));
   if (top_cache == NULL) return false;
   // Only an admissible set and backend, before any call through the
-  // backend (key-binding.md); finish records both in the key.
+  // backend (key-binding.md); finish records both in the key, and SK.prf.
   uint8_t dg[32];
   if (slh_params_inadmissible(p, dg) != 0 ||
       slh_backend_inadmissible(vt) != 0) {
