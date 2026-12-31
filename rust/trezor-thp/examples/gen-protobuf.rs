@@ -15,7 +15,7 @@ fn main() {
         .filter_map(|entry| {
             let entry = entry.unwrap();
             let path = entry.path();
-            if path.is_file() && path.extension().map_or(false, |ext| ext == "proto") {
+            if path.is_file() && path.extension().is_some_and(|ext| ext == "proto") {
                 Some(path)
             } else {
                 None

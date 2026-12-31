@@ -15,8 +15,9 @@ FEATURES = {
     "Bootloader": "default",
     "Crypto": "default",
     "Debug": "default",
+    # GetPublicKey is needed to open a session, see `Trezor::new_session`.
+    "Bitcoin": "default",
     #
-    "Bitcoin": "bitcoin",
     "Ethereum": "ethereum",
     #
     "Cardano": "cardano",

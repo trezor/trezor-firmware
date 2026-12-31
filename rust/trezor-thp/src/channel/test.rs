@@ -421,7 +421,7 @@ fn test_open() -> Result<()> {
 fn check_number_of_packets(mut counts: Vec<usize>) -> impl FnMut(Direction, &mut VecDeque<Packet>) {
     let mut turn: usize = 0;
     counts.reverse();
-    return move |_: Direction, wire: &mut VecDeque<Packet>| {
+    move |_: Direction, wire: &mut VecDeque<Packet>| {
         turn += 1;
         let count = counts.pop().unwrap_or(0);
         assert!(
@@ -431,7 +431,7 @@ fn check_number_of_packets(mut counts: Vec<usize>) -> impl FnMut(Direction, &mut
             count,
             wire.iter().map(hex::encode).collect::<Vec<_>>(),
         );
-    };
+    }
 }
 
 fn check_just_one(dir: Direction, wire: &mut VecDeque<Packet>) {
@@ -554,10 +554,10 @@ fn create_mux() -> (
     (hm, dm, cids)
 }
 
-fn alloc_channel() -> Result<(
-    Buffered<host::ChannelOpen<RandomKeyStore<RustCrypto>, RustCrypto>>,
-    Buffered<WithKey<TestCredentialVerifier, RustCrypto>>,
-)> {
+type HostChannelOpen = Buffered<host::ChannelOpen<RandomKeyStore<RustCrypto>, RustCrypto>>;
+type DeviceChannelWithKey = Buffered<WithKey<TestCredentialVerifier, RustCrypto>>;
+
+fn alloc_channel() -> Result<(HostChannelOpen, DeviceChannelWithKey)> {
     let (mut hm, mut dm, cids) = create_mux();
     hm.request_channel(false);
     take_turns(&mut hm, &mut dm)?;
@@ -616,10 +616,7 @@ fn test_open_with_host_key() -> Result<()> {
 fn open_channel(
     packet_len: usize,
     enable_piggybacking: bool,
-) -> Result<(
-    Buffered<host::Channel<RustCrypto>>,
-    Buffered<device::Channel<RustCrypto>>,
-)> {
+) -> Result<(HostChannel, DeviceChannel)> {
     let (mut hm, mut dm, cids) = create_mux();
     hm.set_packet_len(packet_len);
     dm.set_packet_len(packet_len);
@@ -746,7 +743,7 @@ fn test_one_device_multiple_hosts() -> Result<()> {
 
 fn lose_nth(dir: Direction, i: usize) -> impl FnMut(Direction, &mut VecDeque<Packet>) {
     let mut index = Some(i);
-    return move |cur_dir: Direction, wire: &mut VecDeque<Packet>| {
+    move |cur_dir: Direction, wire: &mut VecDeque<Packet>| {
         if dir != cur_dir {
             return;
         }
@@ -759,7 +756,7 @@ fn lose_nth(dir: Direction, i: usize) -> impl FnMut(Direction, &mut VecDeque<Pac
                 index = Some(i.checked_sub(wire.len()).unwrap());
             }
         }
-    };
+    }
 }
 
 #[test]
@@ -895,7 +892,7 @@ fn damage_nth(
     byte_index: usize,
 ) -> impl FnMut(Direction, &mut VecDeque<Packet>) {
     let mut index = Some(packet_index);
-    return move |cur_dir: Direction, wire: &mut VecDeque<Packet>| {
+    move |cur_dir: Direction, wire: &mut VecDeque<Packet>| {
         if dir != cur_dir {
             return;
         }
@@ -910,7 +907,7 @@ fn damage_nth(
                 index = Some(pi.checked_sub(wire.len()).unwrap());
             }
         }
-    };
+    }
 }
 
 #[test_case(0; "cb")]
@@ -1054,7 +1051,7 @@ fn test_codec_v1() -> Result<()> {
     setup();
 
     fn assert_ignored<C: ChannelIO>(channel: &mut Buffered<C>, packet: &[u8]) {
-        let pir = channel.packet_in(&packet);
+        let pir = channel.packet_in(packet);
         assert!(matches!(pir, PacketInResult::Ignored { .. }));
         assert!(!channel.packet_out_ready());
     }
@@ -1241,11 +1238,11 @@ fn recompute_crc(wire: &mut VecDeque<Packet>) {
     }
     buf.truncate(crc_start);
     let checksum = crc32::digest(&buf);
-    for i in 0..wire.len() {
-        if crc_start > wire[i].len() {
-            crc_start -= wire[i].len()
+    for packet in wire.iter_mut() {
+        if crc_start > packet.len() {
+            crc_start -= packet.len()
         } else {
-            wire[i][crc_start..crc_start + crc32::CHECKSUM_LEN].copy_from_slice(&checksum);
+            packet[crc_start..crc_start + crc32::CHECKSUM_LEN].copy_from_slice(&checksum);
             break;
         }
     }
@@ -1257,7 +1254,7 @@ fn damage_nth_fix_crc(
     byte_index: usize,
 ) -> impl FnMut(Direction, &mut VecDeque<Packet>) {
     let mut index = Some(packet_index);
-    return move |cur_dir: Direction, wire: &mut VecDeque<Packet>| {
+    move |cur_dir: Direction, wire: &mut VecDeque<Packet>| {
         if dir != cur_dir {
             return;
         }
@@ -1273,7 +1270,7 @@ fn damage_nth_fix_crc(
         } else {
             index = Some(pi.checked_sub(wire.len()).unwrap());
         }
-    };
+    }
 }
 
 #[test_case(false; "v20")]
@@ -1500,6 +1497,7 @@ fn run_device(link: MpscLink, unsolicited: Option<AppMsg>) {
     run_device_delayed(link, unsolicited, std::time::Duration::ZERO)
 }
 
+type HostChannel = Buffered<host::Channel<RustCrypto>>;
 type DeviceMux = Buffered<device::Mux<RustCrypto>>;
 type DeviceChannel = Buffered<device::Channel<RustCrypto>>;
 

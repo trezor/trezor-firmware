@@ -1,18 +1,18 @@
 use crate::{
-    transport::{
-        derive_model,
-        error::Error,
-        protocol::{Link, Protocol, ProtocolV1},
-        AvailableDeviceTransport, ProtoMessage, Transport,
-    },
-    AvailableDevice, Config,
+    transport::{error::Error, AvailableDeviceTransport, BoxedLink, Link},
+    AvailableDevice,
 };
 use rusb::*;
 use std::{fmt, result::Result, time::Duration};
-use tracing::warn;
+use tracing::{debug, warn};
 
 // A collection of constants related to the WebUsb protocol.
 mod constants {
+    /// USB vendor and product ID of devices running firmware.
+    pub(crate) const DEV_TREZOR: (u16, u16) = (0x1209, 0x53C1);
+    /// USB vendor and product ID of devices in bootloader mode.
+    pub(crate) const DEV_TREZOR_BOOTLOADER: (u16, u16) = (0x1209, 0x53C0);
+
     pub(crate) const CONFIG_ID: u8 = 0;
     pub(crate) const INTERFACE_DESCRIPTOR: u8 = 0;
     pub(crate) const LIBUSB_CLASS_VENDOR_SPEC: u8 = 0xff;
@@ -30,20 +30,33 @@ const CHUNK_SIZE: usize = 64;
 const WRITE_TIMEOUT: Duration = Duration::from_millis(300);
 
 /// An available transport for connecting with a device.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct AvailableWebUsbTransport {
     pub bus: u8,
     pub address: u8,
+    /// Numbers of the ports through which the device is connected to the bus.
+    pub port_numbers: Vec<u8>,
+    /// The device is in bootloader mode.
+    pub bootloader: bool,
 }
 
+/// USB vendor and product ID of a device.
+fn usb_id(dev: &Device<GlobalContext>) -> Result<(u16, u16), Error> {
+    let desc = dev.device_descriptor()?;
+    Ok((desc.vendor_id(), desc.product_id()))
+}
+
+/// The path of the device, e.g. `webusb:001:4`, made of the bus and port numbers like in
+/// trezorlib, see [`crate::AvailableDevice::path`].
 impl fmt::Display for AvailableWebUsbTransport {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "WebUSB ({}:{})", self.bus, self.address)
+        write!(f, "webusb:{:03}", self.bus)?;
+        self.port_numbers.iter().try_for_each(|port| write!(f, ":{port}"))
     }
 }
 
 /// An actual serial USB link to a device over which bytes can be sent.
-pub struct WebUsbLink {
+struct WebUsbLink {
     handle: DeviceHandle<GlobalContext>,
     endpoint: u8,
 }
@@ -77,102 +90,97 @@ impl Link for WebUsbLink {
     }
 }
 
-/// An implementation of the Transport interface for WebUSB devices.
-pub struct WebUsbTransport {
-    protocol: ProtocolV1<WebUsbLink>,
+/// Find Trezor devices connected over USB.
+pub fn find_devices() -> Result<Vec<AvailableDevice>, Error> {
+    let mut devices = Vec::new();
+    for dev in rusb::devices()?.iter() {
+        // A device that cannot be inspected, e.g. of another vendor without access rights, does
+        // not prevent finding the others.
+        match available_device(&dev) {
+            Ok(Some(device)) => devices.push(device),
+            Ok(None) => {}
+            Err(e) => debug!("Skipping USB device {}:{}: {e}", dev.bus_number(), dev.address()),
+        }
+    }
+    Ok(devices)
 }
 
-impl WebUsbTransport {
-    pub fn find_devices(debug: bool) -> Result<Vec<AvailableDevice>, Error> {
-        let mut devices = Vec::new();
+/// The device if it is a Trezor.
+fn available_device(dev: &Device<GlobalContext>) -> Result<Option<AvailableDevice>, Error> {
+    let bootloader = match usb_id(dev)? {
+        constants::DEV_TREZOR => false,
+        constants::DEV_TREZOR_BOOTLOADER => true,
+        _ => return Ok(None),
+    };
 
-        for dev in rusb::devices().unwrap().iter() {
-            let desc = dev.device_descriptor()?;
-            let dev_id = (desc.vendor_id(), desc.product_id());
-
-            let model = match derive_model(dev_id) {
-                Some(m) => m,
-                None => continue,
-            };
-
-            // Check something with interface class code like python-trezor does.
-            let class_code = dev
-                .config_descriptor(constants::CONFIG_ID)?
-                .interfaces()
-                .find(|i| i.number() == constants::INTERFACE)
-                .ok_or(rusb::Error::Other)?
-                .descriptors()
-                .find(|d| d.setting_number() == constants::INTERFACE_DESCRIPTOR)
-                .ok_or(rusb::Error::Other)?
-                .class_code();
-            if class_code != constants::LIBUSB_CLASS_VENDOR_SPEC {
-                continue;
-            }
-
-            devices.push(AvailableDevice {
-                model,
-                debug,
-                transport: AvailableDeviceTransport::WebUsb(AvailableWebUsbTransport {
-                    bus: dev.bus_number(),
-                    address: dev.address(),
-                }),
-            });
-        }
-        Ok(devices)
+    // Check something with interface class code like python-trezor does.
+    let class_code = dev
+        .config_descriptor(constants::CONFIG_ID)?
+        .interfaces()
+        .find(|i| i.number() == constants::INTERFACE)
+        .ok_or(rusb::Error::Other)?
+        .descriptors()
+        .find(|d| d.setting_number() == constants::INTERFACE_DESCRIPTOR)
+        .ok_or(rusb::Error::Other)?
+        .class_code();
+    if class_code != constants::LIBUSB_CLASS_VENDOR_SPEC {
+        return Ok(None);
     }
 
-    /// Connect to a device over the WebUSB transport, using the given configuration if the
-    /// device uses the Trezor Host Protocol.
-    pub fn connect(device: &AvailableDevice, config: &Config) -> Result<Box<dyn Transport>, Error> {
-        let transport = match &device.transport {
-            AvailableDeviceTransport::WebUsb(t) => t,
-            _ => panic!("passed wrong AvailableDevice in WebUsbTransport::connect"),
-        };
-
-        let interface = match device.debug {
-            false => constants::INTERFACE,
-            true => constants::INTERFACE_DEBUG,
-        };
-
-        // Go over the devices again to match the desired device.
-        let dev = rusb::devices()?
-            .iter()
-            .find(|dev| dev.bus_number() == transport.bus && dev.address() == transport.address)
-            .ok_or(Error::DeviceDisconnected)?;
-        // Check if there is not another device connected on this bus.
-        let dev_desc = dev.device_descriptor()?;
-        let dev_id = (dev_desc.vendor_id(), dev_desc.product_id());
-        if derive_model(dev_id).as_ref() != Some(&device.model) {
-            return Err(Error::DeviceDisconnected);
-        }
-        let handle = dev.open()?;
-        handle.claim_interface(interface)?;
-
-        let link = WebUsbLink {
-            handle,
-            endpoint: match device.debug {
-                false => constants::ENDPOINT,
-                true => constants::ENDPOINT_DEBUG,
-            },
-        };
-        super::protocol_transport(link, device.debug, config, |link| WebUsbTransport {
-            protocol: ProtocolV1 { link },
-        })
-    }
+    Ok(Some(AvailableDevice {
+        transport: AvailableDeviceTransport::WebUsb(AvailableWebUsbTransport {
+            bus: dev.bus_number(),
+            address: dev.address(),
+            port_numbers: dev.port_numbers()?,
+            bootloader,
+        }),
+    }))
 }
 
-impl super::Transport for WebUsbTransport {
-    fn session_begin(&mut self) -> Result<(), Error> {
-        self.protocol.session_begin()
-    }
-    fn session_end(&mut self) -> Result<(), Error> {
-        self.protocol.session_end()
-    }
+/// Open a link to the device.
+pub(crate) fn open_link(transport: &AvailableWebUsbTransport) -> Result<BoxedLink, Error> {
+    Ok(Box::new(open(transport, constants::INTERFACE, constants::ENDPOINT)?))
+}
 
-    fn write_message(&mut self, message: ProtoMessage) -> Result<(), Error> {
-        self.protocol.write(message)
+/// Open a link to the DebugLink of a device with debug firmware.
+pub(crate) fn open_debuglink(transport: &AvailableWebUsbTransport) -> Result<BoxedLink, Error> {
+    Ok(Box::new(open(transport, constants::INTERFACE_DEBUG, constants::ENDPOINT_DEBUG)?))
+}
+
+fn open(
+    transport: &AvailableWebUsbTransport,
+    interface: u8,
+    endpoint: u8,
+) -> Result<WebUsbLink, Error> {
+    // Go over the devices again to match the desired device.
+    let dev = rusb::devices()?
+        .iter()
+        .find(|dev| dev.bus_number() == transport.bus && dev.address() == transport.address)
+        .ok_or(Error::DeviceDisconnected)?;
+    // Check if there is not another device connected on this bus.
+    let expected =
+        if transport.bootloader { constants::DEV_TREZOR_BOOTLOADER } else { constants::DEV_TREZOR };
+    if usb_id(&dev)? != expected {
+        return Err(Error::DeviceDisconnected);
     }
-    fn read_message(&mut self) -> Result<ProtoMessage, Error> {
-        self.protocol.read()
+    let handle = dev.open()?;
+    handle.claim_interface(interface)?;
+
+    Ok(WebUsbLink { handle, endpoint })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_path() {
+        let transport = AvailableWebUsbTransport {
+            bus: 1,
+            address: 7,
+            port_numbers: vec![4, 2],
+            bootloader: false,
+        };
+        assert_eq!(transport.to_string(), "webusb:001:4:2");
     }
 }

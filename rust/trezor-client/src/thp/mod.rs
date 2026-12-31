@@ -23,7 +23,7 @@
 //!     credentials: vec![/* load credentials stored from previous runs */],
 //!     ..Config::new("My App")
 //! };
-//! let device = find_devices(false).pop().expect("no device found");
+//! let device = find_devices().pop().expect("no device found");
 //! let mut trezor = device.connect(&config)?;
 //! if trezor.needs_pairing() {
 //!     println!("Please confirm pairing on your Trezor");

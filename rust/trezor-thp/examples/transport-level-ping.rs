@@ -35,7 +35,7 @@ pub fn main() -> std::io::Result<()> {
     for _i in 0..REPEAT {
         mux.ping();
         let packet = mux.packet_out().unwrap();
-        socket.send_to(&packet, &emu_addr)?;
+        socket.send_to(&packet, emu_addr)?;
         socket.set_read_timeout(Some(READ_TIMEOUT))?;
         match socket.recv_from(&mut recvbuf) {
             Ok(_) => {}
