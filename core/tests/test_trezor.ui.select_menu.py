@@ -7,6 +7,9 @@ from trezor import io, utils
 STANDARD = trezorui_api.MenuItemIntent.STANDARD
 DANGER = trezorui_api.MenuItemIntent.DANGER
 
+# `MAX_MENU_ITEMS` in Rust (`ui_firmware.rs`)
+MAX_MENU_ITEMS = 32
+
 
 def click(layout, x, y):
     layout.touch_event(io.TOUCH_START, x, y)
@@ -105,7 +108,7 @@ class TestSelectMenu(unittest.TestCase):
         # beyond MAX_MENU_ITEMS the list is rejected before it reaches the layout,
         # so this is an OverflowError rather than this model's NotImplementedError
         with self.assertRaises(OverflowError):
-            self.make_menu(items=[("Item", STANDARD)] * 7)
+            self.make_menu(items=[("Item", STANDARD)] * (MAX_MENU_ITEMS + 1))
 
     def test_unknown_intent(self):
         with self.assertRaises(OverflowError):
@@ -124,6 +127,31 @@ class TestSelectMenu(unittest.TestCase):
         self.assertIn('"SelectMenu"', trace)
         for name, _intent in self.ITEMS:
             self.assertIn(name, trace)
+
+
+@unittest.skipUnless(utils.UI_LAYOUT != "BOLT", "Bolt shows at most 3 entries")
+class TestLongSelectMenu(unittest.TestCase):
+    """Menus longer than one screen, up to `MAX_MENU_ITEMS` entries."""
+
+    def make_menu(self, count):
+        items = [(f"Item {i}", STANDARD) for i in range(count - 1)]
+        items.append(("Cancel", DANGER))
+        layout = trezorui_api.select_menu(items=items, current=0)
+        layout.paint()
+        return layout
+
+    def test_long_menus(self):
+        # around the limits of Eckhart's short (6), medium (10) and long (heap)
+        # menu storage, and the cap
+        for count in (6, 7, 10, 11, MAX_MENU_ITEMS):
+            parts = []
+            self.make_menu(count).trace(parts.append)
+            trace = "".join(parts)
+            self.assertIn("Item 0", trace)
+
+    def test_too_many_items(self):
+        with self.assertRaises(OverflowError):
+            self.make_menu(MAX_MENU_ITEMS + 1)
 
 
 if __name__ == "__main__":
