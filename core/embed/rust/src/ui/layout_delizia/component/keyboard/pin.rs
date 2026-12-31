@@ -12,7 +12,7 @@ use crate::time::Stopwatch;
 use crate::trezorhal::random;
 use crate::ui::component::base::{AttachType, ComponentExt};
 use crate::ui::component::text::TextStyle;
-use crate::ui::component::{Component, Event, EventCtx, Marquee, Never, Pad, Timer};
+use crate::ui::component::{Component, Event, EventCtx, Marquee, Pad, Timer};
 use crate::ui::event::TouchEvent;
 use crate::ui::geometry::{Alignment, Alignment2D, Direction, Grid, Insets, Offset, Point, Rect};
 use crate::ui::shape::{Bar, Renderer, Text, ToifImage};
@@ -752,7 +752,7 @@ impl PinDots {
 }
 
 impl Component for PinDots {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         self.pad.place(bounds);

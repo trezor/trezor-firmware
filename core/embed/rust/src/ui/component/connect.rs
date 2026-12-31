@@ -1,5 +1,5 @@
 use crate::strutil::TString;
-use crate::ui::component::{Component, Event, EventCtx, Never, Pad};
+use crate::ui::component::{Component, Event, EventCtx, Pad};
 use crate::ui::display::{Color, Font};
 use crate::ui::geometry::{Alignment, Offset, Rect};
 use crate::ui::shape::{self, Renderer};
@@ -26,7 +26,7 @@ impl Connect {
 }
 
 impl Component for Connect {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         self.bg.place(bounds);

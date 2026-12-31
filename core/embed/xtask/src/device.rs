@@ -5,8 +5,8 @@
 //! session reads two things from the device:
 //!
 //! * the MCU's `DEV_ID`, which tells the U5 variants apart, and
-//! * the board capabilities the boardloader stores at `BOARDCAPS_START`, which
-//!   name the model the boardloader was built for.
+//! * the board capabilities the boardloader stores at `BOARDCAPS_START`, which name the model the
+//!   boardloader was built for.
 //!
 //! A mismatch in either refuses the operation, and so do missing or unreadable
 //! board capabilities: models sharing an MCU do not all keep them at the same

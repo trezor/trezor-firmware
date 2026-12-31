@@ -4,7 +4,7 @@ use super::super::fonts;
 use super::loader::DEFAULT_DURATION_MS;
 use super::theme;
 use crate::strutil::TString;
-use crate::ui::component::{Component, Event, EventCtx, Never};
+use crate::ui::component::{Component, Event, EventCtx};
 use crate::ui::display::{Font, Icon};
 use crate::ui::event::PhysicalButton;
 use crate::ui::geometry::{Alignment2D, Offset, Point, Rect};
@@ -156,7 +156,7 @@ impl Button {
 }
 
 impl Component for Button {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         self.bounds = bounds;

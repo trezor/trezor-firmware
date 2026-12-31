@@ -5,7 +5,7 @@ use super::super::cshape::{render_loader, render_loader_indeterminate, ScreenBor
 use super::super::theme;
 use crate::strutil::TString;
 use crate::translations::TR;
-use crate::ui::component::{Component, Event, EventCtx, Label, Never};
+use crate::ui::component::{Component, Event, EventCtx, Label};
 use crate::ui::geometry::{Alignment2D, Offset, Rect};
 use crate::ui::shape::Renderer;
 use crate::ui::util::animation_disabled;
@@ -69,7 +69,7 @@ impl ProgressScreen {
 }
 
 impl Component for ProgressScreen {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         debug_assert_eq!(bounds.height(), SCREEN.height());

@@ -237,6 +237,6 @@ mod tests {
         };
 
         let features = resolve_features(&args).unwrap().features;
-        assert!(!features.contains(&"disable_animation".to_string()));
+        assert!(!features.iter().any(|i| i == "disable_animation"));
     }
 }

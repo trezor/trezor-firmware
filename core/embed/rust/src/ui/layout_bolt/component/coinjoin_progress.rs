@@ -5,7 +5,6 @@ use crate::maybe_trace::MaybeTrace;
 use crate::micropython::Error;
 use crate::strutil::TString;
 use crate::translations::TR;
-use crate::ui::component::base::Never;
 use crate::ui::component::{
     Bar, Child, Component, ComponentExt, Empty, Event, EventCtx, Label, Split,
 };
@@ -34,7 +33,7 @@ impl<U> CoinJoinProgress<U> {
     pub fn new(
         text: TString<'static>,
         indeterminate: bool,
-    ) -> Result<CoinJoinProgress<impl Component<Msg = Never> + MaybeTrace>, Error> {
+    ) -> Result<CoinJoinProgress<impl Component<Msg = !> + MaybeTrace>, Error> {
         let style = theme::label_coinjoin_progress();
         let label =
             Label::centered(TR::coinjoin__do_not_disconnect.into(), style).vertically_centered();
@@ -46,7 +45,7 @@ impl<U> CoinJoinProgress<U> {
 
 impl<U> CoinJoinProgress<U>
 where
-    U: Component<Msg = Never>,
+    U: Component<Msg = !>,
 {
     pub fn with_background(
         text: TString<'static>,
@@ -69,9 +68,9 @@ where
 
 impl<U> Component for CoinJoinProgress<U>
 where
-    U: Component<Msg = Never>,
+    U: Component<Msg = !>,
 {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         self.content.place(bounds);

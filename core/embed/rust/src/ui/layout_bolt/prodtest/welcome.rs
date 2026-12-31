@@ -1,15 +1,15 @@
+#[cfg(feature = "power_manager")]
+use core::fmt::NumBuffer;
+
 use super::super::fonts;
 use super::super::theme::bootloader::WELCOME_COLOR;
 use super::super::theme::WHITE;
+#[cfg(feature = "power_manager")]
+use crate::trezorhal::power_manager::{charging_state, soc, ChargingState};
 use crate::ui::component::{Component, Event, EventCtx, Never, Pad, Qr};
 use crate::ui::constant::screen;
 use crate::ui::geometry::{Alignment, Offset, Point, Rect};
 use crate::ui::shape::{self, Renderer};
-#[cfg(feature = "power_manager")]
-use crate::{
-    strutil::format_i64,
-    trezorhal::power_manager::{charging_state, soc, ChargingState},
-};
 
 pub struct Welcome {
     bg: Pad,
@@ -80,8 +80,8 @@ impl Component for Welcome {
 
         #[cfg(feature = "power_manager")]
         {
-            let mut buf = [0; 20];
-            let text = unwrap!(format_i64(soc().into(), &mut buf));
+            let mut buf = NumBuffer::new();
+            let text = soc().format_into(&mut buf);
 
             shape::Text::new(screen().center(), text, fonts::FONT_BOLD_UPPER)
                 .with_fg(WHITE)

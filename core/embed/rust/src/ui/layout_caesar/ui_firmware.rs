@@ -24,7 +24,7 @@ use crate::ui::component::text::paragraphs::{
 };
 use crate::ui::component::text::TextStyle;
 use crate::ui::component::{
-    Component, ComponentExt, Empty, FlowMsg, FormattedText, LineBreaking, Never, PageMsg, Paginate,
+    Component, ComponentExt, Empty, FlowMsg, FormattedText, LineBreaking, PageMsg, Paginate,
     Timeout,
 };
 use crate::ui::layout::menu_item_intent::MenuItemIntent;
@@ -820,7 +820,7 @@ impl FirmwareUI for UICaesar {
         // only way out of the checklist -- interrupting the flow is not
         // possible.
         let cancel_btn = back_button.then(ButtonDetails::up_arrow_icon);
-        let map_fn: fn(PageMsg<Never>) -> Option<FlowMsg> = |msg| match msg {
+        let map_fn: fn(PageMsg<!>) -> Option<FlowMsg> = |msg| match msg {
             PageMsg::Cancelled => Some(FlowMsg::Back),
             PageMsg::Confirmed => Some(FlowMsg::Confirmed),
             _ => None,

@@ -10,7 +10,7 @@ use crate::strutil::{ShortString, TString};
 use crate::trezorhal::random;
 use crate::ui::component::base::ComponentExt;
 use crate::ui::component::text::TextStyle;
-use crate::ui::component::{Child, Component, Event, EventCtx, Marquee, Maybe, Never, Pad, Timer};
+use crate::ui::component::{Child, Component, Event, EventCtx, Marquee, Maybe, Pad, Timer};
 use crate::ui::display::Font;
 use crate::ui::event::TouchEvent;
 use crate::ui::geometry::{Alignment, Alignment2D, Grid, Insets, Offset, Point, Rect};
@@ -504,7 +504,7 @@ impl PinInput {
 }
 
 impl Component for PinInput {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         self.pad.place(bounds);

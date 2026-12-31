@@ -15,7 +15,7 @@ use crate::ui::component::{
     text::paragraphs::{ParagraphSource, Paragraphs},
     Timeout,
 };
-use crate::ui::component::{Component, FlowMsg, MsgMap, Never};
+use crate::ui::component::{Component, FlowMsg, MsgMap};
 use crate::ui::flow::Swipable;
 use crate::ui::layout::obj::ComponentMsgObj;
 use crate::ui::layout::result::{CANCELLED, CONFIRMED, INFO};
@@ -207,7 +207,7 @@ impl ComponentMsgObj for GcBox<AddressDetails> {
 
 impl<U> ComponentMsgObj for CoinJoinProgress<U>
 where
-    U: Component<Msg = Never>,
+    U: Component<Msg = !>,
 {
     fn msg_try_into_obj(&self, _msg: Self::Msg) -> Result<Obj, Error> {
         unreachable!();

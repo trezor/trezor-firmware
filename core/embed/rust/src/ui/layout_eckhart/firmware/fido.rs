@@ -7,7 +7,7 @@ use crate::ui::component::text::paragraphs::{
     Paragraph, ParagraphSource, ParagraphVecShort, Paragraphs,
 };
 use crate::ui::component::text::TextStyle;
-use crate::ui::component::{Component, Event, EventCtx, LineBreaking, Never};
+use crate::ui::component::{Component, Event, EventCtx, LineBreaking};
 use crate::ui::geometry::{LinearPlacement, Rect};
 use crate::ui::shape::Renderer;
 
@@ -48,7 +48,7 @@ impl<F: FidoAccountName> FidoCredential<F> {
 }
 
 impl<F: FidoAccountName> Component for FidoCredential<F> {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         let text_area = if let Some(app_icon) = &mut self.app_icon {

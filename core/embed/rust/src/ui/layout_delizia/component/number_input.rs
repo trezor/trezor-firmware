@@ -1,7 +1,9 @@
+use core::fmt::NumBuffer;
+
 use super::super::fonts::FONT_DEMIBOLD;
 use super::{theme, Button, ButtonMsg};
 use crate::micropython::Error;
-use crate::strutil::{self, TString};
+use crate::strutil::TString;
 use crate::ui::component::paginated::SinglePage;
 use crate::ui::component::text::paragraphs::{Paragraph, Paragraphs};
 use crate::ui::component::{Component, Event, EventCtx, Pad};
@@ -150,18 +152,17 @@ impl Component for NumberInput {
     }
 
     fn render<'s>(&'s self, target: &mut impl Renderer<'s>) {
-        let mut buf = [0u8; 10];
+        let mut buf = NumBuffer::new();
+        let text = self.value.format_into(&mut buf);
 
-        if let Some(text) = strutil::format_i64(i64::from(self.value), &mut buf) {
-            let digit_font = FONT_DEMIBOLD;
-            let y_offset = digit_font.text_height() / 2;
+        let digit_font = FONT_DEMIBOLD;
+        let y_offset = digit_font.text_height() / 2;
 
-            shape::Bar::new(self.area).with_bg(theme::BG).render(target);
-            shape::Text::new(self.area.center() + Offset::y(y_offset), text, digit_font)
-                .with_align(Alignment::Center)
-                .with_fg(theme::FG)
-                .render(target);
-        }
+        shape::Bar::new(self.area).with_bg(theme::BG).render(target);
+        shape::Text::new(self.area.center() + Offset::y(y_offset), text, digit_font)
+            .with_align(Alignment::Center)
+            .with_fg(theme::FG)
+            .render(target);
 
         self.dec.render(target);
         self.inc.render(target);

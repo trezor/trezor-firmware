@@ -1,6 +1,6 @@
 use super::paginated::SinglePage;
 use crate::io::BinaryData;
-use crate::ui::component::{Component, Event, EventCtx, Never};
+use crate::ui::component::{Component, Event, EventCtx};
 use crate::ui::display::image::ImageInfo;
 use crate::ui::geometry::{Offset, Point, Rect};
 use crate::ui::shape::{self, render_on_canvas, ImageBuffer, Renderer, Rgb565Canvas};
@@ -44,7 +44,7 @@ impl CachedJpeg {
 }
 
 impl Component for CachedJpeg {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         self.area = bounds;

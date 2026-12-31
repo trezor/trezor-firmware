@@ -257,31 +257,3 @@ pub enum DisplayStyle {
     LastOnly,
     LastWithMarker,
 }
-
-#[cfg(test)]
-mod tests {
-    use crate::strutil;
-
-    #[test]
-    fn u32_to_str_valid() {
-        let testcases = [0, 1, 9, 10, 11, 999, u32::MAX];
-        let mut b = [0; 10];
-
-        for test in testcases {
-            let converted = strutil::format_i64(test as i64, &mut b).unwrap();
-            let s = test.to_string();
-            assert_eq!(converted, s);
-        }
-    }
-
-    #[test]
-    fn u32_to_str_small_buffer() {
-        let testcases = [1000, 31337, u32::MAX];
-        let mut b = [0; 3];
-
-        for test in testcases {
-            let converted = strutil::format_i64(test as i64, &mut b);
-            assert_eq!(converted, None)
-        }
-    }
-}

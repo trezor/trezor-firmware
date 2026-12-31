@@ -2,7 +2,7 @@ use heapless::String;
 use qrcodegen_no_heap::{QrCode, QrCodeEcc, Version};
 
 use super::paginated::SinglePage;
-use crate::ui::component::{Component, Event, EventCtx, Never};
+use crate::ui::component::{Component, Event, EventCtx};
 use crate::ui::display::Color;
 use crate::ui::geometry::{Offset, Rect};
 use crate::ui::shape::Renderer;
@@ -73,7 +73,7 @@ impl Qr {
 }
 
 impl Component for Qr {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         self.area = bounds;

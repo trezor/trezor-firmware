@@ -1,6 +1,6 @@
 use super::layout::{LayoutFit, LayoutSink, TextNoOp, TextRenderer};
 use super::op::OpTextLayout;
-use crate::ui::component::{Component, Event, EventCtx, Never, Paginate};
+use crate::ui::component::{Component, Event, EventCtx, Paginate};
 use crate::ui::geometry::{Alignment, Offset, Rect};
 use crate::ui::shape::Renderer;
 use crate::ui::util::Pager;
@@ -99,7 +99,7 @@ impl Paginate for FormattedText {
 }
 
 impl Component for FormattedText {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         if self.op_layout.layout.bounds == bounds {

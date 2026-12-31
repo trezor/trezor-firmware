@@ -1,4 +1,4 @@
-use super::{Component, Event, EventCtx, Never};
+use super::{Component, Event, EventCtx};
 use crate::ui::geometry::Rect;
 use crate::ui::shape::Renderer;
 
@@ -6,7 +6,7 @@ use crate::ui::shape::Renderer;
 pub struct Empty;
 
 impl Component for Empty {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, _bounds: Rect) -> Rect {
         Rect::zero()

@@ -2,7 +2,7 @@ use sys::time::Instant;
 
 use super::super::theme;
 use crate::strutil::TString;
-use crate::ui::component::{Component, Event, EventCtx, Marquee, Never};
+use crate::ui::component::{Component, Event, EventCtx, Marquee};
 use crate::ui::geometry::{Alignment, Offset, Rect};
 use crate::ui::shape;
 use crate::ui::shape::Renderer;
@@ -75,7 +75,7 @@ impl Title {
 }
 
 impl Component for Title {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         self.area = bounds;

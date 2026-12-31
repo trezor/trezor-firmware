@@ -7,7 +7,7 @@ use super::theme;
 use crate::strutil::{ShortString, TString};
 use crate::translations::TR;
 use crate::ui::component::text::util::text_multiline;
-use crate::ui::component::{Component, Event, EventCtx, Never, Paginate};
+use crate::ui::component::{Component, Event, EventCtx, Paginate};
 use crate::ui::display::Font;
 use crate::ui::geometry::{Alignment, Offset, Rect};
 use crate::ui::shape::{self, Renderer};
@@ -98,7 +98,7 @@ impl<'a> ShareWords<'a> {
 }
 
 impl<'a> Component for ShareWords<'a> {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         self.area = bounds;

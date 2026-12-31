@@ -7,7 +7,7 @@ use super::super::Hint;
 use super::helpers::{render_pill_shaped_background, SHADOW_HEIGHT};
 use crate::strutil::TString;
 use crate::translations::TR;
-use crate::ui::component::{Component, Event, EventCtx, Never, Timer};
+use crate::ui::component::{Component, Event, EventCtx, Timer};
 use crate::ui::display::Color;
 use crate::ui::geometry::{Alignment2D, Offset, Rect};
 #[cfg(feature = "rgb_led")]
@@ -132,7 +132,7 @@ impl HomescreenNotificationCenter {
 }
 
 impl Component for HomescreenNotificationCenter {
-    type Msg = Never;
+    type Msg = !;
     fn place(&mut self, bounds: Rect) -> Rect {
         if let Some(hint) = &mut self.hint {
             let hint_height = hint.height();

@@ -6,7 +6,7 @@ use crate::translations::TR;
 use crate::ui::component::swipe_detect::SwipeConfig;
 use crate::ui::component::text::layout::{LayoutFit, TextLayout};
 use crate::ui::component::text::TextStyle;
-use crate::ui::component::{Component, Event, EventCtx, Never, Paginate};
+use crate::ui::component::{Component, Event, EventCtx, Paginate};
 use crate::ui::display::Icon;
 use crate::ui::flow::Swipable;
 use crate::ui::geometry::{Alignment, Alignment2D, Direction, Rect};
@@ -324,7 +324,7 @@ impl Paginate for RegulatoryContent {
 }
 
 impl Component for RegulatoryContent {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         self.area = bounds;

@@ -37,6 +37,12 @@ criteria = "safe-to-deploy"
 version = "0.14.1"
 notes = "Reviewed for https://app.notion.com/p/satoshilabs/Rust-dependencies-for-Miniscript-410dc526060680839c6edc28f7256166"
 
+[[audits.eyre]]
+who = "Martin Milata <martin@martinmilata.cz>"
+criteria = "safe-to-deploy"
+delta = "0.6.12 -> 0.6.14"
+notes = "Read the diff, did not see anything suspicious. Changes to unsafe code justified by fixing unsoundness bug."
+
 [[audits.hex-conservative]]
 who = "Roman Zeyde <roman.zeyde@satoshilabs.com>"
 criteria = "safe-to-deploy"

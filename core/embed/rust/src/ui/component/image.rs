@@ -1,4 +1,4 @@
-use crate::ui::component::{Component, Event, EventCtx, Never};
+use crate::ui::component::{Component, Event, EventCtx};
 use crate::ui::display::toif::{Toif, ToifFormat};
 use crate::ui::display::{Color, Icon};
 use crate::ui::geometry::{Alignment2D, Offset, Point, Rect};
@@ -23,7 +23,7 @@ impl Image {
 }
 
 impl Component for Image {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         self.area = bounds;
@@ -79,7 +79,7 @@ impl BlendedImage {
 }
 
 impl Component for BlendedImage {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         self.bg_top_left = self

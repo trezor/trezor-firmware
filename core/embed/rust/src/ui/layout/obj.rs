@@ -522,6 +522,14 @@ impl TryFrom<Never> for Obj {
     }
 }
 
+impl TryFrom<!> for Obj {
+    type Error = Error;
+
+    fn try_from(_: !) -> Result<Self, Self::Error> {
+        unreachable!()
+    }
+}
+
 extern "C" fn ui_layout_attach_timer_fn(this: Obj, timer_fn: Obj, attach_type: Obj) -> Obj {
     let block = || {
         let this: Gc<LayoutObj> = this.try_into()?;

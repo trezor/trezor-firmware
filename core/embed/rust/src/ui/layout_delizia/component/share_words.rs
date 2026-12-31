@@ -7,7 +7,7 @@ use crate::translations::TR;
 use crate::ui::component::base::AttachType;
 use crate::ui::component::paginated::Paginate;
 use crate::ui::component::text::TextStyle;
-use crate::ui::component::{Component, Event, EventCtx, Never};
+use crate::ui::component::{Component, Event, EventCtx};
 use crate::ui::event::SwipeEvent;
 use crate::ui::geometry::{Alignment, Alignment2D, Direction, Insets, Offset, Rect};
 use crate::ui::shape::{self, Renderer};
@@ -120,7 +120,7 @@ impl<'a> ShareWords<'a> {
 }
 
 impl<'a> Component for ShareWords<'a> {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         let used_area = bounds

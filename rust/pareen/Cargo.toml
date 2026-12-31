@@ -5,7 +5,6 @@ authors = ["leod <subtle.frustration@proton.me>"]
 edition = "2018"
 license = "MIT"
 description = "A small library for parameterized inbetweening"
-homepage = "https://github.com/leod/pareen"
 documentation = "https://docs.rs/pareen"
 repository = "https://github.com/leod/pareen"
 keywords = ["animation", "combinators", "tween", "easing"]

@@ -1,10 +1,11 @@
+use core::fmt::NumBuffer;
+
 use super::super::component::{Button, ButtonMsg};
 use super::super::constant::SCREEN;
 use super::super::cshape::ScreenBorder;
 use super::super::fonts;
 use super::super::theme::bootloader::button_cancel;
 use super::super::theme::{BLUE, GREEN, RED, WHITE};
-use crate::strutil::format_i64;
 use crate::trezorhal::power_manager::{
     charging_disable, charging_enable, charging_state, is_battery_connected, is_charging_limited,
     is_ntc_connected, soc, ChargingState,
@@ -212,8 +213,8 @@ impl Component for Welcome {
 
         self.screen_border.render(u8::MAX, target);
 
-        let mut buf = [0; 20];
-        let text = unwrap!(format_i64(soc().into(), &mut buf));
+        let mut buf = NumBuffer::new();
+        let text = soc().format_into(&mut buf);
 
         shape::Text::new(
             screen().center(),

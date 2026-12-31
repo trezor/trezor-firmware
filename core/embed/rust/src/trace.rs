@@ -1,4 +1,6 @@
-use crate::strutil::{format_i64, TString};
+use core::fmt::NumBuffer;
+
+use crate::strutil::TString;
 
 pub trait Tracer {
     fn child(&mut self, key: &str, value: &dyn Trace);
@@ -51,8 +53,8 @@ impl<F: FnMut(&str)> JsonTracer<F> {
     }
 
     fn write_int(&mut self, i: i64) {
-        let s = format_i64(i, &mut self.write_buf).unwrap_or("\"###NUMERR###\"");
-        (self.write_fn)(s);
+        let mut buf = NumBuffer::new();
+        (self.write_fn)(i.format_into(&mut buf));
     }
 
     // SAFETY: there must be a valid utf8 string in write_buf[..buf_pos]

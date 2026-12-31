@@ -16,7 +16,7 @@ use crate::ui::component::text::common::TextBox;
 use crate::ui::component::text::layout::{LayoutFit, LineBreaking};
 use crate::ui::component::text::TextStyle;
 use crate::ui::component::{
-    Component, Event, EventCtx, Marquee, Maybe, Never, Pad, Swipe, TextLayout, Timer,
+    Component, Event, EventCtx, Marquee, Maybe, Pad, Swipe, TextLayout, Timer,
 };
 use crate::ui::display;
 use crate::ui::event::TouchEvent;
@@ -703,7 +703,7 @@ impl Input {
 }
 
 impl Component for Input {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         self.pad.place(bounds);

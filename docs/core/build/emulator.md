@@ -43,7 +43,7 @@ brew install sdl2 sdl2_image pkg-config llvm
 
 You will also need the protocol buffer compiler `protoc`. [Follow the installation instructions for your system](https://grpc.io/docs/protoc-installation/).
 
-And Rust (currently 1.96 nightly) via [`rustup`](https://rustup.rs/):
+And Rust (currently 1.102 nightly) via [`rustup`](https://rustup.rs/):
 
 ```sh
 rustup default nightly

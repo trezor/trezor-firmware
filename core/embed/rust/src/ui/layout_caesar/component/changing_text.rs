@@ -1,7 +1,7 @@
 use super::super::fonts;
 use super::theme;
 use crate::strutil::ShortString;
-use crate::ui::component::{Component, Event, EventCtx, Never, Pad};
+use crate::ui::component::{Component, Event, EventCtx, Pad};
 use crate::ui::display::Font;
 use crate::ui::geometry::{Alignment, Point, Rect};
 use crate::ui::shape::{self, Renderer};
@@ -146,7 +146,7 @@ impl ChangingTextLine {
 }
 
 impl Component for ChangingTextLine {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, bounds: Rect) -> Rect {
         self.pad.place(bounds);

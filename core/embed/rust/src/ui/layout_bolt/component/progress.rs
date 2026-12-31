@@ -6,7 +6,7 @@ use super::theme;
 use crate::strutil::TString;
 use crate::ui::component::base::ComponentExt;
 use crate::ui::component::text::paragraphs::{Paragraph, Paragraphs};
-use crate::ui::component::{Child, Component, Event, EventCtx, Label, Never, Pad};
+use crate::ui::component::{Child, Component, Event, EventCtx, Label, Pad};
 use crate::ui::display::LOADER_MAX;
 use crate::ui::geometry::{Insets, Offset, Rect};
 use crate::ui::shape::Renderer;
@@ -44,7 +44,7 @@ impl Progress {
 }
 
 impl Component for Progress {
-    type Msg = Never;
+    type Msg = !;
 
     fn place(&mut self, _bounds: Rect) -> Rect {
         let description_lines = 1 + self
