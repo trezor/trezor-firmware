@@ -197,6 +197,12 @@ production: test_slh_production
 	    | grep -q "sign redundantly only" || { echo "PRODUCTION=1 $$sw: built"; exit 1; }; \
 	  echo "PRODUCTION=1 $$sw: refused at build time, ok"; \
 	done
+	@for sw in -DSLH_R_TWICE=0 -DSLH_R_THRICE=0 -DSLH_DECODE_TWICE=0 \
+	    -DSLH_MEMORY_CHECK=0; do \
+	  $(CC) $(CFLAGS) -DPRODUCTION=1 $$sw -fsyntax-only ../slh_signer.c 2>&1 \
+	    | grep -q "keep every countermeasure" || { echo "PRODUCTION=1 $$sw: built"; exit 1; }; \
+	  echo "PRODUCTION=1 $$sw: refused at build time, ok"; \
+	done
 	@$(CC) $(CFLAGS) -DPRODUCTION=1 -fsyntax-only ../bench/slh_secure_bench.c 2>&1 \
 	  | grep -q "not for production builds" || { echo "PRODUCTION=1 with the benchmark interface: built"; exit 1; }
 	@echo "PRODUCTION=1 with the benchmark interface: refused at build time, ok"

@@ -259,6 +259,19 @@
 #define SLH_MEMORY_CHECK 1
 #endif
 
+// The production rule (above) holds for every countermeasure, not only the
+// two passes: each closes a route one fault takes, and the second pass does
+// not close it. Off, R's replays let a single skipped Keccak permutation put
+// SK.prf in the signature as R (shared-values.md); the second decoding, a
+// repeated skipped shift that releases a chain value below the signed one;
+// the memory check, a bit flipped in RAM that both passes read. A
+// development or benchmark build may still turn any of them off.
+#if SLH_PRODUCTION && \
+    !(SLH_R_TWICE && SLH_R_THRICE && SLH_DECODE_TWICE && SLH_MEMORY_CHECK)
+#error \
+    "production builds keep every countermeasure: SLH_R_TWICE, SLH_R_THRICE, SLH_DECODE_TWICE and SLH_MEMORY_CHECK must be 1"
+#endif
+
 // The largest signature of the sets built (slh_sig_bytes). SHRINCS counts
 // its indicator byte (1 + 5,776 B).
 #define SLH_SIG_MAX_(a, b) ((a) > (b) ? (a) : (b))
