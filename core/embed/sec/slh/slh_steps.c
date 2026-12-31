@@ -76,6 +76,23 @@ static uint32_t step_units(const slh_sign_session *s, unsigned step) {
 // The redundant computation
 // ---------------------------------------------------------------------------
 
+#if SLH_HAVE_REDUNDANT
+// Every secret before the unit buffer, only public values after it
+// (slh_sign_session): a unit copied out with a wrong length carries no key
+// bytes.
+_Static_assert(offsetof(slh_sign_session, hc) + sizeof(slh_hash_ctx) <=
+                   offsetof(slh_sign_session, unit_buf),
+               "the hash context lies before the unit buffer");
+#if SLH_R_TWICE
+_Static_assert(offsetof(slh_sign_session, r_opt) + SLH_MAX_N <=
+                   offsetof(slh_sign_session, unit_buf),
+               "SK.prf and opt_rand lie before the unit buffer");
+#endif
+_Static_assert(offsetof(slh_sign_session, a) >=
+                   offsetof(slh_sign_session, unit_buf) + SLH_SIGN_UNIT_MAX,
+               "the pass (public) follows the unit buffer");
+#endif
+
 __attribute__((weak)) void slh_memory_begin(void) {}
 
 __attribute__((weak)) uint32_t slh_memory_end(void) { return 0; }

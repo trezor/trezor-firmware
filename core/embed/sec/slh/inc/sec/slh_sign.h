@@ -268,10 +268,24 @@ typedef struct {
        ? 4 + (SLH_MAX_WOTS_LEN + SLH_MAX_TREE_H) * SLH_MAX_N \
        : (SLH_MAX_TREE_H + 1) * SLH_MAX_N)
 
+// The order of the fields is a countermeasure: every secret (the hash
+// context with SK.seed, SK.prf and opt_rand kept for R's replays) lies
+// before the unit buffer, and only public values follow it (R, released
+// with the signature; the pass under way: digest, node and roots). A copy
+// of a unit to the caller with a wrong length (one fault on its length
+// register) carries public bytes out behind the unit, not key bytes. Laid
+// out the other way, SK.prf followed the unit buffer directly
+// (limits.md#the-copy-of-a-checked-unit). slh_steps.c asserts the order.
 typedef struct {
   const slh_params *p;
   slh_hash_ctx hc;
-  slh_sign_pass a;  // the pass in progress
+#if SLH_HAVE_REDUNDANT && SLH_R_TWICE
+  // R derived again in pass 2 (slh_config.h): what it takes, and the
+  // candidate pass 1 found (grinding).
+  uint8_t r_sk_prf[SLH_MAX_SK];
+  uint8_t r_opt[SLH_MAX_N];
+  uint32_t r_cand;
+#endif
   const uint8_t *top_cache;
   uint8_t *sig;
   size_t off;  // bytes of sig written
@@ -298,16 +312,11 @@ typedef struct {
   // The first pass, per unit: the first bytes of its SHA-256 (slh_config.h
   // says why not all of them).
   uint8_t unit_sha[SLH_MAX_K + SLH_MAX_D][SLH_UNIT_SHA_LEN];
-  uint8_t unit_buf[SLH_SIGN_UNIT_MAX];  // a unit, until compared
   uint8_t r[SLH_MAX_N];  // R, kept: the caller's buffer is theirs
-#if SLH_R_TWICE
-  // R derived again in pass 2 (slh_config.h): what it takes, and the
-  // candidate pass 1 found (grinding).
-  uint8_t r_sk_prf[SLH_MAX_SK];
-  uint8_t r_opt[SLH_MAX_N];
-  uint32_t r_cand;
+  uint8_t unit_buf[SLH_SIGN_UNIT_MAX];  // a unit, until compared
 #endif
-#endif
+  // Public from here on (the order above).
+  slh_sign_pass a;       // the pass in progress
   uint32_t done, total;  // progress, hash units
   bool active;
 } slh_sign_session;
