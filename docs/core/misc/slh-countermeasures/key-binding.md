@@ -20,14 +20,21 @@ one-time signature forgeable, and other message functions make R
 predictable or steer the digests.
 
 So only the build's own tables are accepted, and each key records the set
-and the hash family it was made for. There is no switch.
+and the hash family it was made for, and its SK.prf. There is no switch.
+
+SK.prf is in the record because nothing else checks it. SK.seed is checked
+through PK.root: the signing leaf is computed from it. R's three
+derivations ([shared values](shared-values.md#r-derived-three-times)) all
+read the one SK.prf the session was given, so an SK.prf that a skipped
+copy left zero as the key was loaded gave a valid signature under an R
+anyone can compute.
 
 | where | what is checked | a difference |
 |---|---|---|
-| key generation (one call or in steps), `slh_key_bind` | the set is one of the build's, by its digest; the backend is one of the build's tables and names its family | no key |
-| begin, before the first call through the backend | the same, on the pointers as stored; the commitment to both equals the key's record | begin returns false |
+| key generation (one call or in steps), `slh_key_bind` | the set is one of the build's, by its digest; the backend is one of the build's tables and names its family; the record commits to SK.prf as the seed or the caller's source holds it | no key |
+| begin, before the first call through the backend | the same, on the pointers as stored; the commitment to both and to the key's SK.prf equals the key's record | begin returns false |
 | the end of begin, every step, finish | each pointer against its complement | the session is zeroed, -1 |
-| the switch and the last step | the commitment computed again through the session's pointers, against the key's record | refused |
+| the switch and the last step | the commitment computed again through the session's pointers and from the session's SK.prf (the one R's replays read), against the key's record | refused |
 
 ## In depth
 
@@ -63,10 +70,13 @@ goes through it.
 
 ### What the key records
 
-`slh_key.set_digest` is SHA-256("SLH key v1" ‖ the set's digest ‖ the
-family) (`slh_key_commit`). Key generation writes it, the stepped one in
-`slh_keygen_finish`; a key put together from its parts is bound with
-`slh_key_bind`, which is given the set and the backend. The key is bound
+`slh_key.set_digest` is SHA-256("SLH key v2" ‖ the set's digest ‖ the
+family ‖ SK.prf) (`slh_key_commit`). Key generation writes it from the
+seed, the stepped one in `slh_keygen_finish`; a key put together from its
+parts is bound with `slh_key_bind`, which is given the set, the backend
+and the bytes SK.prf was copied from, not the key's copy: a copy that went
+wrong is then refused at signing. SK.prf has 128 bits or more, so its hash
+in the record gives nothing away. The key is bound
 to the functions it is signed with, not to one implementation of them: a
 key made on `sha2` signs on the HASH peripheral.
 
@@ -94,8 +104,9 @@ so a pointer changed in memory would otherwise serve both passes.
 
 At the [switch](recomputation.md#the-switch) and in the last step
 (`set_word`) the set is hashed again through the session's pointer, the
-commitment computed again with the family the session's backend names,
-and compared with the key's record as begin copied it: the set and the
+commitment computed again with the family the session's backend names and
+the session's copy of SK.prf, and compared with the key's record as begin
+copied it: the set and the
 backend are checked where they were used, not only where they were
 chosen. The switch covers what the first pass computed under, before the
 second pass writes anything; the last step covers the second pass.
@@ -109,6 +120,8 @@ second pass writes anything; the last step covers the second pass.
 | a stored pointer changed between steps | the next step ends the session |
 | a signing request under another set or another family than the key's | begin returns false |
 | a key made on one SHA-256 implementation, signed on another | signs: the same family |
+| the key's SK.prf not the one its record was made from (a skipped copy as it was loaded) | begin returns false, before R is derived |
+| the session's copy of SK.prf changed | refused at the switch (R's replays too) |
 
 A pointer changed together with its complement is two faults; the
 recomputed commitment at the switch and in the last step is what meets
@@ -121,10 +134,13 @@ it, and it is kept as built.
   on the register that holds the table's address or a function's, between
   a check and the branch, can call elsewhere.
 - A key put together from its parts is bound to the set and backend its
-  caller names. The benchmark interface loads keys that way; the binding
-  protects a key only where the signer's world made or holds it.
+  caller names, and to SK.prf as its source holds it: a copy into the key
+  that went wrong is refused, a source that is wrong is not. The benchmark
+  interface loads keys that way; the binding protects a key fully only
+  where the signer's world made it and keeps its record.
 
 ### Tests
 
-`./test_slh_sign fault`: `params_test` and `begin_pointer_test`
+`./test_slh_sign fault`: `params_test`, `begin_pointer_test` and
+`sk_prf_test`
 ([testing](testing.md#the-fault-tests)).

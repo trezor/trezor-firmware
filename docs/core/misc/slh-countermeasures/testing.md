@@ -40,6 +40,7 @@ needs another set it says so.
 | `r_thrice_test` | Bonsai: the first acceptable R passed over at begin | refused: the replays repeat the search |
 | `top_root_test` | the top root computed wrong; a wrong leaf in the cached top tree; a wrong SK.seed in the hash context with the cache right | each refused in the first pass's top unit, nothing written |
 | `begin_pointer_test` | the set's pointer changed inside begin, after its checks | begin refuses; nothing in the caller's buffer |
+| `sk_prf_test` | the key's SK.prf zeroed (as a skipped copy leaves it), as given and rebound from its source; the session's copy changed after begin | begin refuses; refused at the switch; nothing in the caller's buffer |
 | `params_test` | every built set's digest against the table; a copy of a set, exact or changed; another built set than the key's | the digests match; the copy is not admissible, key generation and signing under it refuse |
 | `params_test` | the set swapped past begin's checks with its complement kept, in the first pass and in the second | refused at the switch, and by the last step |
 | `params_test` | the set's pointer changed, its complement not | refused at the next step |
@@ -64,7 +65,8 @@ they are [out by design](limits.md#two-or-more-faults-in-one-signature).
   answers.
 - **Production** (`make production`): a `PRODUCTION=1` build refuses
   single-pass signing, signs redundantly, and does not compile with
-  redundancy off or with the benchmark interface.
+  redundancy or any other countermeasure off, or with the benchmark
+  interface.
 - **Stepped interface** (`test_steps_fuzz`): random interleavings of
   stepped signing and key generation against the secure entry; every unit
   of the signature area is the plain one, zero or what the caller left
@@ -104,7 +106,9 @@ a copy of the sources with that one check taken out, rebuilt, and
 | the set and family at the switch | `params_test` |
 | the set and family in the last step | `params_test` |
 
-All eighteen failed the tests; the sources as they are pass.
+All eighteen failed the tests; the sources as they are pass. The SK.prf
+checks of the key's record (begin, `set_word`) came later and were not
+part of that run; `sk_prf_test` covers them.
 
 It is not a tool and not in CI: after a change to a check, repeat it for
 that check.

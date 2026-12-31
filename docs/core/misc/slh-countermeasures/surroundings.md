@@ -113,8 +113,12 @@ end only with a new begin, a finish or a reboot.
 A production build (the firmware's `PRODUCTION=1`) signs redundantly only.
 `SLH_REQUIRE_REDUNDANT` defaults to 1 there: a single-pass session is
 refused at begin and the single-pass path is not built in; a build that
-turns `SLH_REQUIRE_REDUNDANT` or `SLH_HAVE_REDUNDANT` off, or keeps fewer
-than 8 bytes of a unit's digest, does not compile. Development builds and
+turns `SLH_REQUIRE_REDUNDANT` or `SLH_HAVE_REDUNDANT` off, or any of the
+other countermeasures (`SLH_R_TWICE`, `SLH_R_THRICE`, `SLH_DECODE_TWICE`,
+`SLH_MEMORY_CHECK`), or keeps fewer than 8 bytes of a unit's digest, does
+not compile. Each closes a route one fault takes that the second pass
+does not: without R's replays, one skipped Keccak permutation puts SK.prf
+in the signature as R. Development builds and
 the benchmark's single-pass operations may leave it off, the default
 there.
 
@@ -130,7 +134,7 @@ their framing, and take the message once.
 
 - `make production` (host): a `PRODUCTION=1` build refuses single-pass
   signing by every entry, signs redundantly, and does not compile with
-  redundancy off or with the benchmark interface.
+  redundancy, any other countermeasure off, or the benchmark interface.
 - The stack: `stack_scrub_unicorn.py`.
 - The cached top tree: `top_root_test`
   ([testing](testing.md#the-fault-tests)).

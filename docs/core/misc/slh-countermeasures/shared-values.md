@@ -111,6 +111,12 @@ skip placed in the first two (they run the same instructions on the same
 inputs at two known moments): that is two faults, beyond this branch's
 level, and it is kept as built. All three must agree.
 
+All three read one SK.prf, so a wrong SK.prf in the key (a skipped copy as
+it was loaded leaves zeros) is the same in each and they agree on an R
+anyone can compute. The key's record commits to SK.prf
+([set and hash](key-binding.md#what-the-key-records)): begin checks the
+key's, the switch and the last step the session's copy the replays read.
+
 A single-pass signature (benchmarks) writes R at begin and derives it
 once.
 
