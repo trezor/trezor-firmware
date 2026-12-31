@@ -10,6 +10,8 @@ pub mod credential;
 pub mod error;
 mod fragment;
 pub mod header;
+#[cfg(feature = "pairing_code")]
+pub mod pairing;
 mod util;
 
 pub use channel::{Backend, ChannelIO};

@@ -15,6 +15,7 @@ pub mod common;
 pub use common::*;
 
 mod thp;
+pub use thp::CodeEntryPairing;
 
 use crate::{
     error::{Error, Result},

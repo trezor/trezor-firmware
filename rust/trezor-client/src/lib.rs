@@ -36,12 +36,13 @@ mod flows {
 }
 
 pub use client::{
-    ButtonRequest, ButtonRequestType, EntropyRequest, Features, Passphrase, PinMatrixRequestType,
-    Trezor, TrezorResponse, WordCount,
+    ButtonRequest, ButtonRequestType, CodeEntryPairing, EntropyRequest, Features, Passphrase,
+    PinMatrixRequestType, Trezor, TrezorResponse, WordCount,
 };
 pub use config::Config;
 pub use error::{Error, Result, ThpError};
 pub use messages::TrezorMessage;
+pub use thp::PairingCredential;
 pub use transport::ProtocolVersion;
 
 #[cfg(feature = "bitcoin")]
@@ -101,8 +102,9 @@ impl AvailableDevice {
     /// link. On a device using protocol v1, this aborts any operation in progress, e.g. one
     /// started by another application.
     ///
-    /// For THP devices, this allocates a new channel and performs the handshake. If the device
-    /// is locked, the user may be asked to unlock it, see [`Config::try_to_unlock`].
+    /// For THP devices, this allocates a new channel and performs the handshake, using a
+    /// matching credential from `config` if there is one. If the device is locked, the user
+    /// may be asked to unlock it, see [`Config::try_to_unlock`].
     pub fn connect(self, config: &Config) -> Result<Trezor> {
         let transport = transport::connect(&self, config).map_err(Error::TransportConnect)?;
         Ok(client::trezor_with_transport(self.model, transport))
@@ -157,6 +159,7 @@ mod tests {
             Arc,
         },
         thread,
+        time::{Duration, Instant},
     };
 
     use bitcoin::{bip32::DerivationPath, hex::FromHex};
@@ -165,8 +168,9 @@ mod tests {
     use crate::{
         client::handle_interaction,
         protos::{
-            debug_link_decision::DebugButton, DebugLinkDecision, DebugLinkGetState, DebugLinkState,
-            IdentityType,
+            debug_link_decision::DebugButton, debug_link_get_state::DebugWaitType,
+            DebugLinkDecision, DebugLinkGetPairingInfo, DebugLinkGetState, DebugLinkPairingInfo,
+            DebugLinkState, IdentityType,
         },
     };
 
@@ -258,6 +262,209 @@ mod tests {
         assert!(!features.pin_protection());
         assert!(!features.passphrase_protection());
         assert!(["T", "Safe 3", "Safe 5", "Safe 7"].contains(&features.model()));
+    }
+
+    /// Thread started by [`confirm_next_dialog`]. If dropped before [`DialogConfirmer::join`],
+    /// e.g. because the test failed, it stops the thread, which would otherwise confirm a dialog
+    /// of the next test.
+    struct DialogConfirmer {
+        stop: Arc<AtomicBool>,
+        thread: Option<thread::JoinHandle<()>>,
+    }
+
+    impl DialogConfirmer {
+        /// Wait until the dialog is confirmed.
+        fn join(mut self) {
+            self.thread.take().unwrap().join().unwrap();
+        }
+    }
+
+    impl Drop for DialogConfirmer {
+        fn drop(&mut self) {
+            self.stop.store(true, Ordering::Relaxed);
+            if let Some(thread) = self.thread.take() {
+                let _ = thread.join();
+            }
+        }
+    }
+
+    /// Layout currently shown by the emulator.
+    fn read_layout(debuglink: &mut Trezor) -> String {
+        let mut req = DebugLinkGetState::new();
+        req.set_wait_layout(DebugWaitType::CURRENT_LAYOUT);
+        let state = debuglink
+            .call(req, Box::new(|_, m: DebugLinkState| Ok(m)))
+            .and_then(|r| r.ok())
+            .expect("Failed to read layout");
+        state.tokens.concat()
+    }
+
+    /// Spawn a thread that confirms the first dialog shown after this call, i.e. a layout
+    /// different from the current one that is not the homescreen. Call it before the request
+    /// that shows the dialog.
+    ///
+    /// Unlike `with_auto_approve`, this doesn't confirm any further screens, e.g. the pairing
+    /// code screen, which would cancel pairing when confirmed.
+    fn confirm_next_dialog() -> DialogConfirmer {
+        confirm_dialog(true)
+    }
+
+    /// Spawn a thread that confirms the dialog shown now, or the next one if none is shown.
+    fn confirm_current_dialog() -> DialogConfirmer {
+        confirm_dialog(false)
+    }
+
+    fn confirm_dialog(next: bool) -> DialogConfirmer {
+        let mut debuglink = connect_debuglink();
+        // Read before returning, i.e. before the dialog can appear.
+        let initial = next.then(|| read_layout(&mut debuglink));
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_thread = stop.clone();
+        let thread = thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(30);
+            loop {
+                if stop_thread.load(Ordering::Relaxed) {
+                    return;
+                }
+                assert!(Instant::now() < deadline, "No dialog appeared");
+                let layout = read_layout(&mut debuglink);
+                if !layout.is_empty() &&
+                    !layout.contains("Homescreen") &&
+                    Some(&layout) != initial.as_ref()
+                {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(50));
+            }
+            let mut req = DebugLinkDecision::new();
+            req.set_button(DebugButton::YES);
+            debuglink.send_message(req).expect("Failed to confirm dialog");
+        });
+        DialogConfirmer { stop, thread: Some(thread) }
+    }
+
+    /// Read the code entry pairing code from the emulator.
+    fn get_pairing_code(channel_id: u16) -> String {
+        let mut debuglink = connect_debuglink();
+        let mut req = DebugLinkGetPairingInfo::new();
+        req.set_channel_id(channel_id.to_be_bytes().to_vec());
+        let info = debuglink
+            .call(req, Box::new(|_, m: DebugLinkPairingInfo| Ok(m)))
+            .expect("Failed to get pairing info")
+            .ok()
+            .expect("Failed to get pairing info");
+        format!("{:06}", info.code_entry_code())
+    }
+
+    #[test]
+    #[serial]
+    fn test_thp_pairing_and_credential() {
+        let mut config = test_config();
+        let mut emulator = connect_emulator(&config);
+        if emulator.protocol_version() != ProtocolVersion::Thp {
+            return;
+        }
+        assert!(emulator.needs_pairing());
+        // Operations are not possible before pairing.
+        assert!(matches!(emulator.features(), Err(Error::Thp(ThpError::NotPaired))));
+
+        // Pair using code entry, the user needs to confirm pairing first.
+        let channel_id = emulator.thp_channel_id().unwrap();
+        let confirm = confirm_next_dialog();
+        let mut pairing = emulator.pair_code_entry().unwrap();
+        confirm.join();
+        // Wrong code format is rejected before anything is sent.
+        assert!(matches!(pairing.send_code("12345"), Err(Error::Thp(ThpError::InvalidCode))));
+        assert!(matches!(pairing.send_code("12345a"), Err(Error::Thp(ThpError::InvalidCode))));
+        let code = get_pairing_code(channel_id);
+        pairing.send_code(&code).expect("Pairing failed");
+        // Sending the code again does not break the channel.
+        assert!(matches!(pairing.send_code(&code), Err(Error::Thp(ThpError::InvalidState(_)))));
+        assert!(!emulator.needs_pairing());
+        // Autoconnect credential cannot be requested after pairing, the channel remains usable.
+        assert!(matches!(
+            emulator.request_credential(true),
+            Err(Error::Thp(ThpError::InvalidState(_)))
+        ));
+
+        let credential = emulator.request_credential(false).expect("No credential");
+        emulator.new_session(Passphrase::Standard).expect("Failed to open the wallet");
+        assert!(emulator.features().unwrap().initialized());
+        get_test_address(&mut emulator);
+        drop(emulator);
+
+        // Connecting without the credential requires pairing again.
+        let emulator = connect_emulator(&config);
+        assert!(emulator.needs_pairing());
+        drop(emulator);
+
+        // Connect using the credential. The user may need to confirm the connection.
+        config.credentials.push(credential);
+        let mut emulator = connect_emulator(&config);
+        assert!(!emulator.needs_pairing());
+        with_auto_approve(|| emulator.new_session(Passphrase::Standard))
+            .expect("Failed to open the wallet");
+        assert!(matches!(emulator.ping("hello").unwrap(), TrezorResponse::Ok(())));
+
+        // A message that is too long is rejected, the channel remains usable.
+        assert!(matches!(
+            emulator.ping(&"x".repeat(60000)),
+            Err(Error::TransportSendMessage(transport::error::Error::Thp(
+                transport::error::ThpChannelError::InvalidMessage(_)
+            )))
+        ));
+        assert!(matches!(emulator.ping("hello").unwrap(), TrezorResponse::Ok(())));
+    }
+
+    #[test]
+    #[serial]
+    fn test_thp_pairing_started_once() {
+        let mut emulator = connect_emulator(&test_config());
+        if emulator.protocol_version() != ProtocolVersion::Thp {
+            return;
+        }
+        let confirm = confirm_next_dialog();
+        // Start pairing, but abandon it.
+        let _ = emulator.pair_code_entry().unwrap();
+        confirm.join();
+        // The device does not allow selecting the pairing method again.
+        assert!(matches!(emulator.pair_code_entry(), Err(Error::Thp(ThpError::InvalidState(_)))));
+        // Cancel pairing using the only button on the code screen.
+        confirm_current_dialog().join();
+    }
+
+    #[test]
+    #[serial]
+    fn test_thp_pairing_cancelled_on_device() {
+        let mut emulator = connect_emulator(&test_config());
+        if emulator.protocol_version() != ProtocolVersion::Thp {
+            return;
+        }
+        let channel_id = emulator.thp_channel_id().unwrap();
+        let confirm = confirm_next_dialog();
+        let mut pairing = emulator.pair_code_entry().unwrap();
+        confirm.join();
+        let code = get_pairing_code(channel_id);
+
+        // The only button on the code screen cancels pairing. The device then sends a failure
+        // without waiting for the host's next message.
+        confirm_current_dialog().join();
+        thread::sleep(Duration::from_millis(500));
+
+        match pairing.send_code(&code) {
+            Err(Error::FailureResponse(f)) => {
+                assert_eq!(f.code(), protos::failure::FailureType::Failure_ActionCancelled)
+            }
+            other => panic!("unexpected result: {other:?}"),
+        }
+        assert!(emulator.needs_pairing());
+        // The channel was closed, which is reported rather than the missing pairing.
+        assert!(matches!(
+            emulator.features(),
+            Err(Error::TransportSendMessage(transport::error::Error::Thp(
+                transport::error::ThpChannelError::ChannelClosed
+            )))
+        ));
     }
 
     fn get_test_address(emulator: &mut Trezor) -> bitcoin::Address {

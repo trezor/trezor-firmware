@@ -3,12 +3,12 @@ use std::str::FromStr;
 use bitcoin::{bip32::DerivationPath, network::Network, Address};
 use trezor_client::{client::common::handle_interaction, InputScriptType};
 
+mod common;
+
 fn main() {
     tracing_subscriber::fmt().with_max_level(tracing::Level::TRACE).init();
 
-    // init with debugging
-    let mut trezor =
-        trezor_client::unique(false, &trezor_client::Config::new("trezor-client example")).unwrap();
+    let mut trezor = common::connect().unwrap();
     trezor.new_session(trezor_client::Passphrase::Auto).unwrap();
 
     let pubkey = handle_interaction(
