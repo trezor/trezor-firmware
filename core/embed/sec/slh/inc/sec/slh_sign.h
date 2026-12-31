@@ -136,10 +136,11 @@ typedef struct {
   uint8_t sk_prf[SLH_MAX_SK];
   uint8_t pk_seed[SLH_MAX_N];
   uint8_t pk_root[SLH_MAX_N];
-  // The set and the backend's function family the key was made for
-  // (slh_key_commit over slh_params_digest and slh_hash_vt.suite): keygen
-  // writes it, slh_key_bind for a key put together from its parts; signing
-  // refuses a set or a backend family that differs (key-binding.md).
+  // The set and the backend's function family the key was made for, and
+  // its SK.prf (slh_key_commit over slh_params_digest, slh_hash_vt.suite
+  // and sk_prf): keygen writes it, slh_key_bind for a key put together from
+  // its parts; signing refuses a set, a backend family or an SK.prf that
+  // differs (key-binding.md).
   uint8_t set_digest[32];
 } slh_key;
 
@@ -166,15 +167,26 @@ uint32_t slh_params_inadmissible(const slh_params *p, uint8_t digest[32]);
 // build has (by address) and names its function family, else nonzero.
 uint32_t slh_backend_inadmissible(const slh_hash_vt *vt);
 // What a key records (slh_key.set_digest): SHA-256 of a tag, the set's
-// digest and the backend's function family (slh_hash_vt.suite), so that the
-// key is bound to the functions it is signed with, not to one
-// implementation of them.
+// digest, the backend's function family (slh_hash_vt.suite) and SK.prf, so
+// that the key is bound to the functions it is signed with, not to one
+// implementation of them, and to its SK.prf.
+//   Why SK.prf: SK.seed is checked through PK.root (the signing leaf is
+// computed from it), SK.prf through nothing else. R's three derivations
+// all read the one SK.prf the session was given, so an SK.prf that a
+// skipped copy left zero gave a valid signature under an R anyone can
+// compute, and so messages ground offline onto one FORS instance
+// (shared-values.md). The record is made from the bytes SK.prf is copied
+// from (keygen's seed, slh_key_bind's sk_prf), compared in begin with the
+// key's SK.prf and at the switch and the last step with the session's.
 void slh_key_commit(const uint8_t set_digest[32], uint32_t suite,
-                    uint8_t out[32]);
+                    const uint8_t *sk_prf, size_t sk_prf_len, uint8_t out[32]);
 // Binds a key put together from its parts (stored, from test vectors) to
-// set p on backend vt: false, and the key's digest cleared, for a set or a
-// backend not admissible.
-bool slh_key_bind(const slh_params *p, const slh_hash_vt *vt, slh_key *key);
+// set p on backend vt, and to sk_prf: the bytes key->sk_prf was copied
+// from, not key->sk_prf itself, so that a copy that went wrong is refused
+// at signing. False, and the key's digest cleared, for a set or a backend
+// not admissible.
+bool slh_key_bind(const slh_params *p, const slh_hash_vt *vt,
+                  const uint8_t *sk_prf, slh_key *key);
 
 size_t slh_sig_bytes(const slh_params *p);
 // Bytes of the top-layer cache: the 2^live leaves of the top tree.
@@ -279,10 +291,14 @@ typedef struct {
 typedef struct {
   const slh_params *p;
   slh_hash_ctx hc;
-#if SLH_HAVE_REDUNDANT && SLH_R_TWICE
-  // R derived again in pass 2 (slh_config.h): what it takes, and the
-  // candidate pass 1 found (grinding).
+#if SLH_HAVE_REDUNDANT
+  // SK.prf as begin checked it against the key's record: the switch and
+  // the last step check it again (set_word), and R's replays take it.
   uint8_t r_sk_prf[SLH_MAX_SK];
+#endif
+#if SLH_HAVE_REDUNDANT && SLH_R_TWICE
+  // R derived again in pass 2 (slh_config.h): what it takes besides
+  // SK.prf, and the candidate pass 1 found (grinding).
   uint8_t r_opt[SLH_MAX_N];
   uint32_t r_cand;
 #endif

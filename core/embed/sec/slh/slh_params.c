@@ -285,24 +285,30 @@ uint32_t slh_backend_inadmissible(const slh_hash_vt *vt) {
 }
 
 void slh_key_commit(const uint8_t set_digest[32], uint32_t suite,
-                    uint8_t out[32]) {
+                    const uint8_t *sk_prf, size_t sk_prf_len, uint8_t out[32]) {
   static const uint8_t TAG[10] = {'S', 'L', 'H', ' ', 'k',
-                                  'e', 'y', ' ', 'v', '1'};
+                                  'e', 'y', ' ', 'v', '2'};
   uint8_t e[sizeof(TAG) + 32 + 4];
   memcpy(e, TAG, sizeof(TAG));
   memcpy(e + sizeof(TAG), set_digest, 32);
   slh_store32(e + sizeof(TAG) + 32, suite);
-  sha256_Raw(e, sizeof(e), out);
+  SHA256_CTX c;
+  sha256_Init(&c);
+  sha256_Update(&c, e, sizeof(e));
+  sha256_Update(&c, sk_prf, sk_prf_len);
+  sha256_Final(&c, out);
+  memzero(&c, sizeof(c));
 }
 
-bool slh_key_bind(const slh_params *p, const slh_hash_vt *vt, slh_key *key) {
+bool slh_key_bind(const slh_params *p, const slh_hash_vt *vt,
+                  const uint8_t *sk_prf, slh_key *key) {
   uint8_t dg[32];
   if (slh_params_inadmissible(p, dg) != 0 ||
       slh_backend_inadmissible(vt) != 0) {
     memset(key->set_digest, 0, sizeof(key->set_digest));
     return false;
   }
-  slh_key_commit(dg, vt->suite, key->set_digest);
+  slh_key_commit(dg, vt->suite, sk_prf, sk_len(p), key->set_digest);
   return true;
 }
 

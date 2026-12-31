@@ -69,7 +69,7 @@ int main(int argc, char **argv) {
         memcpy(key.sk_prf, a + 16, 16);
         memcpy(key.pk_seed, a + 32, 16);
         memcpy(key.pk_root, a + 48, 16);
-        slh_key_bind(p, vts[v], &key);
+        slh_key_bind(p, vts[v], a + 16, &key);
         size_t len = slh_sign(p, vts[v], &key, msg, mlen, b, NULL, got);
         ok = len == slen && memcmp(got, sig, len) == 0;
       } else {

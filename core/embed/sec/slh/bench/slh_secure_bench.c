@@ -223,7 +223,9 @@ static void key_load(slh_key *key, const uint8_t *w, const slh_params *p,
   memcpy(key->sk_prf, w + sk, sk);
   memcpy(key->pk_seed, w + 2 * sk, n);
   memcpy(key->pk_root, w + 2 * sk + n, n);
-  (void)slh_key_bind(p, vt, key);  // the set and backend it signs with
+  // The set and backend it signs with, and SK.prf as the work buffer
+  // holds it.
+  (void)slh_key_bind(p, vt, w + sk, key);
 }
 
 static void key_store(uint8_t *w, const slh_key *key, const slh_params *p) {
@@ -316,7 +318,7 @@ static uint32_t official(const slh_params *p, const slh_hash_vt *vt,
     memcpy(key.sk_prf, v->sk + 16, 16);
     memcpy(key.pk_seed, v->sk + 32, 16);
     memcpy(key.pk_root, v->sk + 48, 16);
-    (void)slh_key_bind(p, vt, &key);
+    (void)slh_key_bind(p, vt, v->sk + 16, &key);
     size_t len =
         slh_sign(p, vt, &key, v->msg, v->msg_len, v->opt_rand, NULL, work);
     memzero(&key, sizeof(key));

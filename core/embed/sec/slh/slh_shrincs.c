@@ -244,7 +244,9 @@ size_t shrincs_sign_stateless(const slh_hash_vt *vt, const shrincs_key *key,
   memcpy(sl.sk_prf, key->sk_prf, 16);
   memcpy(sl.pk_seed, key->pk_seed, 16);
   memcpy(sl.pk_root, key->sl_root, 16);
-  if (!slh_key_bind(&slh_params_shrincs, vt, &sl)) {
+  // Bound to SK.prf as the SHRINCS key holds it: a copy above that went
+  // wrong is refused at signing.
+  if (!slh_key_bind(&slh_params_shrincs, vt, key->sk_prf, &sl)) {
     memzero(&sl, sizeof(sl));
     return 0;
   }

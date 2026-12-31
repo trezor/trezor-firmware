@@ -83,6 +83,9 @@ static uint32_t step_units(const slh_sign_session *s, unsigned step) {
 _Static_assert(offsetof(slh_sign_session, hc) + sizeof(slh_hash_ctx) <=
                    offsetof(slh_sign_session, unit_buf),
                "the hash context lies before the unit buffer");
+_Static_assert(offsetof(slh_sign_session, r_sk_prf) + SLH_MAX_SK <=
+                   offsetof(slh_sign_session, unit_buf),
+               "SK.prf lies before the unit buffer");
 #if SLH_R_TWICE
 _Static_assert(offsetof(slh_sign_session, r_opt) + SLH_MAX_N <=
                    offsetof(slh_sign_session, unit_buf),
@@ -391,7 +394,9 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
     uint8_t dg[32], cm[32];
     uint32_t bad =
         slh_params_inadmissible(p, dg) | slh_backend_inadmissible(vt);
-    slh_key_commit(dg, bad == 0 ? vt->suite : 0, cm);
+    // And the key's SK.prf, the one R is derived from, the record's
+    // (slh_key_commit says why).
+    slh_key_commit(dg, bad == 0 ? vt->suite : 0, key->sk_prf, sk_len(p), cm);
     for (size_t i = 0; i < sizeof(cm); i++) bad |= cm[i] ^ key->set_digest[i];
     if (bad != 0) {
       memzero(s, sizeof(*s));
@@ -449,9 +454,11 @@ static bool begin_body(slh_sign_session *s, const slh_params *p,
     s->redundant = true;
     s->steps = (uint16_t)(2 * s->pass_steps);
     s->mv = mv;
-#if SLH_R_TWICE
-    // What pass 2 derives R again from.
+    // SK.prf, which set_word holds to the key's record again, and R's
+    // replays take.
     memcpy(s->r_sk_prf, key->sk_prf, sizeof(s->r_sk_prf));
+#if SLH_R_TWICE
+    // What else pass 2 derives R again from.
     if (opt_rand != NULL) memcpy(s->r_opt, opt_rand, n);
 #endif
     memcpy(s->r, r, n);
@@ -673,14 +680,14 @@ static bool session_intact(const slh_sign_session *s) {
 
 #if SLH_HAVE_REDUNDANT
 // 0 when the set the session signed with, hashed again now through the
-// session's pointer, and the family its backend names are the key's (the
-// commitment begin copied from the key), else nonzero (key-binding.md):
-// checked where the set and the backend were used, not only where they
-// were chosen.
+// session's pointer, the family its backend names and the session's
+// SK.prf (the one R's replays read) are the key's (the commitment begin
+// copied from the key), else nonzero (key-binding.md): checked where the
+// set, the backend and SK.prf were used, not only where they were chosen.
 static uint32_t set_word(const slh_sign_session *s) {
   uint8_t dg[32], cm[32];
   slh_params_digest(s->p, dg);
-  slh_key_commit(dg, s->hc.vt->suite, cm);
+  slh_key_commit(dg, s->hc.vt->suite, s->r_sk_prf, sk_len(s->p), cm);
   uint32_t d = 0;
   for (size_t i = 0; i < sizeof(cm); i++) d |= cm[i] ^ s->set_digest[i];
   return d;
@@ -900,7 +907,7 @@ bool slh_keygen_finish(slh_keygen_session *s, slh_key *key) {
     *key = s->key;
     // The set and backend family the key was made for (it had none: a
     // stepped key was refused at signing until bound).
-    ok = slh_key_bind(s->p, s->hc.vt, key);
+    ok = slh_key_bind(s->p, s->hc.vt, s->key.sk_prf, key);
   }
   memzero(s, sizeof(*s));
   return ok;

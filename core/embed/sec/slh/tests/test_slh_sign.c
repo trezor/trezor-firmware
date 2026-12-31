@@ -755,6 +755,60 @@ static int begin_pointer_test(void) {
 }
 #endif
 
+#if SLH_HAVE_REDUNDANT
+// SK.prf bound to the key (slh_key_commit): a key whose SK.prf is not the
+// one its record was made from (a skipped copy left it zero) is refused by
+// begin, before R is derived from it; the session's copy of SK.prf changed
+// after begin (what R's replays read) is refused at the switch. Nothing is
+// in the caller's buffer either way; the key as made signs.
+static int sk_prf_test(void) {
+  const slh_params *p = &FAULT_SET;
+  fault_vt.adrs_layout = FAULT_BACKEND.adrs_layout;
+  fault_vt.msg_family = FAULT_BACKEND.msg_family;
+  uint8_t seed[3 * SLH_MAX_N];
+  for (int i = 0; i < 3 * SLH_MAX_N; i++) seed[i] = (uint8_t)(i * 17 + 5);
+  const uint8_t msg[] = "SPHINCS-family benchmark message";
+  static uint8_t sig[SLH_MAX_SIG_BYTES];
+  slh_key key;
+  slh_keygen(p, &fault_vt, &key, seed, NULL);
+  g_fault_at = UINT64_MAX;
+  bool ok = true;
+  for (int what = 0; what < 4; what++) {
+    // 0: the key as made; 1: its SK.prf zeroed; 2: rebound (slh_key_bind)
+    // from the bytes it came from, its SK.prf zeroed; 3: the session's
+    // SK.prf changed after begin.
+    slh_key k = key;
+    if (what == 1 || what == 2) memset(k.sk_prf, 0, sizeof(k.sk_prf));
+    if (what == 2) slh_key_bind(p, &fault_vt, key.sk_prf, &k);
+    memset(sig, 0, sizeof(sig));
+    slh_sign_session st;
+    bool began = slh_sign_begin(&st, p, &fault_vt, &k, msg, sizeof(msg), seed,
+                                NULL, sig, SLH_STEPS_REDUNDANT);
+    if (began && what == 3) st.r_sk_prf[0] ^= 1;
+    int r = began ? 1 : -1;
+    unsigned steps = 0;
+    bool written = false;
+    while (r == 1) {
+      r = slh_sign_step(&st);
+      steps++;
+      for (size_t j = 0; j < slh_sig_bytes(p); j++) written |= sig[j] != 0;
+    }
+    size_t l = slh_sign_finish(&st);
+    bool good = what == 0   ? began && r == 0 && l == slh_sig_bytes(p)
+                : what == 3 ? began && r == -1 && l == 0 &&
+                                  steps == p->k + p->d && !written
+                            : !began && !written;
+    if (!good) printf("SK.prf: case %d fails\n", what);
+    ok &= good;
+  }
+  printf(
+      "SK.prf: a key's SK.prf other than its record's refused by begin, the "
+      "session's changed refused at the switch  %s\n",
+      ok ? "ok" : "FAIL");
+  return !ok;
+}
+#endif
+
 // The parameter set bound to the key (key-binding.md):
 //   - each built set's digest is the table's (a mismatch prints the line to
 //     put in slh_params.c);
@@ -1189,6 +1243,7 @@ int main(int argc, char **argv) {
 #if SLH_HAVE_REDUNDANT
     failed += top_root_test();
     failed += begin_pointer_test();
+    failed += sk_prf_test();
 #endif
     failed += params_test();
   }

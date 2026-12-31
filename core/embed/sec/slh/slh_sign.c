@@ -708,13 +708,15 @@ static bool keygen_body(const slh_params *p, const slh_hash_vt *vt,
                         slh_key *key, const uint8_t *seed, uint8_t *top_cache) {
   slh_hash_ctx hc;
   // Only an admissible set and backend, before any call through the
-  // backend (key-binding.md); the key records both (slh_key_commit).
+  // backend (key-binding.md); the key records both, and SK.prf
+  // (slh_key_commit).
   uint8_t dg[32];
   if (slh_params_inadmissible(p, dg) != 0) return false;
   if (slh_backend_inadmissible(vt) != 0) return false;
   if (!keygen_key(p, vt, key, &hc, seed)) return false;
   layer_root(p, &hc, p->d - 1, 0, 0, NULL, key->pk_root, top_cache, NULL);
-  slh_key_commit(dg, vt->suite, key->set_digest);
+  // SK.prf as the seed holds it, the bytes the key's copy came from.
+  slh_key_commit(dg, vt->suite, seed + sk_len(p), sk_len(p), key->set_digest);
   memzero(&hc, sizeof(hc));
   return true;
 }
