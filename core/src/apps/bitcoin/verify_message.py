@@ -1,10 +1,13 @@
 from typing import TYPE_CHECKING
 
+from .keychain import with_keychain
+
 if TYPE_CHECKING:
     from trezor.enums import InputScriptType
     from trezor.messages import Success, VerifyMessage
 
     from apps.common.coininfo import CoinInfo
+    from apps.common.keychain import Keychain
 
 
 def _address_to_script_type(address: str, coin: CoinInfo) -> InputScriptType:
@@ -49,8 +52,8 @@ def _address_to_script_type(address: str, coin: CoinInfo) -> InputScriptType:
 
     raise DataError("Invalid address")
 
-
-async def verify_message(msg: VerifyMessage) -> Success:
+@with_keychain
+async def verify_message(msg: VerifyMessage, keychain: Keychain, coin: CoinInfo) -> Success:
     from trezor import TR, utils
     from trezor.crypto.curve import secp256k1
     from trezor.enums import InputScriptType
@@ -74,8 +77,21 @@ async def verify_message(msg: VerifyMessage) -> Success:
     signature = msg.signature
     coin_name = msg.coin_name or "Bitcoin"
     coin = coins.by_name(coin_name)
+    node = keychain.derive(msg.address_n)
 
     digest = message_digest(coin, message)
+
+    if msg.use_schnorr:
+        pubkey = node.public_key()
+        if secp256k1.verify_schnorr(pubkey, signature, digest):
+            await confirm_signverify(
+                decode_message(message),
+                address_short(coin, address),
+                verify=True,
+            )
+            await show_success("verify_message", TR.bitcoin__valid_signature)
+            return Success(message="Message verified")
+
 
     script_type = _address_to_script_type(address, coin)
     recid = signature[0]

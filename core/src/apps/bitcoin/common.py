@@ -138,6 +138,10 @@ def bip340_sign(node: bip32.HDNode, digest: bytes) -> bytes:
     output_private_key = bip340.tweak_secret_key(internal_private_key)
     return bip340.sign(output_private_key, digest)
 
+def sign_schnorr(node: bip32.HDNode, digest: bytes) -> bytes:
+    # eCash / Bitcoin Cash Schnorr signature (64 bytes, r || s), not BIP-340
+    from trezor.crypto.curve import secp256k1
+    return secp256k1.sign_schnorr(node.private_key(), digest)
 
 def ecdsa_hash_pubkey(pubkey: AnyBytes, coin: CoinInfo) -> bytes:
     ensure(

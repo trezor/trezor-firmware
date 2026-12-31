@@ -53,3 +53,24 @@ def multiply(secret_key: AnyBytes, public_key: AnyBytes) -> bytes:
     Multiplies point defined by public_key with scalar defined by
     secret_key. Useful for ECDH.
     """
+
+
+# upymod/modtrezorcrypto/modtrezorcrypto-secp256k1.h
+def sign_schnorr(
+    secret_key: bytes,
+    digest: bytes,
+) -> bytes:
+    """
+    Uses secret key to produce the Schnorr signature (XEC/BCH variant) of the
+    digest.
+    """
+
+
+# upymod/modtrezorcrypto/modtrezorcrypto-secp256k1.h
+def verify_schnorr(public_key: bytes, signature: bytes, digest: bytes) ->
+bool:
+    """
+    Uses public key to verify the Schnorr signature (XEC/BCH variant) of the
+    digest.
+    Returns True on success.
+    """

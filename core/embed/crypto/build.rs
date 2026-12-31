@@ -110,6 +110,7 @@ fn add_crypto_base(lib: &mut CLibrary, common_attrs: &CompileAttrs) -> Result<()
             "pbkdf2.c",
             "rand.c",
             "rfc6979.c",
+            "ecash_schnorr.c",
             "ripemd160.c",
             "secp256k1.c",
             "segwit_addr.c",

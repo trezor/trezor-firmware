@@ -1404,6 +1404,7 @@ class SignMessage(protobuf.MessageType):
         4: protobuf.Field("script_type", "InputScriptType", repeated=False, required=False, default=InputScriptType.SPENDADDRESS),
         5: protobuf.Field("no_script_type", "bool", repeated=False, required=False, default=None),
         6: protobuf.Field("chunkify", "bool", repeated=False, required=False, default=None),
+        7: protobuf.Field("use_schnorr", "bool", repeated=False, required=False, default=None),
     }
 
     def __init__(
@@ -1415,6 +1416,7 @@ class SignMessage(protobuf.MessageType):
         script_type: InputScriptType | None = InputScriptType.SPENDADDRESS,
         no_script_type: bool | None = None,
         chunkify: bool | None = None,
+        use_schnorr: bool | None = None,
     ) -> None:
         self.address_n: Sequence[int] = address_n if address_n is not None else []
         self.message = message
@@ -1422,6 +1424,7 @@ class SignMessage(protobuf.MessageType):
         self.script_type = script_type
         self.no_script_type = no_script_type
         self.chunkify = chunkify
+        self.use_schnorr = use_schnorr
 
 
 class MessageSignature(protobuf.MessageType):
@@ -1448,7 +1451,9 @@ class VerifyMessage(protobuf.MessageType):
         2: protobuf.Field("signature", "bytes", repeated=False, required=True),
         3: protobuf.Field("message", "bytes", repeated=False, required=True),
         4: protobuf.Field("coin_name", "string", repeated=False, required=False, default='Bitcoin'),
-        5: protobuf.Field("chunkify", "bool", repeated=False, required=False, default=None),
+        5: protobuf.Field("address_n", "uint32", repeated=True, required=False, default=None),
+        6: protobuf.Field("chunkify", "bool", repeated=False, required=False, default=None),
+        7: protobuf.Field("use_schnorr", "bool", repeated=False, required=False, default=None),
     }
 
     def __init__(
@@ -1457,14 +1462,18 @@ class VerifyMessage(protobuf.MessageType):
         address: str,
         signature: bytes,
         message: bytes,
+        address_n: Sequence[int] | None = None,
         coin_name: str | None = 'Bitcoin',
         chunkify: bool | None = None,
+        use_schnorr: bool | None = None,
     ) -> None:
+        self.address_n: Sequence[int] = address_n if address_n is not None else []
         self.address = address
         self.signature = signature
         self.message = message
         self.coin_name = coin_name
         self.chunkify = chunkify
+        self.use_schnorr = use_schnorr
 
 
 class SignTx(protobuf.MessageType):
@@ -1485,6 +1494,7 @@ class SignTx(protobuf.MessageType):
         13: protobuf.Field("serialize", "bool", repeated=False, required=False, default=True),
         14: protobuf.Field("coinjoin_request", "CoinJoinRequest", repeated=False, required=False, default=None),
         15: protobuf.Field("chunkify", "bool", repeated=False, required=False, default=None),
+        16: protobuf.Field("use_schnorr", "bool", repeated=False, required=False, default=None),
     }
 
     def __init__(
@@ -1505,6 +1515,7 @@ class SignTx(protobuf.MessageType):
         serialize: bool | None = True,
         coinjoin_request: CoinJoinRequest | None = None,
         chunkify: bool | None = None,
+        use_schnorr: bool | None = None,
     ) -> None:
         self.outputs_count = outputs_count
         self.inputs_count = inputs_count
@@ -1521,6 +1532,7 @@ class SignTx(protobuf.MessageType):
         self.serialize = serialize
         self.coinjoin_request = coinjoin_request
         self.chunkify = chunkify
+        self.use_schnorr = use_schnorr
 
 
 class TxRequest(protobuf.MessageType):
