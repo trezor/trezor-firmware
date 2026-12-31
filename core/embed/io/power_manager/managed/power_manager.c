@@ -50,6 +50,7 @@ pm_driver_t g_pm = {
 static void pm_monitoring_timer_handler(void* context);
 static void pm_shutdown_timer_handler(void* context);
 static bool pm_load_recovery_data(pm_recovery_data_t* recovery);
+static bool pm_state_inheritable(uint32_t state);
 static pm_status_t pm_wait_to_stabilize(pm_driver_t* drv, uint32_t timeout_ms);
 
 pm_status_t pm_init(bool inherit_state) {
@@ -145,17 +146,13 @@ pm_status_t pm_init(bool inherit_state) {
   }
 
   if (inherit_state) {
-    // Inherit power manager state left in backup RAM from bootloader.
-    // in case of error, start with PM_STATE_POWER_SAVE as a lowest state in
-    // active mode.
-    if (!recovery_ok &&
-        (recovery.bootloader_exit_state != PM_STATE_POWER_SAVE &&
-         recovery.bootloader_exit_state != PM_STATE_ACTIVE)) {
-      drv->state = PM_STATE_POWER_SAVE;
-
+    // Inherit the state left in backup RAM, normally by the bootloader.
+    // Without recovery data, or with a state that cannot be resumed into,
+    // start in PM_STATE_POWER_SAVE, the lowest active state.
+    if (recovery_ok && pm_state_inheritable(recovery.last_state)) {
+      drv->state = recovery.last_state;
     } else {
-      // Backup RAM contain valid data
-      drv->state = recovery.bootloader_exit_state;
+      drv->state = PM_STATE_POWER_SAVE;
     }
 
     // The initial state is set without a transition, so run its enter
@@ -557,7 +554,7 @@ pm_status_t pm_store_data_to_backup_ram() {
 
   // Power manager state
   recovery.bat_critical = drv->battery_critical;
-  recovery.bootloader_exit_state = drv->state;
+  recovery.last_state = drv->state;
 
 #ifdef USE_RTC
   if (!rtc_get_timestamp(&recovery.last_capture_timestamp)) {
@@ -583,6 +580,21 @@ pm_status_t pm_store_data_to_backup_ram() {
 #endif
 
   return PM_OK;
+}
+
+// Returns true if a state read from backup RAM may be resumed into. HIBERNATE,
+// SUSPEND and CHARGING are states of a device that is off or on its way off
+// (the HIBERNATE enter handler powers the device off); CHARGING is left only
+// through pm_turn_on() in the bootloader, before the firmware starts.
+static bool pm_state_inheritable(uint32_t state) {
+  switch (state) {
+    case PM_STATE_ACTIVE:
+    case PM_STATE_POWER_SAVE:
+    case PM_STATE_SHUTTING_DOWN:
+      return true;
+    default:
+      return false;
+  }
 }
 
 static bool pm_load_recovery_data(pm_recovery_data_t* recovery) {
