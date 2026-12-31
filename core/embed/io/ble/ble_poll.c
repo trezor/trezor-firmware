@@ -24,6 +24,10 @@
 #include <io/ble.h>
 #include <sys/sysevent_source.h>
 
+#ifdef USE_BLE_CONSOLE
+#include <io/ble_console.h>
+#endif
+
 #include "ble_poll.h"
 
 // ----------------------------------------------------------------------
@@ -66,6 +70,11 @@ typedef struct {
   syshandle_t handle;
   bool (*can_read)(void);
   bool (*can_write)(void);
+  // Only for handles that are read and written through the system handle;
+  // the wire protocol has its own syscalls.
+  uint32_t (*read)(uint8_t *data, uint16_t max_len);
+  bool (*write)(const uint8_t *data, uint16_t len);
+  uint16_t packet_size;
 } ble_poll_iface_t;
 
 // Only one task can read or write at a time. Therefore, we can assume that
@@ -108,12 +117,57 @@ static const syshandle_vmt_t g_ble_iface_handle_vmt = {
     .poll = on_iface_poll,
 };
 
+#ifdef USE_BLE_CONSOLE
+
+static ssize_t on_iface_read(void *context, void *buffer, size_t buffer_size) {
+  const ble_poll_iface_t *iface = (const ble_poll_iface_t *)context;
+
+  if (buffer_size > UINT16_MAX) {
+    buffer_size = UINT16_MAX;
+  }
+  return (ssize_t)iface->read(buffer, (uint16_t)buffer_size);
+}
+
+static ssize_t on_iface_write(void *context, const void *data,
+                              size_t data_size) {
+  const ble_poll_iface_t *iface = (const ble_poll_iface_t *)context;
+
+  if (data_size > iface->packet_size) {
+    data_size = iface->packet_size;
+  }
+  return iface->write(data, (uint16_t)data_size) ? (ssize_t)data_size : 0;
+}
+
+// Packet interfaces read and written through the system handle
+static const syshandle_vmt_t g_ble_packet_handle_vmt = {
+    .task_created = NULL,
+    .task_killed = NULL,
+    .check_read_ready = on_iface_check_read_ready,
+    .check_write_ready = on_iface_check_write_ready,
+    .poll = on_iface_poll,
+    .read = on_iface_read,
+    .write = on_iface_write,
+};
+
+#endif  // USE_BLE_CONSOLE
+
 // Wire protocol
 static const ble_poll_iface_t g_ble_wire_iface = {
     .handle = SYSHANDLE_BLE_IFACE_0,
     .can_read = ble_can_read,
     .can_write = ble_can_write,
 };
+
+#ifdef USE_BLE_CONSOLE
+static const ble_poll_iface_t g_ble_console_iface = {
+    .handle = SYSHANDLE_BLE_CONSOLE,
+    .can_read = ble_console_can_read,
+    .can_write = ble_console_can_write,
+    .read = ble_console_read,
+    .write = ble_console_write,
+    .packet_size = BLE_CONSOLE_PACKET_SIZE,
+};
+#endif
 
 // ----------------------------------------------------------------------
 
@@ -135,5 +189,16 @@ void ble_poll_deinit(void) {
   syshandle_unregister(SYSHANDLE_BLE_IFACE_0);
   syshandle_unregister(SYSHANDLE_BLE);
 }
+
+#ifdef USE_BLE_CONSOLE
+bool ble_console_poll_init(void) {
+  return syshandle_register(SYSHANDLE_BLE_CONSOLE, &g_ble_packet_handle_vmt,
+                            (void *)&g_ble_console_iface);
+}
+
+void ble_console_poll_deinit(void) {
+  syshandle_unregister(SYSHANDLE_BLE_CONSOLE);
+}
+#endif
 
 #endif  // KERNEL_MODE

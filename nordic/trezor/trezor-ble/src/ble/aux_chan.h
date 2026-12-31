@@ -26,17 +26,22 @@
 //
 // Both characteristics are variable-length up to AUX_CHAN_PACKET_SIZE. The
 // SPI frame stays fixed-size and carries the real length in its header, so
-// nothing here pads or strips anything. Unlike the wire-protocol service
-// there is no peer-address prefix: there is a single connection and the
-// channels have no per-peer semantics.
+// nothing here pads anything. Unlike the wire-protocol service there is no
+// peer-address prefix: there is a single connection and the channels have no
+// per-peer semantics. An empty GATT write is discarded.
+//
+// On the inter-MCU link every frame starts with one header byte:
+// - STM32 -> nRF: the packet's sequence number, then the payload.
+// - nRF -> STM32: the frame type. A data frame (0x00) is followed by a payload
+//   from the host; a credit (0x01) by the sequence number it answers.
 //
 // Flow control: the STM32 keeps one packet per channel in flight and waits
-// for a credit before sending the next. The credit is an empty frame on the
-// channel's service id, sent once the notification has left (or once the
-// packet had to be dropped, or the link carrying it was lost), so the STM32
-// can never outrun the air interface and fill the heap-backed FIFO. Empty
-// frames therefore never carry data in either direction; an empty GATT write
-// is discarded.
+// for its credit before sending the next. The nRF sends the credit once the
+// notification has left (or once the packet had to be dropped, or the link
+// carrying it was lost), so the STM32 can never outrun the air interface and
+// fill the heap-backed FIFO. The STM32 gives a packet up if its credit takes
+// too long; the sequence number lets it tell a late credit for such a packet
+// from the credit of the one it sent next.
 //
 // Each channel exists only while the STM32 asks for it: the advertising-on
 // command carries one enable bit per channel, set by STM32 builds that route
@@ -62,8 +67,9 @@
 typedef struct {
   bool enabled;  // service registered
   // Nonzero while the packet in flight owes the STM32 its credit: the token
-  // its last notification carries to the sent callback. Whichever of that
-  // callback and a link drop clears it sends the credit, so exactly once.
+  // its last notification carries to the sent callback, with the packet's
+  // sequence number in the low byte. Whichever of that callback and a link
+  // drop clears it sends the credit, so exactly once.
   atomic_t credit_token;
   atomic_val_t last_token;  // write thread only
 } aux_chan_state_t;

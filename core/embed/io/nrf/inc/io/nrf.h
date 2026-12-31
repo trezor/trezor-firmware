@@ -32,9 +32,15 @@ typedef enum : uint8_t {
   NRF_SERVICE_MANAGEMENT = 2,
   NRF_SERVICE_PRODTEST = 3,
   NRF_SERVICE_IDLE = 4,
+  NRF_SERVICE_CONSOLE = 5,  // BLE console service (prodtest CLI, debug logs)
 
   NRF_SERVICE_CNT  // Number of services
 } nrf_service_id_t;
+
+// Keep in sync with
+// nordic/trezor/trezor-ble/src/trz_comm/inc/trz_comm/trz_comm.h. The id travels
+// in the low nibble of every frame header; there is no negotiation, and frames
+// with an id >= NRF_SERVICE_CNT are dropped.
 
 typedef enum {
   NRF_STATUS_OK = 0,       // Packet completed successfully
