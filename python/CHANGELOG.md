@@ -5,6 +5,42 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.20.3] (9th December 2026)
+[0.20.3]: https://github.com/trezor/trezor-firmware/compare/python/v0.20.2...python/v0.20.3
+
+### Added
+- Tron: Support for Resource delegation.  [#7100]
+- Refactored Trezor model definitions into a single-source module shared by `trezorlib.models` and `trezorlib.firmware.models`.  [#7212]
+- Stellar: Add asset hints for SEP-41 token invocations of Stellar Asset Contracts.  [#7310]
+- Stellar: Support Protocol 27 delegated authentication.  [#7311]
+- Stellar: Support creating contracts.  [#7313]
+- Tron: expose chunkification flag to CLI.  [#7588]
+- Parse external app images and app root packets.  [#8083]
+- Python 3.15 is now tested and supported.  [#8341]
+
+### Changed
+- Ethereum `sign_tx()` and `sign_tx_eip1559()` return `SignTxResult` instead of a tuple.  [#7510]
+- CoSi nonces are now generated randomly by default. Deterministic nonce derivation is persisted, it is safe for publicly known keys only.  [#7909]
+
+### Removed
+- Remove deprecated `details` argument from `btc.sign_tx()`.  [#8070]
+
+### Fixed
+- trezorctl: forget THP pairing credentials that were removed from the OS keyring, instead of failing to connect.  [#7043]
+- Enable entropy check by default on Trezor Model One with firmware 1.13.1 or newer.  [#7460]
+- `trezorctl btc sign-message`: sign multisig paths with their single-key analogue.  [#7717]
+- Improve reliability of BLE transport. Increase the timeout before giving up connection attempt.  [#8144]
+- Ignore 403 error in fetching definitions, similar to 404.  [#8161]
+- Fix connecting to a device through Trezor Bridge.  [#8317]
+- Add a clear error message when connecting to a THP device through Trezor Bridge older than 3.1.0.  [#8499]
+- trezorctl: use stored THP pairing credentials in `trezorctl list`, so paired devices show their details.  [#8500]
+
+### Incompatible changes
+- BLE transport is no longer supported on Windows and Python 3.9.  [#7379]
+- Stellar: `from_envelope`, `from_authorization_entry` and `HAVE_STELLAR_SDK_PROTOCOL_27` moved from `trezorlib.stellar` to the new `trezorlib.stellar_sdk_helpers` module, which requires `stellar-sdk`. `trezorlib.stellar.HAVE_STELLAR_SDK` was removed.  [#7863]
+- Removed NEM and EOS support from trezorlib and trezorctl.  [#7969]
+- Removed Tezos support from trezorlib and trezorctl.  [#8292]
+
 ## [0.20.2] (29th July 2026)
 [0.20.2]: https://github.com/trezor/trezor-firmware/compare/python/v0.20.1...python/v0.20.2
 
@@ -1029,10 +1065,33 @@ This version is a pre-release. The new API is unstable and may change until 0.20
 [#6826]: https://github.com/trezor/trezor-firmware/pull/6826
 [#6859]: https://github.com/trezor/trezor-firmware/pull/6859
 [#6994]: https://github.com/trezor/trezor-firmware/pull/6994
+[#7043]: https://github.com/trezor/trezor-firmware/pull/7043
 [#7053]: https://github.com/trezor/trezor-firmware/pull/7053
+[#7100]: https://github.com/trezor/trezor-firmware/pull/7100
 [#7101]: https://github.com/trezor/trezor-firmware/pull/7101
 [#7168]: https://github.com/trezor/trezor-firmware/pull/7168
+[#7212]: https://github.com/trezor/trezor-firmware/pull/7212
 [#7259]: https://github.com/trezor/trezor-firmware/pull/7259
+[#7310]: https://github.com/trezor/trezor-firmware/pull/7310
+[#7311]: https://github.com/trezor/trezor-firmware/pull/7311
+[#7313]: https://github.com/trezor/trezor-firmware/pull/7313
 [#7359]: https://github.com/trezor/trezor-firmware/pull/7359
 [#7365]: https://github.com/trezor/trezor-firmware/pull/7365
+[#7379]: https://github.com/trezor/trezor-firmware/pull/7379
 [#7428]: https://github.com/trezor/trezor-firmware/pull/7428
+[#7460]: https://github.com/trezor/trezor-firmware/pull/7460
+[#7510]: https://github.com/trezor/trezor-firmware/pull/7510
+[#7588]: https://github.com/trezor/trezor-firmware/pull/7588
+[#7717]: https://github.com/trezor/trezor-firmware/pull/7717
+[#7863]: https://github.com/trezor/trezor-firmware/pull/7863
+[#7909]: https://github.com/trezor/trezor-firmware/pull/7909
+[#7969]: https://github.com/trezor/trezor-firmware/pull/7969
+[#8070]: https://github.com/trezor/trezor-firmware/pull/8070
+[#8083]: https://github.com/trezor/trezor-firmware/pull/8083
+[#8144]: https://github.com/trezor/trezor-firmware/pull/8144
+[#8161]: https://github.com/trezor/trezor-firmware/pull/8161
+[#8292]: https://github.com/trezor/trezor-firmware/pull/8292
+[#8317]: https://github.com/trezor/trezor-firmware/pull/8317
+[#8341]: https://github.com/trezor/trezor-firmware/pull/8341
+[#8499]: https://github.com/trezor/trezor-firmware/pull/8499
+[#8500]: https://github.com/trezor/trezor-firmware/pull/8500

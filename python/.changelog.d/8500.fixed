@@ -1,1 +1,0 @@
-trezorctl: use stored THP pairing credentials in `trezorctl list`, so paired devices show their details.
