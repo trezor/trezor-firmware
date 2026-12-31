@@ -39,12 +39,21 @@ test_secure_bench_shake: $(SRCS)
 
 # The production rule of the signer (rust/trezor-slh's `production`, from
 # sec's): a production build signs redundantly only, one with the redundant
-# computation or its requirement off does not compile, and the benchmark
-# interface refuses a production build.
+# computation, its requirement or any other countermeasure off does not
+# compile, and the benchmark interface refuses a production build.
 PROD_RUST := cargo check --quiet --no-default-features
+PROD_CMS := r-twice r-thrice decode-twice memory-check
 production_rust:
-	@cd $(ROOT)/rust/trezor-slh && $(PROD_RUST) --features sha2,redundant,production && \
-	  echo "production with redundant: builds, ok"
+	@cd $(ROOT)/rust/trezor-slh && $(PROD_RUST) \
+	  --features sha2,redundant,r-twice,r-thrice,decode-twice,memory-check,production && \
+	  echo "production with every countermeasure: builds, ok"
+	@for cm in $(PROD_CMS); do \
+	  feats=sha2,redundant,production; \
+	  for o in $(PROD_CMS); do [ $$o = $$cm ] || feats=$$feats,$$o; done; \
+	  (cd $(ROOT)/rust/trezor-slh && $(PROD_RUST) --features $$feats 2>&1) \
+	    | grep -q "keep every countermeasure" || { echo "production without $$cm: built"; exit 1; }; \
+	  echo "production without $$cm: refused at build time, ok"; \
+	done
 	@cd $(ROOT)/rust/trezor-slh && $(PROD_RUST) --features sha2,production 2>&1 \
 	  | grep -q "sign redundantly only" || { echo "production without redundant: built"; exit 1; }
 	@echo "production without redundant: refused at build time, ok"

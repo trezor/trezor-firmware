@@ -60,6 +60,22 @@ compile_error!(
      (SLH_HAVE_REDUNDANT=1, SLH_REQUIRE_REDUNDANT=1)"
 );
 
+// The rule holds for every countermeasure, not only the two passes: each
+// closes a route one fault takes, and the second pass does not close it.
+// Off, R's replays let a single skipped Keccak permutation put SK.prf in
+// the signature as R; the second decoding, a repeated skipped shift that
+// releases a chain value below the signed one; the memory check, a bit
+// flipped in RAM that both passes read. A development or benchmark build
+// may still turn any of them off.
+#[cfg(all(
+    slh_production,
+    not(all(slh_r_twice, slh_r_thrice, slh_decode_twice, slh_memory_check))
+))]
+compile_error!(
+    "production builds keep every countermeasure: `r-twice`, `r-thrice`, `decode-twice` and \
+     `memory-check` must be on (SLH_R_TWICE, SLH_R_THRICE, SLH_DECODE_TWICE, SLH_MEMORY_CHECK)"
+);
+
 // The backend and platform types public functions take: trait objects (one
 // copy of the core).
 macro_rules! plat_ty {
