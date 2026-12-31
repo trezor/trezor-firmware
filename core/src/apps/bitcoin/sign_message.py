@@ -11,7 +11,8 @@ if TYPE_CHECKING:
 
 @with_keychain
 async def sign_message(
-    msg: SignMessage, keychain: Keychain, coin: CoinInfo) -> MessageSignature:
+    msg: SignMessage, keychain: Keychain, coin: CoinInfo
+) -> MessageSignature:
     from trezor import wire
     from trezor.crypto.curve import secp256k1
     from trezor.enums import InputScriptType
@@ -53,12 +54,7 @@ async def sign_message(
     seckey = node.private_key()
 
     digest = message_digest(coin, message)
-
-    # Sign with eCash/Bcash Schnorr scheme if requested.
-    if msg.use_schnorr:
-        signature = secp256k1.sign_schnorr(seckey, digest)
-    else:
-        signature = secp256k1.sign(seckey, digest)
+    signature = secp256k1.sign(seckey, digest)
 
     if script_type == InputScriptType.SPENDADDRESS:
         script_type_info = 0

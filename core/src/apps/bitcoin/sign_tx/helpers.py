@@ -173,9 +173,6 @@ def sanitize_sign_tx(tx: SignTx, coin: CoinInfo) -> SignTx:
         if tx.branch_id is not None:
             raise DataError("Branch ID not enabled on this coin.")
 
-    if tx.use_schnorr and (coin.coin_name != "Ecash" and coin.coin_name != "Bcash"):
-        raise DataError("Schnorr signatures not enabled on this coin.")
-
     return tx
 
 

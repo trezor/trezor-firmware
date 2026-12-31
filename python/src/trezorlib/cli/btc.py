@@ -395,9 +395,8 @@ def get_descriptor(
 @click.option("-c", "--coin", is_flag=True, hidden=True, expose_value=False)
 @click.option("-C", "--chunkify", is_flag=True)
 @click.argument("json_file", type=click.File())
-@click.option("--use-schnorr", is_flag=True, help="Use eCash/Bitcoin Cash Schnorr signatures scheme.")
 @with_session
-def sign_tx(session: Session, json_file: TextIO, chunkify: bool, use_schnorr: bool | None) -> None:
+def sign_tx(session: Session, json_file: TextIO, chunkify: bool) -> None:
     """Sign transaction.
 
     Transaction data must be provided in a JSON file. See `transaction-format.md` for
@@ -428,7 +427,6 @@ def sign_tx(session: Session, json_file: TextIO, chunkify: bool, use_schnorr: bo
         outputs,
         prev_txes=prev_txes,
         chunkify=chunkify,
-        use_schnorr=use_schnorr or None,
         **details,
     )
 
@@ -454,7 +452,6 @@ def sign_tx(session: Session, json_file: TextIO, chunkify: bool, use_schnorr: bo
 )
 @click.option("-C", "--chunkify", is_flag=True)
 @click.argument("message")
-@click.option("--use-schnorr", is_flag=True, help="Use eCash/Bitcoin Cash Schnorr signatures scheme.")
 @with_session
 def sign_message(
     session: Session,
@@ -464,7 +461,6 @@ def sign_message(
     script_type: messages.InputScriptType | None,
     electrum_compat: bool,
     chunkify: bool,
-    use_schnorr: bool | None,
 ) -> dict[str, str]:
     """Sign message using address of given path."""
     address_n = tools.parse_path(address)
@@ -481,7 +477,6 @@ def sign_message(
         script_type,
         electrum_compat,
         chunkify=chunkify,
-        use_schnorr=use_schnorr or None,
     )
     return {
         "message": message,
@@ -496,8 +491,6 @@ def sign_message(
 @click.argument("address")
 @click.argument("signature")
 @click.argument("message")
-@click.argument("address_n")
-@click.option("--use-schnorr", is_flag=True, help="Use eCash/Bitcoin Cash Schnorr signatures scheme.")
 @with_session
 def verify_message(
     session: Session,
@@ -505,14 +498,10 @@ def verify_message(
     address: str,
     signature: str,
     message: str,
-    address_n: str,
     chunkify: bool,
-    use_schnorr: bool | None,
 ) -> bool:
     """Verify message."""
     signature_bytes = base64.b64decode(signature)
-    address_npath = tools.parse_path(address_n)
-
     return btc.verify_message(
-        session, coin, address, signature_bytes, message, address_npath, chunkify=chunkify, use_schnorr=use_schnorr or None
+        session, coin, address, signature_bytes, message, chunkify=chunkify
     )

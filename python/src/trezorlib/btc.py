@@ -231,7 +231,6 @@ def sign_message(
     script_type: messages.InputScriptType = messages.InputScriptType.SPENDADDRESS,
     no_script_type: bool = False,
     chunkify: bool = False,
-    use_schnorr: Optional[bool] = None,
 ) -> messages.MessageSignature:
     return session.call(
         messages.SignMessage(
@@ -241,7 +240,6 @@ def sign_message(
             script_type=script_type,
             no_script_type=no_script_type,
             chunkify=chunkify,
-            use_schnorr=use_schnorr,
         ),
         expect=messages.MessageSignature,
     )
@@ -253,9 +251,7 @@ def verify_message(
     address: str,
     signature: bytes,
     message: AnyStr,
-    n: Address,
     chunkify: bool = False,
-    use_schnorr: Optional[bool] = None,
 ) -> bool:
     try:
         session.call(
@@ -264,9 +260,7 @@ def verify_message(
                 signature=signature,
                 message=prepare_message_bytes(message),
                 coin_name=coin_name,
-                address_n=n,
                 chunkify=chunkify,
-                use_schnorr=use_schnorr,
             ),
             expect=messages.Success,
         )
@@ -285,8 +279,7 @@ def sign_tx(
     payment_reqs: Sequence[messages.PaymentRequest] = (),
     preauthorized: bool = False,
     unlock_path: list[int] | None = None,
-    unlock_path_mac: bytes | None = None, 
-    use_schnorr: Optional[bool] = None,
+    unlock_path_mac: bytes | None = None,
     **kwargs: Any,
 ) -> tuple[Sequence[bytes | None], bytes]:
     """Sign a Bitcoin-like transaction.
@@ -307,7 +300,6 @@ def sign_tx(
         coin_name=coin_name,
         inputs_count=len(inputs),
         outputs_count=len(outputs),
-        use_schnorr=use_schnorr,
     )
     for name, value in kwargs.items():
         if messages.SignTx.get_field(name) is not None:

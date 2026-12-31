@@ -606,7 +606,6 @@ if TYPE_CHECKING:
         script_type: "InputScriptType"
         no_script_type: "bool | None"
         chunkify: "bool | None"
-        use_schnorr: "bool | None"
 
         def __init__(
             self,
@@ -617,7 +616,6 @@ if TYPE_CHECKING:
             script_type: "InputScriptType | None" = None,
             no_script_type: "bool | None" = None,
             chunkify: "bool | None" = None,
-            use_schnorr: "bool | None" = None,
         ) -> None:
             pass
 
@@ -646,9 +644,7 @@ if TYPE_CHECKING:
         signature: "AnyBytes"
         message: "AnyBytes"
         coin_name: "str"
-        address_n: "list[int]"
         chunkify: "bool | None"
-        use_schnorr: "bool | None"
 
         def __init__(
             self,
@@ -656,10 +652,8 @@ if TYPE_CHECKING:
             address: "str",
             signature: "AnyBytes",
             message: "AnyBytes",
-            address_n: "list[int] | None" = None,
             coin_name: "str | None" = None,
             chunkify: "bool | None" = None,
-            use_schnorr: "bool | None" = None,
         ) -> None:
             pass
 
@@ -682,7 +676,6 @@ if TYPE_CHECKING:
         serialize: "bool"
         coinjoin_request: "CoinJoinRequest | None"
         chunkify: "bool | None"
-        use_schnorr: "bool | None"
 
         def __init__(
             self,
@@ -701,7 +694,6 @@ if TYPE_CHECKING:
             serialize: "bool | None" = None,
             coinjoin_request: "CoinJoinRequest | None" = None,
             chunkify: "bool | None" = None,
-            use_schnorr: "bool | None" = None,
         ) -> None:
             pass
 

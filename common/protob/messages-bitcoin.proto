@@ -219,7 +219,6 @@ message SignMessage {
     optional bool no_script_type = 5;  // don't include script type information in the recovery byte
                                        // of the signature, same as in Bitcoin Core
     optional bool chunkify = 6;        // display the address in chunks of 4 characters
-    optional bool use_schnorr = 7;     // sign inputs with Schnorr instead of ECDSA, only for eCash and Bitcoin Cash
 }
 
 /**
@@ -242,9 +241,7 @@ message VerifyMessage {
     required bytes signature = 2;                         // signature to verify
     required bytes message = 3;                           // message to verify
     optional string coin_name = 4 [default = 'Bitcoin'];  // coin to use for verifying
-    repeated uint32 address_n = 5;                        // BIP-32 path to derive the key from master node
-    optional bool chunkify = 6;                           // display the address in chunks of 4 characters
-    optional bool use_schnorr = 7;                        // sign inputs with Schnorr instead of ECDSA, only for eCash and Bitcoin Cash
+    optional bool chunkify = 5;                           // display the address in chunks of 4 characters
 }
 
 /**
@@ -271,8 +268,6 @@ message SignTx {
         [default = true];  // serialize the full transaction, as opposed to only outputting the signatures
     optional CoinJoinRequest coinjoin_request = 14;  // only for preauthorized CoinJoins
     optional bool chunkify = 15;                     // display the address in chunks of 4 characters
-    optional bool use_schnorr = 16;                  // sign inputs with Schnorr instead of ECDSA, only for eCash and Bitcoin Cash
-
 
     /**
      * Signing request for a CoinJoin transaction.

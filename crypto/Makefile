@@ -128,7 +128,6 @@ SRCS  += slip39_english.c
 SRCS  += zkp_context.c
 SRCS  += zkp_ecdsa.c
 SRCS  += zkp_bip340.c
-SRCS  += ecash_schnorr.c
 SRCS  += cardano.c
 SRCS  += tls_prf.c
 SRCS  += hash_to_curve.c
