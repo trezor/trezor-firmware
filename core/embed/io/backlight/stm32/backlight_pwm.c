@@ -23,6 +23,7 @@
 #include <trezor_rtl.h>
 
 #include <io/backlight.h>
+#include <sys/irq.h>
 
 #include "../backlight_gamma.h"
 
@@ -159,6 +160,13 @@ void backlight_deinit(backlight_action_t action) {
     return;
   }
 
+  // Mark the driver as uninitialized first, so that a backlight_set() from
+  // an interrupt (e.g. the power manager) returns without touching the
+  // hardware while it is being deinitialized.
+  irq_key_t key = irq_lock();
+  drv->initialized = false;
+  irq_unlock(key);
+
   if (action == BACKLIGHT_RESET) {
     // Stop PWM and park the GPIO pins so the LEDs stay off
     for (size_t i = 0; i < BACKLIGHT_PWM_CH_COUNT; i++) {
@@ -178,8 +186,6 @@ void backlight_deinit(backlight_action_t action) {
   }
   // For BACKLIGHT_RETAIN the timer is left running so the backlight stays lit
   // across the deinitialization.
-
-  drv->initialized = false;
 }
 
 bool backlight_set(uint8_t val) {
@@ -188,6 +194,11 @@ bool backlight_set(uint8_t val) {
   if (!drv->initialized) {
     return false;
   }
+
+  // The update may run both from thread mode and from an interrupt (power
+  // manager), so read the limit and write the registers in one critical
+  // section.
+  irq_key_t key = irq_lock();
 
   uint8_t level = MIN(val, g_backlight_max_level);
 
@@ -212,6 +223,8 @@ bool backlight_set(uint8_t val) {
   drv->tim.Instance->CR1 &= ~TIM_CR1_UDIS;
 
   drv->current_level = val;
+
+  irq_unlock(key);
 
   return true;
 }

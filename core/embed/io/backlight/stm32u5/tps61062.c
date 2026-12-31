@@ -115,6 +115,12 @@ typedef struct {
   volatile uint8_t locked_buf_idx;
   volatile uint8_t prepare_buf_idx;
 
+  // Set while backlight_set() applies a level. A call that preempts it (e.g.
+  // from an interrupt) only marks the request pending; the running call then
+  // applies it again with the newest requested level and maximal level.
+  volatile bool set_busy;
+  volatile bool set_pending;
+
 } backlight_driver_t;
 
 static backlight_driver_t g_backlight_driver = {
@@ -344,30 +350,28 @@ void backlight_deinit(backlight_action_t action) {
     return;
   }
 
+  // Mark the driver as uninitialized first, so that a backlight_set() from
+  // an interrupt (e.g. the power manager) returns without touching the
+  // hardware while it is being deinitialized.
+  irq_key_t key = irq_lock();
+  drv->initialized = false;
+  irq_unlock(key);
+
   if (action == BACKLIGHT_RESET) {
     backlight_deinit_ll();
   }
-
-  drv->initialized = false;
 }
 
-bool backlight_set(uint8_t val) {
-  backlight_driver_t *drv = &g_backlight_driver;
-
-  if (!drv->initialized) {
-    return false;
-  }
-
-  // Capture requested level.
-  drv->requested_level = val;
-
+// Applies drv->requested_level limited by g_backlight_max_level.
+// Must not be re-entered, see backlight_set().
+static void backlight_apply(backlight_driver_t *drv) {
   // Limit requested level by the maximal allowed level
   uint8_t requested_level_limited =
       MIN(drv->requested_level, g_backlight_max_level);
 
   // No action required
   if (requested_level_limited == drv->requested_level_limited) {
-    return true;
+    return;
   }
 
   irq_key_t key = irq_lock();
@@ -422,7 +426,7 @@ bool backlight_set(uint8_t val) {
     // Move the state to OFF
     drv->state = BACKLIGHT_OFF;
 
-    return true;
+    return;
   }
 
   irq_unlock(key);
@@ -491,6 +495,41 @@ bool backlight_set(uint8_t val) {
       // Some serious problem occurred - DMA is not in READY state.
       // TODO: how to react?
     }
+  }
+}
+
+bool backlight_set(uint8_t val) {
+  backlight_driver_t *drv = &g_backlight_driver;
+
+  if (!drv->initialized) {
+    return false;
+  }
+
+  irq_key_t key = irq_lock();
+
+  // Capture requested level.
+  drv->requested_level = val;
+
+  if (drv->set_busy) {
+    // Preempted a running backlight_set(), which applies this request
+    drv->set_pending = true;
+    irq_unlock(key);
+    return true;
+  }
+  drv->set_busy = true;
+  irq_unlock(key);
+
+  for (;;) {
+    backlight_apply(drv);
+
+    key = irq_lock();
+    if (!drv->set_pending) {
+      drv->set_busy = false;
+      irq_unlock(key);
+      break;
+    }
+    drv->set_pending = false;
+    irq_unlock(key);
   }
 
   return true;
