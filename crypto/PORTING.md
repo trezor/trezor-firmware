@@ -57,7 +57,11 @@ Called internally (including by `random32()`, `random_uniform()`, and
 - **`options.h` macros:** You can override build options via compiler `-D`
   flags, including `CONFIDENTIAL` / `LOCAL_CONFIDENTIAL` section placement
   macros and feature toggles (`USE_ETHEREUM`, `USE_MONERO`, `USE_CARDANO`,
-  `USE_KECCAK`, `USE_BIP32_CACHE`, `USE_BIP39_CACHE`, `OPTIMIZE_SIZE`).
+  `USE_KECCAK`, `OPTIMIZE_SIZE`). Note that `USE_BIP32_CACHE` and
+  `USE_BIP39_CACHE` are enabled by default in `options.h`; if you explicitly
+  define `-DUSE_BIP32_CACHE=1`, you must also define `BIP32_CACHE_SIZE` and
+  `BIP32_CACHE_MAXDEPTH`, and if you define `-DUSE_BIP39_CACHE=1`, you must
+  also define `BIP39_CACHE_SIZE` (or leave them undefined to keep the defaults).
 - **`secp256k1-zkp` callbacks (when `USE_SECP256K1_ZKP` is enabled):**
   If you compile with `secp256k1-zkp` using custom callbacks, provide
   `secp256k1_default_illegal_callback_fn` and
