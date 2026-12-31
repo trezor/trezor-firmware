@@ -46,6 +46,7 @@ computation faults; hooks in the signer give the rest.
 | `parameter_set`, and `digests` in `src/params.rs` | every built set's digest against the table; a changed copy of a set; an exact copy; another built set than the key's | the digests match; a changed copy makes no key and signs nothing; an exact copy is the same set; another set is refused |
 | `set_reference_and_record` | the session's reference to the set against its complement, changed before a step of either pass, of a single-pass session, and before finish | refused at that step, the whole buffer zeroed; finish gives no length |
 | `set_reference_and_record` | the session's record of the key's set changed (as a set hashing to another digest), in the first pass and in the second | refused at the switch before anything is written, and by the last step |
+| `sk_prf_bound` | the key's SK.prf zeroed (as a skipped copy leaves it), as given and bound again from its source; the session's copy changed after begin | begin refuses; refused at the switch (a single pass: the last step); nothing left in the caller's buffer |
 | `backend_family` | a key made on SHA-2 signed on SHAKE; on the HASH backend's model; on a backend that names no family | refused; signs, the same bytes; no key and no signature |
 
 A top root computed wrong is one of `one_fault`'s cases (the fault in the
@@ -79,8 +80,8 @@ The other two-fault routes are not tested: they are
   the tests.
 - **Production** (`make -C core/embed/sec/slh/tests production_rust`, and
   the `production` row): a production build refuses single-pass signing,
-  signs redundantly, and does not compile with redundancy off or with the
-  benchmark interface.
+  signs redundantly, and does not compile with redundancy or any other
+  countermeasure off, or with the benchmark interface.
 - **The signer as compiled** (`make hw_wots_unicorn stack_scrub_unicorn`,
   the workflow's job on T3W1 secmon, and its world emulation job per model
   by hand): the HASH backend's WOTS-key routine run in Unicorn against the
@@ -126,6 +127,9 @@ The one without a test is the comparison that ends begin: a host test
 cannot change the session's reference inside begin, and no hook was added
 for it. The same comparison at the next step, which a test holds, meets a
 reference changed there one step later.
+
+The SK.prf checks of the key's record (begin, `set_intact`) came later and
+were not part of that run; `sk_prf_bound` covers them.
 
 It is not a tool and not in CI: after a change to a check, repeat it for
 that check.

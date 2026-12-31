@@ -77,7 +77,7 @@ flag raised while one ran refuses the signature as it ends.
 | [Per-root recomputation](recomputation.md) | a wrong result in one computation of a unit: a hash, a chain, a tree | every unit: pass 1 keeps a digest and writes nothing, pass 2 compares and only then copies; the top unit's root against PK.root in both passes | `redundant` (production: `require-redundant`) |
 | [Shared values computed a second way](shared-values.md) | a wrong value the two passes would agree on: R and the key in the hash context, computed once; the WOTS digits, leaf positions and FORS indices, read by the same instructions in each pass | every unit (the second decoding); the switch and the second pass's first step (R, written only after); the top unit (the signing leaf computed from the key) | `decode-twice`, `r-twice`, `r-thrice`; the signing leaf: none |
 | [Memory check](memory-check.md) | a bit flipped in the signer's RAM, which both passes then read | begin and every step, each a window; a flag at its end refuses | `memory-check` |
-| [Set and hash bound to the key](key-binding.md) | the session's reference to the parameter set or to the hash backend changed, so both passes agree on the wrong table | key generation; begin, before the first use; every step (the set's reference); the switch and the last step | none |
+| [Set and hash bound to the key](key-binding.md) | the session's reference to the parameter set or to the hash backend changed, so both passes agree on the wrong table; an SK.prf not the key's, which R's three derivations would agree on | key generation; begin, before the first use; every step (the set's reference); the switch and the last step | none |
 
 A refusal is the same everywhere: the caller's signature buffer and the
 session are zeroed and the step returns an error. Nothing is counted.
@@ -91,9 +91,9 @@ In short; each item is on [limits](limits.md).
 - A caller that reads its buffer before the signature is finished, or
   changes it or the message between steps.
 - A count of attempts: a refused signature costs the attacker nothing.
-- Single-fault items left open: the unchecked copy of a checked unit, the
-  raw PK.seed where a backend keeps a midstate, a unit left unwritten, key
-  generation.
+- Single-fault items left open: the unchecked copy of a checked unit or
+  of R, the raw PK.seed where a backend keeps a midstate, a unit left
+  unwritten, key generation.
 - Memory errors where the signer's RAM has no ECC (T3T2, T2T1, T2B1).
 
 ## Configuration
@@ -106,9 +106,9 @@ with defines in `SLH_DEFINES_SECURE`, which the crate's `build.rs` reads.
 |---|---|---|---|
 | `redundant`, `require-redundant` | `SLH_HAVE_REDUNDANT`, `SLH_REQUIRE_REDUNDANT` | on; required in production | [recomputation](recomputation.md); [production signs redundantly only](surroundings.md#production-builds) |
 | | `SLH_UNIT_SHA_LEN` | 8 | bytes kept of each unit's digest (4 to 32; 8 or more in production) |
-| `decode-twice` | `SLH_DECODE_TWICE` | on | digits, positions and FORS indices [decoded a second way](shared-values.md#decoded-a-second-way) |
-| `r-twice`, `r-thrice` | `SLH_R_TWICE`, `SLH_R_THRICE` | on with the redundant computation, for every set | [R derived again](shared-values.md#r-derived-three-times) at the switch and as the second pass starts |
-| `memory-check` | `SLH_MEMORY_CHECK` | on | [memory check](memory-check.md) |
+| `decode-twice` | `SLH_DECODE_TWICE` | on; required in production | digits, positions and FORS indices [decoded a second way](shared-values.md#decoded-a-second-way) |
+| `r-twice`, `r-thrice` | `SLH_R_TWICE`, `SLH_R_THRICE` | on with the redundant computation, for every set; required in production | [R derived again](shared-values.md#r-derived-three-times) at the switch and as the second pass starts |
+| `memory-check` | `SLH_MEMORY_CHECK` | on; required in production | [memory check](memory-check.md) |
 | `verify` | `SLH_HAVE_VERIFY` | on | `verify`; the signer does not verify its own signatures |
 
 A define that names a switch this signer does not have (one of the

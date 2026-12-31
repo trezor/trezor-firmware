@@ -25,7 +25,7 @@ pass. No second independent read of the Rust signer as it is now was made.
 | out by design | [a caller that reads early or changes its buffers](#a-caller-that-reads-early-or-changes-its-buffers) | at most what a second fault would give; otherwise a refusal |
 | out by design | [no count of attempts](#no-count-of-attempts) | unlimited tries at no cost |
 | does not apply | [the schemes' static message buffer](#the-static-message-buffer) | (the C signer's item; the Rust wrappers frame per call) |
-| open, one fault | [the copy of a checked unit](#the-copy-of-a-checked-unit) | key bytes in the caller's buffer |
+| open, one fault | [the copy of a checked unit, or of R](#the-copy-of-a-checked-unit) | from a wrong source: key bytes in the caller's buffer; with a wrong length: public bytes |
 | open, one fault | [the raw PK.seed](#the-raw-pkseed) | SHA-2 in software: a signature of another digest; Bonsai custody: a one-time key signing a second digit vector |
 | open, one fault | [a unit left unwritten](#a-unit-left-unwritten) | nothing: an invalid signature reported as success |
 | open, one fault | [key generation](#key-generation) | no key material: a public key that does not match the seed |
@@ -115,20 +115,32 @@ checks of the benchmark.
 ### The copy of a checked unit
 
 A unit of the second pass is compared in the session's unit buffer and
-then copied to the caller with one `copy_from_slice`. Rust checks that the
-two slices have the same length before the copy; the copy itself is not
-checked. In the session, SK.prf and R's optional randomness (`r_sk_prf`,
-`r_opt`, kept for R's replays) follow the unit buffer directly, and the
-first pass's digests, R, PK.root and the hash context with SK.seed (`hc`)
-lie before it.
+then copied to the caller with one `copy_from_slice`; R is copied from the
+session the same way as the second pass starts. Rust checks that the two
+slices have the same length before each copy; the copy itself is not
+checked.
 
-A copy made with a wrong length carries the bytes after the unit buffer
-out behind the unit; a copy made from a wrong source puts other bytes of
-the session in the unit's place.
+- **A wrong length** (one fault on the length register of the copy)
+  carries the bytes after the source out behind it. `SessionData` is
+  ordered (`repr(C)`, asserted at build time) so that this reaches public
+  values only: every secret (the hash context `hc` with SK.seed, and
+  `r_sk_prf`, `r_opt`) lies before R and the unit buffer, and after them
+  come the pass under way (its digest, node and FORS roots) and the
+  progress counts. A copy longer than that reaches past the session into
+  whatever memory follows it. What a longer copy writes is not overwritten
+  in time: the units are released one a step, so the caller can read the
+  overrun before the next step writes there, and an overrun past the end
+  of the signature stays after the signature is finished or refused (a
+  refusal zeroes the signature's own bytes only).
+- **A wrong source** (one fault on the address) puts other bytes of the
+  session in the unit's or R's place, the hash context with SK.seed among
+  them.
 
-Gain: bytes of SK.prf or SK.seed in the caller's buffer, in a signature
-that does not verify. Bytes written past a unit inside the signature are
-overwritten by the next unit; those of a wrong source stay.
+Gain: from a wrong source, bytes of SK.seed or SK.prf in the caller's
+buffer, in a signature that does not verify. With a wrong length, public
+bytes, unless the length reaches past the session. The `slh-hardening`
+branch masks the released bytes and checks the copy; this branch does
+not.
 
 ### The raw PK.seed
 

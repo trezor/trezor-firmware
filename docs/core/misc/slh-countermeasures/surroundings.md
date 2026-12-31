@@ -127,7 +127,11 @@ A production build (the firmware's `PRODUCTION=1`, the crate's
 to on there: a single-pass session is refused at begin
 (`Error::NotRedundant`); a build that turns `require-redundant`
 (`SLH_REQUIRE_REDUNDANT`) or `redundant` (`SLH_HAVE_REDUNDANT`) off, or
-keeps fewer than 8 bytes of a unit's digest, does not compile. Development
+any of the other countermeasures (`r-twice`, `r-thrice`, `decode-twice`,
+`memory-check`), or keeps fewer than 8 bytes of a unit's digest, does not
+compile. Each closes a route one fault takes that the second pass does
+not: without R's replays, one skipped Keccak permutation puts SK.prf in
+the signature as R. Development
 builds and the benchmark's single-pass operations may leave it off, the
 default there.
 
@@ -143,9 +147,10 @@ and take the message once.
 ### Tests
 
 - `make -C core/embed/sec/slh/tests production_rust` (host): the crate
-  with `production` builds with the redundant computation, does not
-  compile with it or its requirement off, and the benchmark interface does
-  not compile with `PRODUCTION=1`. The `production` row of
+  with `production` builds with every countermeasure, does not compile
+  with the redundant computation, its requirement or any other
+  countermeasure off, and the benchmark interface does not compile with
+  `PRODUCTION=1`. The `production` row of
   `rust/trezor-slh/switches.sh` runs the crate's tests in a build that
   refuses single-pass signing.
 - The stack: `stack_scrub_unicorn.py`, `hw_wots_unicorn.py`.
