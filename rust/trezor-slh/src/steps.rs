@@ -169,6 +169,15 @@ impl Pass {
 /// and a platform may zero its `size_of` bytes with its own memzero
 /// instead: all-zero bytes are the inactive session. It holds the secret
 /// hash context: keep it in the signer's world.
+///
+/// The order of the fields is a countermeasure (`repr(C)` keeps it): every
+/// secret (the hash context with SK.seed; SK.prf and opt_rand for R's
+/// replays) lies before R and the unit buffer, and only public values
+/// follow them (the pass under way: digest, node, roots; the progress). A
+/// unit or R copied to the caller with a wrong length (one fault on the
+/// length register) carries public bytes out behind it, not key bytes.
+/// Laid out the other way, SK.prf followed the unit buffer directly
+/// (docs/core/misc/slh-countermeasures/limits.md). Asserted below.
 #[repr(C)]
 pub struct SessionData {
     active: bool,
@@ -178,9 +187,6 @@ pub struct SessionData {
     fors_steps: u16, // steps FORS takes: k, or 1
     pass_steps: u16, // steps of one pass: fors_steps + d
     released: u16,   // units written to the caller's buffer
-    done: u32,
-    total: u32,
-    a: Pass, // the pass under way
     // The session's reference to the set, inverted, as begin stored it:
     // every step holds the reference to it (`params_intact`).
     p_inv: usize,
@@ -188,18 +194,11 @@ pub struct SessionData {
     // set and the backend the session signs with, asked again, must give it
     // (`set_intact`).
     set_digest: [u8; 32],
+    // The top layer's root must equal it before its auth path is released.
+    pk_root: [u8; MAX_N],
     // The key's hash context. Zeroed with the rest: its own Drop never
     // runs.
     hc: ManuallyDrop<HashCtx>,
-    // The top layer's root must equal it before its auth path is released.
-    pk_root: [u8; MAX_N],
-    r: [u8; MAX_N], // R, kept
-    // The first pass, per unit: the first bytes of its SHA-256 (lib.rs says
-    // why not all of them).
-    #[cfg(slh_redundant)]
-    unit_sha: [[u8; UNIT_SHA_LEN]; MAX_K + MAX_D],
-    #[cfg(slh_redundant)]
-    unit_buf: [u8; UNIT_MAX], // a unit, until compared
     // R derived again (`r-twice`): what it takes, and the candidate pass 1
     // found (grinding).
     #[cfg(slh_r_twice)]
@@ -208,7 +207,31 @@ pub struct SessionData {
     r_opt: [u8; MAX_N],
     #[cfg(slh_r_twice)]
     r_cand: u32,
+    // Public from here on (the order above).
+    // The first pass, per unit: the first bytes of its SHA-256 (lib.rs says
+    // why not all of them).
+    #[cfg(slh_redundant)]
+    unit_sha: [[u8; UNIT_SHA_LEN]; MAX_K + MAX_D],
+    r: [u8; MAX_N], // R, kept
+    #[cfg(slh_redundant)]
+    unit_buf: [u8; UNIT_MAX], // a unit, until compared
+    a: Pass,        // the pass under way
+    done: u32,
+    total: u32,
 }
+
+// The order above: every secret before R and the unit buffer, the pass
+// after them.
+const _: () = {
+    use core::mem::{offset_of, size_of};
+    let secrets_end = offset_of!(SessionData, hc) + size_of::<ManuallyDrop<HashCtx>>();
+    assert!(secrets_end <= offset_of!(SessionData, r));
+    #[cfg(slh_r_twice)]
+    assert!(offset_of!(SessionData, r_opt) + MAX_N <= offset_of!(SessionData, r));
+    #[cfg(slh_redundant)]
+    assert!(offset_of!(SessionData, unit_buf) + UNIT_MAX <= offset_of!(SessionData, a));
+    assert!(offset_of!(SessionData, r) + MAX_N <= offset_of!(SessionData, a));
+};
 
 impl SessionData {
     const ZERO: SessionData = SessionData {
