@@ -13,8 +13,6 @@ if TYPE_CHECKING:
 
     ExceptionType = BaseException | type[BaseException]
 
-    InfoFunc = Callable[[], Awaitable[None]]
-
     T = TypeVar("T")
 
     @overload

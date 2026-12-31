@@ -13,8 +13,6 @@ CONFIRMED = trezorui_api.CONFIRMED  # global_import_cache
 CANCELLED = trezorui_api.CANCELLED  # global_import_cache
 INFO = trezorui_api.INFO  # global_import_cache
 
-SUCCESS_SCREEN_TIMEOUT_MS = 2000
-
 if TYPE_CHECKING:
     from trezor.messages import BackupMethod
 
