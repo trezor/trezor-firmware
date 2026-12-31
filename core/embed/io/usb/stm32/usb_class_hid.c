@@ -331,9 +331,17 @@ static uint8_t usb_hid_class_data_out(USBD_HandleTypeDef *dev, uint8_t ep_num) {
 
   if (ep_num == state->ep_out) {
     wait_random();
+    uint32_t len = USBD_LL_GetRxDataSize(dev, ep_num);
+    if (len == 0) {
+      // A zero-length packet carries no report and nobody will read it,
+      // so arm the endpoint for the next packet right away
+      USBD_LL_PrepareReceive(dev, state->ep_out, state->rx_buffer,
+                             state->max_packet_len);
+      return USBD_OK;
+    }
     // Save the report length to indicate we have read something, but don't
     // schedule next reading until user reads this one
-    state->last_read_len = USBD_LL_GetRxDataSize(dev, ep_num);
+    state->last_read_len = len;
 #ifdef USE_SUSPEND
     wakeup_flags_set(WAKEUP_FLAG_USB);
 #endif
@@ -421,6 +429,12 @@ static ssize_t on_read(void *context, void *buffer, size_t buffer_size) {
 
   // Copy maximum possible amount of data
   uint32_t last_read_len = state->last_read_len;
+  if (last_read_len == 0) {
+    // Nothing received (the class was reset since the read event); the OUT
+    // endpoint is armed already, arming it again would restart its transfer
+    retval = 0;
+    goto cleanup;
+  }
   if (buffer_size < last_read_len) {
     retval = 0;  // Not enough data in the read buffer
     goto cleanup;

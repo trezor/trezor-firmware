@@ -389,6 +389,7 @@ static uint8_t usb_vcp_class_setup(USBD_HandleTypeDef *dev,
                        MIN_8bits(req->wLength, sizeof(line_coding)));
     } else {
       USBD_CtlError(dev, req);
+      return USBD_FAIL;
     }
   } else {  // USB_REQ_DIR_H2D
     if (req->wLength > 0) {

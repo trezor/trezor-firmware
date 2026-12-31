@@ -181,7 +181,9 @@ USBD_StatusTypeDef  USBD_StdItfReq (USBD_HandleTypeDef *pdev , USBD_SetupReqType
 
     if (LOBYTE(req->wIndex) < USBD_MAX_NUM_INTERFACES)
     {
-      pdev->pClass->Setup (pdev, req);
+      /* A request the class rejected has already been stalled: sending
+         a status as well would leave a ZLP queued on EP0 IN */
+      ret = (USBD_StatusTypeDef)pdev->pClass->Setup (pdev, req);
 
       if((req->wLength == 0)&& (ret == USBD_OK))
       {
