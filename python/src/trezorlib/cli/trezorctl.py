@@ -43,6 +43,7 @@ from . import (
     ble,
     btc,
     cardano,
+    contacts,
     crypto,
     debug,
     device,
@@ -425,6 +426,7 @@ def wait_for_emulator(obj: TrezorConnection, timeout: float) -> None:
 
 cli.add_command(btc.cli)
 cli.add_command(cardano.cli)
+cli.add_command(contacts.cli)
 cli.add_command(crypto.cli)
 cli.add_command(device.cli)
 cli.add_command(ethereum.cli)

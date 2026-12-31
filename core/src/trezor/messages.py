@@ -279,6 +279,26 @@ if TYPE_CHECKING:
         def is_type_of(cls, msg: Any) -> TypeGuard["PaymentRequest"]:
             return isinstance(msg, cls)
 
+    class ContactInfo(protobuf.MessageType):
+        pubkey: "AnyBytes"
+        signature: "AnyBytes"
+        name: "str | None"
+        mac: "AnyBytes | None"
+
+        def __init__(
+            self,
+            *,
+            pubkey: "AnyBytes",
+            signature: "AnyBytes",
+            name: "str | None" = None,
+            mac: "AnyBytes | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["ContactInfo"]:
+            return isinstance(msg, cls)
+
     class Version(protobuf.MessageType):
         major: "int"
         minor: "int"
@@ -1953,6 +1973,64 @@ if TYPE_CHECKING:
 
         @classmethod
         def is_type_of(cls, msg: Any) -> TypeGuard["CardanoMessageSignature"]:
+            return isinstance(msg, cls)
+
+    class ContactGetIdentity(protobuf.MessageType):
+        show_display: "bool | None"
+
+        def __init__(
+            self,
+            *,
+            show_display: "bool | None" = None,
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["ContactGetIdentity"]:
+            return isinstance(msg, cls)
+
+    class ContactIdentity(protobuf.MessageType):
+        pubkey: "AnyBytes"
+
+        def __init__(
+            self,
+            *,
+            pubkey: "AnyBytes",
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["ContactIdentity"]:
+            return isinstance(msg, cls)
+
+    class ContactAuthorize(protobuf.MessageType):
+        pubkey: "AnyBytes"
+        name: "str"
+
+        def __init__(
+            self,
+            *,
+            pubkey: "AnyBytes",
+            name: "str",
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["ContactAuthorize"]:
+            return isinstance(msg, cls)
+
+    class ContactAuthorization(protobuf.MessageType):
+        mac: "AnyBytes"
+
+        def __init__(
+            self,
+            *,
+            mac: "AnyBytes",
+        ) -> None:
+            pass
+
+        @classmethod
+        def is_type_of(cls, msg: Any) -> TypeGuard["ContactAuthorization"]:
             return isinstance(msg, cls)
 
     class CipherKeyValue(protobuf.MessageType):

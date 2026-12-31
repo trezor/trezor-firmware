@@ -65,7 +65,7 @@ rst_code_block(trezorctl.cli.get_help(ctx))
 
 for subcommand in sorted(trezorctl.cli.commands):
     cmd = trezorctl.cli.commands[subcommand]
-    if not isinstance(cmd, click.Group):
+    if not isinstance(cmd, click.Group) or cmd.hidden:
         continue
 
     heading = cmd.get_short_help_str(limit=99)

@@ -119,6 +119,13 @@ def _find_message_handler_module(msg_type: int) -> str:
     if msg_type == MessageType.PaymentNotification:
         return "apps.misc.payment_notification"
 
+    # contacts: all its messages are experimental, so the device refuses them
+    # unless experimental features are enabled
+    if msg_type == MessageType.ContactGetIdentity:
+        return "apps.contacts.get_identity"
+    if msg_type == MessageType.ContactAuthorize:
+        return "apps.contacts.authorize"
+
     # evolu
     if msg_type == MessageType.EvoluGetNode:
         return "apps.evolu.get_node"

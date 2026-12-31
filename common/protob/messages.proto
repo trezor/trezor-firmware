@@ -392,6 +392,12 @@ enum MessageType {
     MessageType_EvoluIndexManagement = 2106 [(bitcoin_only) = true, (wire_in) = true];
     MessageType_EvoluIndexManagementResponse = 2107 [(bitcoin_only) = true, (wire_out) = true];
 
+    // Contacts
+    MessageType_ContactGetIdentity = 2300 [(bitcoin_only) = true, (wire_in) = true];
+    MessageType_ContactIdentity = 2301 [(bitcoin_only) = true, (wire_out) = true];
+    MessageType_ContactAuthorize = 2302 [(bitcoin_only) = true, (wire_in) = true];
+    MessageType_ContactAuthorization = 2303 [(bitcoin_only) = true, (wire_out) = true];
+
     // Tron
     MessageType_TronGetAddress = 2200 [(wire_in) = true];
     MessageType_TronAddress = 2201 [(wire_out) = true];

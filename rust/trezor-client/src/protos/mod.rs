@@ -19,6 +19,7 @@ mod generated {
         messages_bootloader
         messages_ble
         messages_common
+        messages_contact
         messages_crypto
         messages_debug
         messages_definitions

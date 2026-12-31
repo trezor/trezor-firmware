@@ -1,0 +1,57 @@
+syntax = "proto2";
+package hw.trezor.messages.contact;
+
+import "options.proto";
+
+// Sugar for easier handling in Java
+option java_outer_classname = "TrezorMessageContact";
+option java_package = "com.satoshilabs.trezor.lib.protobuf";
+
+// Include in BTC-only firmware
+option (include_in_bitcoin_only) = true;
+
+/**
+ * Request: Ask the device for the wallet's contact identity (experimental).
+ * The identity is a secp256k1 key under the SLIP-21 node m/"TREZOR"/"Contact identity key".
+ * @start
+ * @next ContactIdentity
+ * @next Failure
+ */
+message ContactGetIdentity {
+    option (experimental_message) = true;
+
+    optional bool show_display = 1;  // show the contact ID so that another user can compare it
+}
+
+/**
+ * Response: The wallet's contact identity
+ * @end
+ */
+message ContactIdentity {
+    option (experimental_message) = true;
+
+    required bytes pubkey = 1;  // x-only public key of the contact identity
+}
+
+/**
+ * Request: Bind a name to a contact identity, once the user confirms both (experimental)
+ * @start
+ * @next ContactAuthorization
+ * @next Failure
+ */
+message ContactAuthorize {
+    option (experimental_message) = true;
+
+    required bytes pubkey = 1;  // x-only identity public key of the contact (see ContactInfo.pubkey)
+    required string name = 2;   // name of the contact: printable ASCII without leading or trailing space
+}
+
+/**
+ * Response: MAC binding the contact name to the contact identity
+ * @end
+ */
+message ContactAuthorization {
+    option (experimental_message) = true;
+
+    required bytes mac = 1;  // HMAC-SHA256 under this wallet's contact name MAC key
+}

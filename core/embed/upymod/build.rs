@@ -1204,6 +1204,8 @@ impl<'a> MpyBuilder<'a> {
         files.remove(src, "apps/bitcoin/sign_tx/bitcoinlike.py");
         files.remove(src, "apps/bitcoin/sign_tx/zcash_v4.py");
 
+        files.add(src, "apps/contacts/*.py")?;
+
         files.add(src, "apps/evolu/*.py")?;
 
         if cfg!(not(feature = "optiga")) {

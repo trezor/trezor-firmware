@@ -22,7 +22,7 @@ SKIPPED_MESSAGES := Cardano DebugMonero Monero Ontology Ripple SdProtect Tron We
 	ChangeLanguage DataChunkRequest DataChunkAck Thp \
 	BenchmarkListNames BenchmarkRun BenchmarkNames BenchmarkResult \
 	NostrGetPubkey NostrPubkey NostrSignEvent NostrEventSignature \
-	BleUnpair PaymentNotification Evolu \
+	BleUnpair PaymentNotification Evolu Contact \
 	GetSerialNumber SerialNumber \
 	TelemetryGet Telemetry \
 	ExtAppLoad ExtAppLoaded ExtAppHeaderRequest ExtAppHeaderAck \
