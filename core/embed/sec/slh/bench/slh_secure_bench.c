@@ -336,7 +336,9 @@ static bool key_load(uint8_t *key, const uint8_t *w, const slh_rust_set *set,
   memcpy(key + ks, w + sk, sk);
   memcpy(key + 2 * ks, w + 2 * sk, n);
   memcpy(key + 2 * ks + kn, w + 2 * sk + n, n);
-  return slh_rust_key_bind(set, key) != 0;
+  // SK.prf as the work buffer holds it: a copy above that went wrong is
+  // refused at signing.
+  return slh_rust_key_bind(set, key, w + sk) != 0;
 }
 
 static void key_store(uint8_t *w, const uint8_t *key, const slh_rust_sizes *z) {

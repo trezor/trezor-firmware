@@ -199,10 +199,11 @@ pub struct SessionData {
     // The key's hash context. Zeroed with the rest: its own Drop never
     // runs.
     hc: ManuallyDrop<HashCtx>,
-    // R derived again (`r-twice`): what it takes, and the candidate pass 1
-    // found (grinding).
-    #[cfg(slh_r_twice)]
+    // SK.prf as begin checked it against the key's record: the switch and
+    // the last step check it again (`set_intact`), and R's replays take it.
     r_sk_prf: [u8; crate::MAX_SK],
+    // R derived again (`r-twice`): what it takes besides SK.prf, and the
+    // candidate pass 1 found (grinding).
     #[cfg(slh_r_twice)]
     r_opt: [u8; MAX_N],
     #[cfg(slh_r_twice)]
@@ -226,6 +227,7 @@ const _: () = {
     use core::mem::{offset_of, size_of};
     let secrets_end = offset_of!(SessionData, hc) + size_of::<ManuallyDrop<HashCtx>>();
     assert!(secrets_end <= offset_of!(SessionData, r));
+    assert!(offset_of!(SessionData, r_sk_prf) + crate::MAX_SK <= offset_of!(SessionData, r));
     #[cfg(slh_r_twice)]
     assert!(offset_of!(SessionData, r_opt) + MAX_N <= offset_of!(SessionData, r));
     #[cfg(slh_redundant)]
@@ -254,7 +256,6 @@ impl SessionData {
         unit_sha: [[0; UNIT_SHA_LEN]; MAX_K + MAX_D],
         #[cfg(slh_redundant)]
         unit_buf: [0; UNIT_MAX],
-        #[cfg(slh_r_twice)]
         r_sk_prf: [0; crate::MAX_SK],
         #[cfg(slh_r_twice)]
         r_opt: [0; MAX_N],
@@ -433,10 +434,16 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         // maps the caller's integer to one of its own backends); its family
         // is asked through the session's backend, as every computation
         // calls it.
-        if p.key_record(self.b) != Some(key.set_digest) {
+        // And the key's SK.prf, the one R is derived from, the record's
+        // (`params::key_commit` says why).
+        let sl = p.sk_bytes();
+        if p.key_record(self.b, &key.sk_prf[..sl]) != Some(key.set_digest) {
             return Err(Error::Fault);
         }
         self.d.set_digest = key.set_digest;
+        // SK.prf, which `set_intact` holds to the record again, and R's
+        // replays take.
+        self.d.r_sk_prf[..sl].copy_from_slice(&key.sk_prf[..sl]);
         let redundant = steps.0 & Steps::REDUNDANT.0 != 0;
         // A build that ships a signer refuses anything but redundant
         // signing.
@@ -501,7 +508,6 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
         {
             // What the later derivations of R take, and the candidate found.
             d.r_cand = _cand;
-            d.r_sk_prf[..sk_prf.len()].copy_from_slice(sk_prf);
             d.r_opt[..n].copy_from_slice(opt);
         }
         d.fors_steps = if steps.0 & Steps::FORS_ONCE.0 != 0 {
@@ -714,11 +720,13 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
     }
 
     /// Whether the set the session signs with, hashed again now through the
-    /// session's reference, and the function family of the session's
-    /// backend, asked again, are the key's (the record begin copied):
-    /// checked where they were used, not only where they were chosen.
+    /// session's reference, the function family of the session's backend,
+    /// asked again, and the session's SK.prf (the one R's replays read) are
+    /// the key's (the record begin copied): checked where they were used,
+    /// not only where they were chosen.
     fn set_intact(&self) -> bool {
-        crate::params::key_commit(&self.p.digest(), self.b.suite()) == self.d.set_digest
+        let sk_prf = &self.d.r_sk_prf[..self.p.sk_bytes()];
+        crate::params::key_commit(&self.p.digest(), self.b.suite(), sk_prf) == self.d.set_digest
     }
 
     fn units_done(&self) -> bool {
@@ -912,6 +920,7 @@ impl<'a, B: Backend + ?Sized> SignSession<'a, B> {
             SessionFault::UnitBack => d.a.unit -= 1,
             SessionFault::SetRef => d.p_inv ^= 0x100,
             SessionFault::SetRecord => d.set_digest[7] ^= 0x04,
+            SessionFault::SkPrf => d.r_sk_prf[0] ^= 0x01,
         }
     }
 }
@@ -934,6 +943,8 @@ pub enum SessionFault {
     /// The session's copy of the key's record of its set (as a set that
     /// hashes to another digest than the key's).
     SetRecord,
+    /// The session's copy of SK.prf (what R's replays read).
+    SkPrf,
 }
 
 /// Host tests' faults on one derivation of R ([`r_search`]): the base not

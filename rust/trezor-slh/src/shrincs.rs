@@ -126,8 +126,13 @@ impl ShrincsKey {
         k.pk_seed[..16].copy_from_slice(&self.pk_seed);
         k.pk_root[..16].copy_from_slice(&self.sl_root);
         // The fallback's own set on SHA-256, always admissible where
-        // SHRINCS is built.
-        let _ = k.bind(&crate::params::PARAMS_SHRINCS, &crate::hash::Sha2);
+        // SHRINCS is built; SK.prf as this key holds it, so a copy above
+        // that went wrong is refused at signing.
+        let _ = k.bind(
+            &crate::params::PARAMS_SHRINCS,
+            &crate::hash::Sha2,
+            &self.sk_prf,
+        );
         k
     }
 }

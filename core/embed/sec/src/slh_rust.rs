@@ -644,14 +644,22 @@ pub unsafe extern "C" fn slh_rust_set_sizes(set: &'static Set, out: *mut Sizes) 
 }
 
 /// Binds the caller's key, put together from its parts, to the set and its
-/// backend's hash family (the record after PK.root); 1, or 0 for a set the
-/// signer does not admit or has no backend for.
+/// backend's hash family, and to SK.prf as `sk_prf` holds it (the bytes the
+/// key's SK.prf was copied from: a copy that went wrong is refused at
+/// signing) (the record after PK.root); 1, or 0 for a set the signer does
+/// not admit or has no backend for.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn slh_rust_key_bind(set: &'static Set, key: *mut u8) -> u32 {
+pub unsafe extern "C" fn slh_rust_key_bind(
+    set: &'static Set,
+    key: *mut u8,
+    sk_prf: *const u8,
+) -> u32 {
     // SAFETY: the caller's SLH_RUST_KEY_MAX bytes, all written; a Key is
     // bytes at the offsets asserted above (not dropped here: the caller's).
     let k = unsafe { &mut *(key as *mut Key) };
-    u32::from(with_backend!(set, b => k.bind(set.p, b).is_ok(), false))
+    // SAFETY: the caller's sk_bytes of the set, apart from key.
+    let sk_prf = unsafe { core::slice::from_raw_parts(sk_prf, set.p.sk_bytes()) };
+    u32::from(with_backend!(set, b => k.bind(set.p, b, sk_prf).is_ok(), false))
 }
 
 /// The hash-level known answers (sec/slh/bench/slh_bench_vectors.h) of fixed

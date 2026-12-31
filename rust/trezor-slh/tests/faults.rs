@@ -620,6 +620,92 @@ fn r_thrice() {
     }
 }
 
+/// SK.prf bound to the key (the record, `params::key_commit`): a key whose
+/// SK.prf is not the one its record was made from (a skipped copy left it
+/// zero) is refused by begin, before R is derived from it, also when bound
+/// again from the bytes it came from; the session's copy of SK.prf (what
+/// R's replays read) changed after begin is refused at the switch (the last
+/// step of a single pass). Nothing is in the caller's buffer either way.
+#[test]
+fn sk_prf_bound() {
+    let p = FAULT_SET;
+    let b: &dyn Backend = &Sha2;
+    let s = seed();
+    let key = trezor_slh::keygen(p, b, &s, None).unwrap();
+    let copy = |zero_prf: bool| {
+        let mut k = Key::zero();
+        k.sk_seed = key.sk_seed;
+        k.sk_prf = if zero_prf {
+            [0; trezor_slh::MAX_SK]
+        } else {
+            key.sk_prf
+        };
+        k.pk_seed = key.pk_seed;
+        k.pk_root = key.pk_root;
+        k.set_digest = key.set_digest;
+        k
+    };
+    let pass = u32::from(p.k) + u32::from(p.d);
+    let mode = if config::HAVE_REDUNDANT {
+        Steps::FORS_TREES | Steps::REDUNDANT
+    } else {
+        Steps::FORS_TREES
+    };
+    // 0: the key as made; 1: its SK.prf zeroed; 2: that key bound again
+    // from the bytes SK.prf came from; 3: the session's SK.prf changed
+    // after begin.
+    for what in 0..4 {
+        let mut k = copy(what == 1 || what == 2);
+        if what == 2 {
+            k.bind(p, b, &s[16..32]).unwrap();
+        }
+        let mut sig = vec![0u8; p.sig_bytes() + 64];
+        let mut plat = Mock::new();
+        let mut written = false;
+        let r = stepped(
+            p,
+            b,
+            &mut plat,
+            &k,
+            MSG,
+            Some(&s[..16]),
+            None,
+            &mut sig,
+            mode,
+            |i, st, sig| {
+                if what == 3 && i == 0 {
+                    st.test_fault(SessionFault::SkPrf);
+                }
+                // A redundant session writes nothing before it refuses (a
+                // single pass writes its units as it goes, then zeroes them).
+                written |= what != 0 && config::HAVE_REDUNDANT && sig.iter().any(|&x| x != 0);
+            },
+        );
+        match what {
+            0 => assert_eq!(
+                (r.last, r.len),
+                (Ok(Step::Done), p.sig_bytes()),
+                "the key as made"
+            ),
+            1 | 2 => assert_eq!(
+                (r.last, r.steps, r.len),
+                (Err(Error::Fault), 0, 0),
+                "case {what}"
+            ),
+            _ => assert_eq!(
+                (r.last, r.steps, r.len),
+                (Err(Error::Fault), pass, 0),
+                "case {what}"
+            ),
+        }
+        assert!(!written, "case {what}: bytes in the caller's buffer");
+        assert!(
+            what == 0 || sig.iter().all(|&x| x == 0),
+            "case {what}: bytes left"
+        );
+    }
+}
+
 /// The set past begin: the session's reference to it against the copy
 /// begin stored (checked at every step), and the set hashed again against
 /// the key's record before pass 2 writes a unit and in the last step. A
@@ -765,7 +851,7 @@ fn backend_family() {
         "a key on a backend that names no family"
     );
     let mut k = Key::zero();
-    assert!(k.bind(p, &none).is_err(), "bound to no family");
+    assert!(k.bind(p, &none, &ks[16..32]).is_err(), "bound to no family");
     let (r, _) = sign(&none);
     assert_eq!(r, Err(Error::Fault), "signed on a backend with no family");
     let _ = good;
@@ -786,7 +872,7 @@ fn parameter_set() {
     );
     let mut k = Key::zero();
     assert!(
-        k.bind(&lower, &Sha2).is_err(),
+        k.bind(&lower, &Sha2, &ks[16..32]).is_err(),
         "a key bound to a changed set"
     );
     let key = trezor_slh::keygen(p, &Sha2, &ks, None).unwrap();

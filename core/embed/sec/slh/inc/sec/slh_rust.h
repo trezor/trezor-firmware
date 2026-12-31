@@ -27,9 +27,8 @@
 // the signer's own (trezor_slh::Key) in SLH_RUST_KEY_MAX bytes of the
 // caller's: SK.seed and SK.prf in key_sk bytes each, then PK.seed and
 // PK.root in key_n bytes each (slh_rust_info), the rest of each zero, then
-// its record of the set and the hash family it signs with (key_bind writes
-// it). pk is
-// PK.seed || PK.root.
+// its record of the set, the hash family it signs with and SK.prf
+// (key_bind writes it). pk is PK.seed || PK.root.
 //
 // An int32_t result is above 0 when done (1, a length or a progress), else
 // the refusal: minus its reason (1..10, trezor_slh::Error in order:
@@ -81,8 +80,10 @@ typedef struct {
 // only those of SLH_RUST_ENTRIES_MIN exist.
 //
 // set_sizes: the set's sizes; 1.
-// key_bind: binds a key put together from its parts to the set (the set's
-// digest after PK.root); 1.
+// key_bind: binds a key put together from its parts to the set, and to
+// SK.prf as sk_prf holds it (the bytes the key's SK.prf was copied from, so
+// that a copy that went wrong is refused at signing) (the record after
+// PK.root); 1.
 // stat, stat_add: the HASH backend's counters with SLH_RUST_HW_STATS=1
 // (slh_rust.rs, stats): 0 operation cycles, 1 digests, 2/3 thash
 // cycles/calls, 4/5 T stream, 6/7 chain slot, 8/9 WOTS leaf, 10/11 FORS
@@ -101,7 +102,8 @@ typedef struct {
 #define SLH_RUST_ENTRIES_MIN(F)                                            \
   F(const slh_rust_set *, set_of, (uint32_t variant, uint32_t params))     \
   F(uint32_t, set_sizes, (const slh_rust_set *set, slh_rust_sizes *out))   \
-  F(uint32_t, key_bind, (const slh_rust_set *set, uint8_t *key))           \
+  F(uint32_t, key_bind,                                                    \
+    (const slh_rust_set *set, uint8_t *key, const uint8_t *sk_prf))        \
   F(int32_t, keygen,                                                       \
     (const slh_rust_set *set, const uint8_t *seed, size_t seed_len,        \
      uint8_t *key, uint8_t *cache, size_t cache_len))                      \

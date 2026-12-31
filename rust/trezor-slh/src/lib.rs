@@ -205,11 +205,11 @@ pub struct Key {
     /// PK.root (n bytes used).
     pub pk_root: [u8; MAX_N],
     /// The key's record of what it was made for: a digest of the set
-    /// ([`Params::digest`]) and of the backend's function family
-    /// ([`Backend::suite`]). Keygen writes it, [`Key::from_bytes`] and
-    /// [`Key::bind`] for a key put together from its parts; signing refuses
-    /// a set or a family that gives another record
-    /// (docs/core/misc/slh-countermeasures/key-binding.md).
+    /// ([`Params::digest`]), of the backend's function family
+    /// ([`Backend::suite`]) and of SK.prf. Keygen writes it,
+    /// [`Key::from_bytes`] and [`Key::bind`] for a key put together from its
+    /// parts; signing refuses a set, a family or an SK.prf that gives
+    /// another record (docs/core/misc/slh-countermeasures/key-binding.md).
     pub set_digest: [u8; 32],
 }
 
@@ -226,12 +226,22 @@ impl Key {
     }
 
     /// Binds a key put together from its parts to set `p` on backend `b`
-    /// (its function family, [`Backend::suite`]): an error, and the record
-    /// cleared, for a set that is not admissible or a backend that names no
-    /// family.
-    pub fn bind<B: Backend + ?Sized>(&mut self, p: &Params, b: &B) -> Result<(), Error> {
+    /// (its function family, [`Backend::suite`]), and to `sk_prf`: the bytes
+    /// the key's SK.prf was copied from, not the key's copy, so that a copy
+    /// that went wrong is refused at signing. An error, and the record
+    /// cleared, for a set that is not admissible, a backend that names no
+    /// family or an `sk_prf` of another length than the set's.
+    pub fn bind<B: Backend + ?Sized>(
+        &mut self,
+        p: &Params,
+        b: &B,
+        sk_prf: &[u8],
+    ) -> Result<(), Error> {
         self.set_digest = [0; 32];
-        self.set_digest = p.key_record(b).ok_or(Error::InvalidParams)?;
+        if sk_prf.len() != p.sk_bytes() {
+            return Err(Error::BadLength);
+        }
+        self.set_digest = p.key_record(b, sk_prf).ok_or(Error::InvalidParams)?;
         Ok(())
     }
 
@@ -247,7 +257,7 @@ impl Key {
         k.sk_prf[..sl].copy_from_slice(&sk[sl..2 * sl]);
         k.pk_seed[..n].copy_from_slice(&sk[2 * sl..2 * sl + n]);
         k.pk_root[..n].copy_from_slice(&sk[2 * sl + n..]);
-        k.bind(p, b)?;
+        k.bind(p, b, &sk[sl..2 * sl])?;
         Ok(k)
     }
 }

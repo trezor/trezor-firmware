@@ -979,9 +979,6 @@ fn keygen_key_into<B: Backend + ?Sized>(
     if !p.is_valid() {
         return Err(Error::InvalidParams);
     }
-    // Only a set the build admits and a backend that names its function
-    // family; the key records both.
-    key.bind(p, b)?;
     let (n, sl) = (p.n(), p.sk_bytes());
     // SK.seed, SK.prf, PK.seed.
     let Some((sk, pk_seed)) = seed.split_at_checked(2 * sl) else {
@@ -991,6 +988,10 @@ fn keygen_key_into<B: Backend + ?Sized>(
         return Err(Error::BadLength);
     }
     let (sk_seed, sk_prf) = sk.split_at(sl);
+    // Only a set the build admits and a backend that names its function
+    // family, before any call through the backend; the key records both,
+    // and SK.prf as the seed holds it.
+    key.bind(p, b, sk_prf)?;
     key.sk_seed[..sl].copy_from_slice(sk_seed);
     key.sk_prf[..sl].copy_from_slice(sk_prf);
     key.pk_seed[..n].copy_from_slice(pk_seed);

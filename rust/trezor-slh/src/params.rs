@@ -291,29 +291,40 @@ impl Params {
         known.then_some(digest)
     }
 
-    /// What a key of this set on backend `b` records ([`key_commit`]); None
-    /// for a set the build does not admit or a backend that names no
-    /// function family.
-    pub(crate) fn key_record<B: Backend + ?Sized>(&self, b: &B) -> Option<[u8; 32]> {
+    /// What a key of this set on backend `b` with SK.prf `sk_prf` records
+    /// ([`key_commit`]); None for a set the build does not admit or a
+    /// backend that names no function family.
+    pub(crate) fn key_record<B: Backend + ?Sized>(&self, b: &B, sk_prf: &[u8]) -> Option<[u8; 32]> {
         let suite = b.suite();
         self.admitted()
             .filter(|_| suite != 0)
-            .map(|digest| key_commit(&digest, suite))
+            .map(|digest| key_commit(&digest, suite, sk_prf))
     }
 }
 
 /// What a key records (`Key::set_digest`): SHA-256 of a tag, the set's
-/// digest and the backend's function family ([`crate::hash::suite`]), so
-/// that the key is bound to the set and to the functions it is signed with,
-/// not to one implementation
+/// digest, the backend's function family ([`crate::hash::suite`]) and
+/// SK.prf, so that the key is bound to the set and to the functions it is
+/// signed with, not to one implementation, and to its SK.prf
 /// (docs/core/misc/slh-countermeasures/key-binding.md).
-pub(crate) fn key_commit(set_digest: &[u8; 32], suite: u32) -> [u8; 32] {
+///
+/// Why SK.prf: SK.seed is checked through PK.root (the signing leaf is
+/// computed from it), SK.prf through nothing else. R's three derivations
+/// all read the one SK.prf the session was given, so an SK.prf that a
+/// skipped copy left zero gave a valid signature under an R anyone can
+/// compute, and so messages ground offline onto one FORS instance. The
+/// record is made from the bytes SK.prf is copied from (keygen's seed,
+/// [`crate::Key::bind`]'s `sk_prf`), compared in begin with the key's
+/// SK.prf and at the switch and the last step with the session's.
+pub(crate) fn key_commit(set_digest: &[u8; 32], suite: u32, sk_prf: &[u8]) -> [u8; 32] {
     let mut h = crate::hash::sha256::Sha256::new();
-    h.update(b"SLH key v1");
+    h.update(b"SLH key v2");
     h.update(set_digest);
     h.update(&suite.to_be_bytes());
+    h.update(sk_prf);
     let mut out = [0u8; 32];
     h.finalize_into(&mut out);
+    h.wipe();
     out
 }
 
