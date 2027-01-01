@@ -1,6 +1,7 @@
 # flake8: noqa: F403,F405
 from common import *  # isort:skip
 import unittest
+
 from trezor.crypto import random
 from trezor.crypto.curve import secp256k1
 
@@ -336,13 +337,9 @@ class TestCryptoSecp256k1SchnorrBch(unittest.TestCase):
         self.assertFalse(secp256k1.verify_schnorr(pk, sig[:63], digest))
         self.assertFalse(secp256k1.verify_schnorr(pk, sig + b"\x41", digest))
         # r >= p
-        self.assertFalse(
-            secp256k1.verify_schnorr(pk, b"\xff" * 32 + sig[32:], digest)
-        )
+        self.assertFalse(secp256k1.verify_schnorr(pk, b"\xff" * 32 + sig[32:], digest))
         # s >= n
-        self.assertFalse(
-            secp256k1.verify_schnorr(pk, sig[:32] + b"\xff" * 32, digest)
-        )
+        self.assertFalse(secp256k1.verify_schnorr(pk, sig[:32] + b"\xff" * 32, digest))
 
     def test_sign_invalid(self):
         digest = bytes(32)
@@ -354,6 +351,7 @@ class TestCryptoSecp256k1SchnorrBch(unittest.TestCase):
             secp256k1.sign_schnorr(bytes(31), digest)
         with self.assertRaises(ValueError):
             secp256k1.sign_schnorr(b"\x01" * 32, bytes(31))
+
 
 if __name__ == "__main__":
     unittest.main()

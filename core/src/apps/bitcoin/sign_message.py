@@ -11,7 +11,8 @@ if TYPE_CHECKING:
 
 @with_keychain
 async def sign_message(
-    msg: SignMessage, keychain: Keychain, coin: CoinInfo) -> MessageSignature:
+    msg: SignMessage, keychain: Keychain, coin: CoinInfo
+) -> MessageSignature:
     from trezor import wire
     from trezor.crypto.curve import secp256k1
     from trezor.enums import InputScriptType
