@@ -91,6 +91,8 @@ async def verify_message(msg: VerifyMessage, keychain: Keychain, coin: CoinInfo)
             )
             await show_success("verify_message", TR.bitcoin__valid_signature)
             return Success(message="Message verified")
+        else:
+            raise ProcessError("Invalid signature, digest or path")
 
 
     script_type = _address_to_script_type(address, coin)

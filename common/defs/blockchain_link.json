@@ -9,13 +9,6 @@
       "https://bch5.trezor.io"
     ]
   },
-  "bitcoin:BELL": {
-    "type": "blockbook",
-    "url": [
-      "https://bellcoin-blockbook.ilmango.work",
-      "https://bell.blockbook.ovh"
-    ]
-  },
   "bitcoin:BTC": {
     "type": "blockbook",
     "url": [
@@ -26,37 +19,10 @@
       "https://btc5.trezor.io"
     ]
   },
-  "bitcoin:BTG": {
-    "type": "blockbook",
-    "url": [
-      "https://btg1.trezor.io",
-      "https://btg2.trezor.io",
-      "https://btg3.trezor.io",
-      "https://btg4.trezor.io",
-      "https://btg5.trezor.io"
-    ]
-  },
   "bitcoin:CPU": {
     "type": "blockbook",
     "url": [
       "https://blockbook.cpuchain.org"
-    ]
-  },
-  "bitcoin:DASH": {
-    "type": "blockbook",
-    "url": [
-      "https://dash1.trezor.io",
-      "https://dash2.trezor.io",
-      "https://dash3.trezor.io",
-      "https://dash4.trezor.io",
-      "https://dash5.trezor.io"
-    ]
-  },
-  "bitcoin:DGB": {
-    "type": "blockbook",
-    "url": [
-      "https://dgb1.trezor.io",
-      "https://dgb2.trezor.io"
     ]
   },
   "bitcoin:DOGE": {
@@ -91,29 +57,10 @@
       "https://blockbook.electrum-mona.org"
     ]
   },
-  "bitcoin:NMC": {
-    "type": "blockbook",
-    "url": [
-      "https://nmc1.trezor.io",
-      "https://nmc2.trezor.io"
-    ]
-  },
-  "bitcoin:PIVX": {
-    "type": "blockbook",
-    "url": [
-      "https://blockbook.pivx.link"
-    ]
-  },
   "bitcoin:PPC": {
     "type": "blockbook",
     "url": [
       "https://blockbook.peercoin.net"
-    ]
-  },
-  "bitcoin:RITO": {
-    "type": "blockbook",
-    "url": [
-      "https://blockbook.ritocoin.org"
     ]
   },
   "bitcoin:RVN": {
@@ -134,22 +81,6 @@
       "https://tbtc4-1.trezor.io"
     ]
   },
-  "bitcoin:VIPS": {
-    "type": "blockbook",
-    "url": [
-      "https://vips.blockbook.japanesecoin-pool.work"
-    ]
-  },
-  "bitcoin:VTC": {
-    "type": "blockbook",
-    "url": [
-      "https://vtc1.trezor.io",
-      "https://vtc2.trezor.io",
-      "https://vtc3.trezor.io",
-      "https://vtc4.trezor.io",
-      "https://vtc5.trezor.io"
-    ]
-  },
   "bitcoin:ZEC": {
     "type": "blockbook",
     "url": [
@@ -158,18 +89,6 @@
       "https://zec3.trezor.io",
       "https://zec4.trezor.io",
       "https://zec5.trezor.io"
-    ]
-  },
-  "bitcoin:ZNY": {
-    "type": "blockbook",
-    "url": [
-      "https://zny.blockbook.ovh"
-    ]
-  },
-  "bitcoin:tPIVX": {
-    "type": "blockbook",
-    "url": [
-      "https://blockbook-testnet.pivx.link"
     ]
   },
   "bitcoin:tPPC": {
@@ -189,9 +108,7 @@
     "type": "blockbook",
     "url": [
       "https://eth1.trezor.io",
-      "https://eth2.trezor.io",
-      "https://eth3.trezor.io",
-      "https://eth4.trezor.io"
+      "https://eth2.trezor.io"
     ]
   },
   "misc:XRP": {
@@ -216,12 +133,6 @@
       "wss://ada2.trezor.io"
     ]
   },
-  "misc:tADA": {
-    "type": "blockfrost",
-    "url": [
-      "wss://tada1.trezor.io"
-    ]
-  },
   "misc:SOL": {
     "type": "solana",
     "url": [
@@ -239,7 +150,7 @@
   },
   "eth:ETH:1": {
     "type": "blockbook",
-    "url": ["https://eth1.trezor.io", "https://eth2.trezor.io", "https://eth3.trezor.io", "https://eth4.trezor.io"]
+    "url": ["https://eth1.trezor.io", "https://eth2.trezor.io"]
   },
   "eth:BSC:56": {
     "type": "blockbook",
