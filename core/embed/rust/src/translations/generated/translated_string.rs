@@ -1527,8 +1527,8 @@ pub enum TranslatedString {
     bitcoin__title_register_policy = 1340,  // "Register policy"
     bitcoin__view_descriptor = 1341,  // "View descriptor"
     buttons__join = 1342,  // "Join"
-    misc__join_refer_a_friend = 1343,  // "Join the Refer a Friend program?"
-    misc__title_refer_a_friend = 1344,  // "Refer a Friend"
+    misc__join_refer_a_friend = 1343,  // "Join the Refer-A-Friend program?"
+    misc__title_refer_a_friend = 1344,  // "Refer-A-Friend"
 }
 
 impl TranslatedString {
@@ -2879,8 +2879,8 @@ impl TranslatedString {
                 "Register policy",
                 "View descriptor",
                 "Join",
-                "Join the Refer a Friend program?",
-                "Refer a Friend",
+                "Join the Refer-A-Friend program?",
+                "Refer-A-Friend",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -5578,8 +5578,8 @@ impl TranslatedString {
                 "Register policy",
                 "View descriptor",
                 "Join",
-                "Join the Refer a Friend program?",
-                "Refer a Friend",
+                "Join the Refer-A-Friend program?",
+                "Refer-A-Friend",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -8277,8 +8277,8 @@ impl TranslatedString {
                 "Register policy",
                 "View descriptor",
                 "Join",
-                "Join the Refer a Friend program?",
-                "Refer a Friend",
+                "Join the Refer-A-Friend program?",
+                "Refer-A-Friend",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -10976,8 +10976,8 @@ impl TranslatedString {
                 "Register policy",
                 "View descriptor",
                 "Join",
-                "Join the Refer a Friend program?",
-                "Refer a Friend",
+                "Join the Refer-A-Friend program?",
+                "Refer-A-Friend",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -13676,8 +13676,8 @@ impl TranslatedString {
                 "Register policy",
                 "View descriptor",
                 "Join",
-                "Join the Refer a Friend program?",
-                "Refer a Friend",
+                "Join the Refer-A-Friend program?",
+                "Refer-A-Friend",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -16375,8 +16375,8 @@ impl TranslatedString {
                 "Register policy",
                 "View descriptor",
                 "Join",
-                "Join the Refer a Friend program?",
-                "Refer a Friend",
+                "Join the Refer-A-Friend program?",
+                "Refer-A-Friend",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -19074,8 +19074,8 @@ impl TranslatedString {
                 "Register policy",
                 "View descriptor",
                 "Join",
-                "Join the Refer a Friend program?",
-                "Refer a Friend",
+                "Join the Refer-A-Friend program?",
+                "Refer-A-Friend",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -21773,8 +21773,8 @@ impl TranslatedString {
                 "Register policy",
                 "View descriptor",
                 "Join",
-                "Join the Refer a Friend program?",
-                "Refer a Friend",
+                "Join the Refer-A-Friend program?",
+                "Refer-A-Friend",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -24473,8 +24473,8 @@ impl TranslatedString {
                 "Register policy",
                 "View descriptor",
                 "Join",
-                "Join the Refer a Friend program?",
-                "Refer a Friend",
+                "Join the Refer-A-Friend program?",
+                "Refer-A-Friend",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -27172,8 +27172,8 @@ impl TranslatedString {
                 "Register policy",
                 "View descriptor",
                 "Join",
-                "Join the Refer a Friend program?",
-                "Refer a Friend",
+                "Join the Refer-A-Friend program?",
+                "Refer-A-Friend",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -29871,8 +29871,8 @@ impl TranslatedString {
                 "Register policy",
                 "View descriptor",
                 "Join",
-                "Join the Refer a Friend program?",
-                "Refer a Friend",
+                "Join the Refer-A-Friend program?",
+                "Refer-A-Friend",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -32570,8 +32570,8 @@ impl TranslatedString {
                 "Register policy",
                 "View descriptor",
                 "Join",
-                "Join the Refer a Friend program?",
-                "Refer a Friend",
+                "Join the Refer-A-Friend program?",
+                "Refer-A-Friend",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
@@ -35270,8 +35270,8 @@ impl TranslatedString {
                 "Register policy",
                 "View descriptor",
                 "Join",
-                "Join the Refer a Friend program?",
-                "Refer a Friend",
+                "Join the Refer-A-Friend program?",
+                "Refer-A-Friend",
             );
 
             #[cfg(all(feature = "debug", feature = "universal_fw"))]
@@ -37969,8 +37969,8 @@ impl TranslatedString {
                 "Register policy",
                 "View descriptor",
                 "Join",
-                "Join the Refer a Friend program?",
-                "Refer a Friend",
+                "Join the Refer-A-Friend program?",
+                "Refer-A-Friend",
             );
 
             #[cfg(all(feature = "debug", not(feature = "universal_fw")))]
@@ -40668,8 +40668,8 @@ impl TranslatedString {
                 "Register policy",
                 "View descriptor",
                 "Join",
-                "Join the Refer a Friend program?",
-                "Refer a Friend",
+                "Join the Refer-A-Friend program?",
+                "Refer-A-Friend",
             );
 
             #[cfg(all(not(feature = "debug"), feature = "universal_fw"))]
@@ -43367,8 +43367,8 @@ impl TranslatedString {
                 "Register policy",
                 "View descriptor",
                 "Join",
-                "Join the Refer a Friend program?",
-                "Refer a Friend",
+                "Join the Refer-A-Friend program?",
+                "Refer-A-Friend",
             );
 
             #[cfg(all(not(feature = "debug"), not(feature = "universal_fw")))]
