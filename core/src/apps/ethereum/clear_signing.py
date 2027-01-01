@@ -71,7 +71,7 @@ _MAX_NESTED_ARRAYS = const(2)
 _ENUM_WIDE_KEY = const(0xFFFF_FFFF)
 # Max `each` (`.[]`) steps within one path (EthereumERC7730PathStep.each).
 _MAX_EACH_STEPS = const(1)
-# Max fields of a display format on models with less RAM (T2T1, T2B1).
+_IS_LOW_RAM_MODEL = utils.INTERNAL_MODEL == "T2T1" or utils.INTERNAL_MODEL == "T2B1"
 _MAX_FIELDS_LOW_RAM = const(34)
 
 
@@ -1653,10 +1653,7 @@ class DisplayFormat:
         if len(proto.func_sig) != SC_FUNC_SIG_BYTES:
             raise DataError("Invalid display format")
 
-        if (
-            utils.INTERNAL_MODEL == "T2T1"  # pylint: disable=consider-using-in
-            or utils.INTERNAL_MODEL == "T2B1"
-        ) and len(proto.field_definitions) > _MAX_FIELDS_LOW_RAM:
+        if _IS_LOW_RAM_MODEL and len(proto.field_definitions) > _MAX_FIELDS_LOW_RAM:
             raise InvalidFormatDefinition
 
         # Remove its items as they are converted, to save on RAM.
