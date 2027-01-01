@@ -907,12 +907,12 @@ class TestEthereumClearSigning(unittest.TestCase):
         # unix timestamp (seconds) -> human-readable date
         fv = await_result(fmt.format(1616051824, None, None, None))
         formatted = fv.formatted_value
-        self.assertEqual(formatted, "2021-03-18 07:17:04")
+        self.assertEqual(formatted, "2021-03-18 07:17:04Z")
         self.assertIsNone(fv.token)
         self.assertIsNone(fv.token_address)
 
         formatted = await_result(fmt.format(0, None, None, None)).formatted_value
-        self.assertEqual(formatted, "1970-01-01 00:00:00")
+        self.assertEqual(formatted, "1970-01-01 00:00:00Z")
 
         # None -> None
         formatted = await_result(fmt.format(None, None, None, None)).formatted_value
@@ -922,7 +922,7 @@ class TestEthereumClearSigning(unittest.TestCase):
         formatted = await_result(
             fmt.format((1616051824).to_bytes(4, "big"), None, None, None)
         ).formatted_value
-        self.assertEqual(formatted, "2021-03-18 07:17:04")
+        self.assertEqual(formatted, "2021-03-18 07:17:04Z")
 
         # a timestamp out of the date range is shown as a note and the number
         formatted = await_result(
@@ -1005,7 +1005,7 @@ class TestEthereumClearSigning(unittest.TestCase):
         formatted = await_result(
             date_fmt.format(1616051824, None, None, None)
         ).formatted_value
-        self.assertEqual(formatted, "2021-03-18 07:17:04")
+        self.assertEqual(formatted, "2021-03-18 07:17:04Z")
 
     # --- enum formatter ---
 
@@ -1282,7 +1282,7 @@ class TestEthereumClearSigning(unittest.TestCase):
         fmt = DateFormatter()
         fv = await_result(_format_field_value(fmt, [1616051824, 0], None, None, None))
         formatted = fv.formatted_value
-        self.assertEqual(formatted, "2021-03-18 07:17:04\n1970-01-01 00:00:00")
+        self.assertEqual(formatted, "2021-03-18 07:17:04Z\n1970-01-01 00:00:00Z")
         self.assertIsNone(fv.token)
         self.assertIsNone(fv.token_address)
 
@@ -1500,7 +1500,7 @@ class TestEthereumClearSigning(unittest.TestCase):
 
         label, formatted = _row(fields[1])
         self.assertEqual(label, "Expires")
-        self.assertEqual(formatted, "2021-03-18 07:17:04")
+        self.assertEqual(formatted, "2021-03-18 07:17:04Z")
 
     def test_slice_of_negative_int_rejected(self):
         # Byte-slicing a signed value has no defined meaning.
@@ -1993,7 +1993,7 @@ class TestEthereumClearSigning(unittest.TestCase):
             ("(Subcall) Native Amount", "1 FAKE"),
             ("(Subcall) Raw Integer", "123456789"),
             ("(Subcall) Unit Value", "123.45 UNIT"),
-            ("(Subcall) Date", "2021-03-18 07:17:04"),
+            ("(Subcall) Date", "2021-03-18 07:17:04Z"),
             ("(Subcall) Raw Bytes32", "ab" * 32),
             ("(Subcall) Raw Bool", "True"),
             ("(Subcall) Raw Uint160", "42"),
