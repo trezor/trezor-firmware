@@ -52,11 +52,8 @@ def _address_to_script_type(address: str, coin: CoinInfo) -> InputScriptType:
 
     raise DataError("Invalid address")
 
-
 @with_keychain
-async def verify_message(
-    msg: VerifyMessage, keychain: Keychain, coin: CoinInfo
-) -> Success:
+async def verify_message(msg: VerifyMessage, keychain: Keychain, coin: CoinInfo) -> Success:
     from trezor import TR, utils
     from trezor.crypto.curve import secp256k1
     from trezor.enums import InputScriptType
