@@ -24,6 +24,7 @@ from typing import Any
 
 import click
 import requests
+import os
 
 from trezorlib import btc, messages, tools
 from trezorlib.cli import ChoiceType
@@ -32,6 +33,8 @@ from trezorlib.protobuf import to_dict
 
 SESSION = requests.Session()
 SESSION.headers.update({"User-Agent": "trezorlib"})
+SESSION.headers.update({"Content-Type": "application/json"})
+SESSION.headers.update({"api-key": os.environ["NOWNODES_API_KEY"]})
 
 # the following script type mapping is only valid for single-sig Trezor-generated utxos
 BITCOIN_CORE_INPUT_TYPES = {
@@ -88,7 +91,7 @@ def _get_inputs_interactive(
 
         txhash = prev_hash.hex()
         tx_url = blockbook_url + txhash
-        r = SESSION.get(tx_url)
+        r = SESSION.get(tx_url, timeout=10)
         if not r.ok:
             raise click.ClickException(f"Failed to fetch URL: {tx_url}")
 
@@ -185,15 +188,18 @@ def _get_outputs_interactive() -> list[messages.TxOutputType]:
 @click.command()
 def sign_interactive() -> None:
     coin = prompt("Coin name", default="Bitcoin")
-    blockbook_host = prompt("Blockbook server", default="btc1.trezor.io")
+    blockbook_host = prompt("Blockbook server", default="xec-blockbook.nownodes.io")
 
-    if not SESSION.get(f"https://{blockbook_host}/api/block/1").ok:
+
+    if not SESSION.get(f"https://{blockbook_host}/api/v2/tx-specific/713c6fbb1d512a1942430b10ae43022ab4efe2936296e5c8137e97d047c77cb5",  timeout=10).ok:
         raise click.ClickException("Could not connect to blockbook")
 
-    blockbook_url = f"https://{blockbook_host}/api/tx-specific/"
+    blockbook_url = f"https://{blockbook_host}/api/v2/tx-specific/"
 
     inputs, txes = _get_inputs_interactive(blockbook_url)
+    print(json.dumps({"inputs": [to_dict(i, hexlify_bytes=True) for i in inputs]}, sort_keys=True, indent=2))
     outputs = _get_outputs_interactive()
+    print(json.dumps({"outputs": [to_dict(o, hexlify_bytes=True) for o in outputs]}, sort_keys=True, indent=2))
 
     version = prompt("Transaction version", type=int, default=2)
     lock_time = prompt("Transaction locktime", type=int, default=0)

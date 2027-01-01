@@ -11461,6 +11461,7 @@ static int my_strncasecmp(const char *s1, const char *s2, size_t n) {
 
 #include "test_check_cashaddr.h"
 #include "test_check_segwit.h"
+#include "test_check_ecash.h"
 
 #if USE_CARDANO
 #include "test_check_cardano.h"
@@ -11679,6 +11680,11 @@ Suite *test_suite(void) {
 
   tc = tcase_create("pubkey_uncompress");
   tcase_add_test(tc, test_pubkey_uncompress);
+  suite_add_tcase(s, tc);
+
+  tc = tcase_create("ecash_schnorr");
+  tcase_add_test(tc, test_ecash_schnorr_sign_verify_digest);
+  tcase_add_test(tc, test_ecash_schnorr_verify_digest);
   suite_add_tcase(s, tc);
 
 #if USE_PRECOMPUTED_CP
