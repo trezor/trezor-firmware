@@ -108,7 +108,12 @@ class TestSignTxSchnorr(unittest.TestCase):
             multisig=None,
         )
         tx = SignTx(
-            coin_name=coin.coin_name, version=2, lock_time=0, inputs_count=1, outputs_count=1, use_schnorr=True,
+            coin_name=coin.coin_name,
+            version=2,
+            lock_time=0,
+            inputs_count=1,
+            outputs_count=1,
+            use_schnorr=True,
         )
 
         # precomputed tx weight is 768
@@ -253,7 +258,7 @@ class TestSignTxSchnorr(unittest.TestCase):
         ns = _get_schemas_for_coin(coin)
         keychain = Keychain(seed, coin.curve_name, ns)
         signer = bitcoinlike.Bitcoinlike(tx, keychain, coin, None)
-        
+
         run_signer(self, signer, messages)
 
 

@@ -257,8 +257,8 @@ static MP_DEFINE_CONST_FUN_OBJ_2(mod_trezorcrypto_secp256k1_multiply_obj,
 
 #if !BITCOIN_ONLY
 /// def sign_schnorr(
-///     secret_key: bytes,
-///     digest: bytes,
+///     secret_key: AnyBytes,
+///     digest: AnyBytes,
 /// ) -> bytes:
 ///     """
 ///     Uses secret key to produce the Schnorr signature (XEC/BCH variant) of the
@@ -293,7 +293,7 @@ static MP_DEFINE_CONST_FUN_OBJ_2(mod_trezorcrypto_secp256k1_sign_schnorr_obj,
                                  mod_trezorcrypto_secp256k1_sign_schnorr);
 
 
-/// def verify_schnorr(public_key: bytes, signature: bytes, digest: bytes) ->
+/// def verify_schnorr(public_key: AnyBytes, signature: AnyBytes, digest: AnyBytes) ->
 /// bool:
 ///     """
 ///     Uses public key to verify the Schnorr signature (XEC/BCH variant) of the

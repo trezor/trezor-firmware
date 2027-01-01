@@ -57,8 +57,8 @@ def multiply(secret_key: AnyBytes, public_key: AnyBytes) -> bytes:
 
 # upymod/modtrezorcrypto/modtrezorcrypto-secp256k1.h
 def sign_schnorr(
-    secret_key: bytes,
-    digest: bytes,
+    secret_key: AnyBytes,
+    digest: AnyBytes,
 ) -> bytes:
     """
     Uses secret key to produce the Schnorr signature (XEC/BCH variant) of the
@@ -67,7 +67,7 @@ def sign_schnorr(
 
 
 # upymod/modtrezorcrypto/modtrezorcrypto-secp256k1.h
-def verify_schnorr(public_key: bytes, signature: bytes, digest: bytes) ->
+def verify_schnorr(public_key: AnyBytes, signature: AnyBytes, digest: AnyBytes) ->
 bool:
     """
     Uses public key to verify the Schnorr signature (XEC/BCH variant) of the

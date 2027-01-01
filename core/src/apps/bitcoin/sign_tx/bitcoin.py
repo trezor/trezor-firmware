@@ -10,7 +10,13 @@ from trezor.wire import DataError, ProcessError
 from apps.common.writers import write_compact_size
 
 from .. import addresses, common, multisig, scripts, writers
-from ..common import ExternalInputType, SigHashType, ecdsa_sign, input_is_external, sign_schnorr
+from ..common import (
+    ExternalInputType,
+    SigHashType,
+    ecdsa_sign,
+    input_is_external,
+    sign_schnorr,
+)
 from ..ownership import verify_nonownership
 from ..verification import SignatureVerifier
 from . import helpers
@@ -651,7 +657,7 @@ class Bitcoin:
         )
 
         # Sign with eCash/Bcash Schnorr scheme if requested.
-        if self.tx_info.tx.use_schnorr :
+        if self.tx_info.tx.use_schnorr:
             signature = sign_schnorr(node, hash143_digest)
         else:
             signature = ecdsa_sign(node, hash143_digest)
