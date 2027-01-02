@@ -104,6 +104,8 @@ def _find_message_handler_module(msg_type: int) -> str:
             return "apps.extapp.load"
         if msg_type == MessageType.ExtAppMessage:
             return "apps.extapp.run"
+        if msg_type == MessageType.ExtAppGetEnvInfo:
+            return "apps.extapp.get_env_info"
 
     # misc
     if msg_type == MessageType.GetEntropy:

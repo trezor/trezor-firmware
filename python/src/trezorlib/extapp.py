@@ -17,13 +17,18 @@
 from __future__ import annotations
 
 from hashlib import sha256
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import construct as c
 from construct_classes import subcon
 
+from . import messages
 from .construct_helpers import Reserved, TupleAdapter
 from .firmware.sanity_struct import SanityCheckedStruct
+from .tools import workflow
+
+if TYPE_CHECKING:
+    from .client import Session
 
 
 class AppHeader(SanityCheckedStruct):
@@ -157,3 +162,8 @@ class AppImage(SanityCheckedStruct):
             raise ValueError("Calculated payload hash does not match header")
 
         return list(reversed(result))
+
+
+@workflow()
+def get_env_info(session: Session) -> messages.ExtAppEnvInfo:
+    return session.call(messages.ExtAppGetEnvInfo(), expect=messages.ExtAppEnvInfo)

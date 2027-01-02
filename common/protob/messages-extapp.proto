@@ -135,3 +135,39 @@ message ExtAppResponse {
     /// Data returned by the external application.
     required bytes data = 2;
 }
+
+/**
+ * Platform an external application binary is built for.
+ * Matches the target architecture in the app header.
+ */
+enum ExtAppAbiPlatform {
+    ARMV8M = 0;         // Trezor device
+    LINUX_X86_64 = 1;   // Linux emulator on x86_64
+    MACOS_AARCH64 = 2;  // macOS emulator on Apple silicon
+}
+
+/**
+ * Request: Ask for the environment external applications run in.
+ *
+ * @start
+ * @next ExtAppEnvInfo
+ */
+message ExtAppGetEnvInfo {}
+
+/**
+ * Response: Environment external applications run in.
+ * @end
+ */
+message ExtAppEnvInfo {
+    /// Platform of the app binaries the device runs
+    required ExtAppAbiPlatform abi_platform = 1;
+    /// ABI version of the app header the device accepts
+    required uint32 abi_version = 2;
+    /// SDK versions the device supports apps built with
+    repeated ExtAppSdkVersion sdk_versions = 3;
+
+    message ExtAppSdkVersion {
+        required uint32 major = 1;
+        required uint32 minor = 2;
+    }
+}

@@ -276,6 +276,7 @@ class Capability(IntEnum):
     TouchWakeup = 26
     Ethereum_EIP7702 = 28
     Miniscript = 29
+    ExtApps = 30
 
 
 class SdProtectOperationType(IntEnum):
@@ -408,6 +409,12 @@ class EthereumDataType(IntEnum):
     ADDRESS = 6
     ARRAY = 7
     STRUCT = 8
+
+
+class ExtAppAbiPlatform(IntEnum):
+    ARMV8M = 0
+    LINUX_X86_64 = 1
+    MACOS_AARCH64 = 2
 
 
 class MoneroNetworkType(IntEnum):
@@ -824,6 +831,8 @@ class MessageType(IntEnum):
     ExtAppDataChunkAck = 9207
     ExtAppMessage = 9208
     ExtAppResponse = 9209
+    ExtAppGetEnvInfo = 9210
+    ExtAppEnvInfo = 9211
 
 
 class BenchmarkListNames(protobuf.MessageType):
@@ -5967,6 +5976,47 @@ class ExtAppResponse(protobuf.MessageType):
     ) -> None:
         self.message_id = message_id
         self.data = data
+
+
+class ExtAppGetEnvInfo(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 9210
+
+
+class ExtAppEnvInfo(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = 9211
+    FIELDS = {
+        1: protobuf.Field("abi_platform", "ExtAppAbiPlatform", repeated=False, required=True),
+        2: protobuf.Field("abi_version", "uint32", repeated=False, required=True),
+        3: protobuf.Field("sdk_versions", "ExtAppSdkVersion", repeated=True, required=False, default=None),
+    }
+
+    def __init__(
+        self,
+        *,
+        abi_platform: ExtAppAbiPlatform,
+        abi_version: int,
+        sdk_versions: Sequence[ExtAppSdkVersion] | None = None,
+    ) -> None:
+        self.sdk_versions: Sequence[ExtAppSdkVersion] = sdk_versions if sdk_versions is not None else []
+        self.abi_platform = abi_platform
+        self.abi_version = abi_version
+
+
+class ExtAppSdkVersion(protobuf.MessageType):
+    MESSAGE_WIRE_TYPE = None
+    FIELDS = {
+        1: protobuf.Field("major", "uint32", repeated=False, required=True),
+        2: protobuf.Field("minor", "uint32", repeated=False, required=True),
+    }
+
+    def __init__(
+        self,
+        *,
+        major: int,
+        minor: int,
+    ) -> None:
+        self.major = major
+        self.minor = minor
 
 
 class MoneroTransactionSourceEntry(protobuf.MessageType):

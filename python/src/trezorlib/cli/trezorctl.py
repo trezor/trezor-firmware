@@ -48,6 +48,7 @@ from . import (
     device,
     ethereum,
     evolu,
+    extapp,
     fido,
     firmware,
     monero,
@@ -429,6 +430,7 @@ cli.add_command(crypto.cli)
 cli.add_command(device.cli)
 cli.add_command(ethereum.cli)
 cli.add_command(evolu.cli)
+cli.add_command(extapp.cli)
 cli.add_command(fido.cli)
 cli.add_command(monero.cli)
 cli.add_command(nostr.cli)

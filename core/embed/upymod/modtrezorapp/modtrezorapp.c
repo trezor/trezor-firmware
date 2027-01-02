@@ -34,7 +34,23 @@
 #include "modtrezorapp-image.h"
 #include "modtrezorapp-root.h"
 
+// Target architecture of the apps this firmware runs
+// - must match the target_arch check in */app_loader.c
+#if !defined(TREZOR_EMULATOR)
+#define TREZORAPP_ABI_PLATFORM APP_TARGET_ARCH_ARMV8M
+#elif defined(__APPLE__) && defined(__aarch64__)
+#define TREZORAPP_ABI_PLATFORM APP_TARGET_ARCH_MACOS_AARCH64
+#elif defined(__x86_64__)
+#define TREZORAPP_ABI_PLATFORM APP_TARGET_ARCH_X86_64
+#else
+#error "Unsupported emulator host for app loading"
+#endif
+
 /// package: trezorapp
+
+/// from trezor.enums import ExtAppAbiPlatform
+/// ABI_PLATFORM: ExtAppAbiPlatform  # platform of the apps this firmware runs
+/// ABI_VERSION: int  # app header ABI version this firmware accepts
 
 /// def create_image(header: AnyBytes, proof: AnyBytes) -> AppImage:
 ///     """
@@ -317,6 +333,8 @@ static const mp_rom_map_elem_t mod_module_trezorapp_globals_table[] = {
      MP_ROM_PTR(&mod_trezorapp_root_timestamp_obj)},
     {MP_ROM_QSTR(MP_QSTR_app_ring_from_header),
      MP_ROM_PTR(&mod_trezorapp_app_ring_from_header_obj)},
+    {MP_ROM_QSTR(MP_QSTR_ABI_PLATFORM), MP_ROM_INT(TREZORAPP_ABI_PLATFORM)},
+    {MP_ROM_QSTR(MP_QSTR_ABI_VERSION), MP_ROM_INT(APP_ABI_VERSION)},
 };
 static MP_DEFINE_CONST_DICT(mp_module_trezorapp_globals,
                             mod_module_trezorapp_globals_table);

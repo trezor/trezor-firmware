@@ -607,6 +607,10 @@ pub enum MessageType {
     MessageType_ExtAppMessage = 9208,
     // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_ExtAppResponse)
     MessageType_ExtAppResponse = 9209,
+    // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_ExtAppGetEnvInfo)
+    MessageType_ExtAppGetEnvInfo = 9210,
+    // @@protoc_insertion_point(enum_value:hw.trezor.messages.MessageType.MessageType_ExtAppEnvInfo)
+    MessageType_ExtAppEnvInfo = 9211,
 }
 
 impl ::protobuf::Enum for MessageType {
@@ -908,6 +912,8 @@ impl ::protobuf::Enum for MessageType {
             9207 => ::std::option::Option::Some(MessageType::MessageType_ExtAppDataChunkAck),
             9208 => ::std::option::Option::Some(MessageType::MessageType_ExtAppMessage),
             9209 => ::std::option::Option::Some(MessageType::MessageType_ExtAppResponse),
+            9210 => ::std::option::Option::Some(MessageType::MessageType_ExtAppGetEnvInfo),
+            9211 => ::std::option::Option::Some(MessageType::MessageType_ExtAppEnvInfo),
             _ => ::std::option::Option::None
         }
     }
@@ -1204,6 +1210,8 @@ impl ::protobuf::Enum for MessageType {
             "MessageType_ExtAppDataChunkAck" => ::std::option::Option::Some(MessageType::MessageType_ExtAppDataChunkAck),
             "MessageType_ExtAppMessage" => ::std::option::Option::Some(MessageType::MessageType_ExtAppMessage),
             "MessageType_ExtAppResponse" => ::std::option::Option::Some(MessageType::MessageType_ExtAppResponse),
+            "MessageType_ExtAppGetEnvInfo" => ::std::option::Option::Some(MessageType::MessageType_ExtAppGetEnvInfo),
+            "MessageType_ExtAppEnvInfo" => ::std::option::Option::Some(MessageType::MessageType_ExtAppEnvInfo),
             _ => ::std::option::Option::None
         }
     }
@@ -1499,6 +1507,8 @@ impl ::protobuf::Enum for MessageType {
         MessageType::MessageType_ExtAppDataChunkAck,
         MessageType::MessageType_ExtAppMessage,
         MessageType::MessageType_ExtAppResponse,
+        MessageType::MessageType_ExtAppGetEnvInfo,
+        MessageType::MessageType_ExtAppEnvInfo,
     ];
 }
 
@@ -1800,6 +1810,8 @@ impl ::protobuf::EnumFull for MessageType {
             MessageType::MessageType_ExtAppDataChunkAck => 287,
             MessageType::MessageType_ExtAppMessage => 288,
             MessageType::MessageType_ExtAppResponse => 289,
+            MessageType::MessageType_ExtAppGetEnvInfo => 290,
+            MessageType::MessageType_ExtAppEnvInfo => 291,
         };
         Self::enum_descriptor().value_by_index(index)
     }
@@ -1818,7 +1830,7 @@ impl MessageType {
 }
 
 static file_descriptor_proto_data: &'static [u8] = b"\
-    \n\x0emessages.proto\x12\x12hw.trezor.messages\x1a\roptions.proto*\xf3g\
+    \n\x0emessages.proto\x12\x12hw.trezor.messages\x1a\roptions.proto*\xc2h\
     \n\x0bMessageType\x12(\n\x16MessageType_Initialize\x10\0\x1a\x0c\xb0\xb5\
     \x18\x01\x80\xa6\x1d\x01\x90\xb5\x18\x01\x12\x1e\n\x10MessageType_Ping\
     \x10\x01\x1a\x08\x80\xa6\x1d\x01\x90\xb5\x18\x01\x12%\n\x13MessageType_S\
@@ -2153,7 +2165,9 @@ static file_descriptor_proto_data: &'static [u8] = b"\
     \x1a\x04\x98\xb5\x18\x01\x12)\n\x1eMessageType_ExtAppDataChunkAck\x10\
     \xf7G\x1a\x04\x90\xb5\x18\x01\x12$\n\x19MessageType_ExtAppMessage\x10\
     \xf8G\x1a\x04\x90\xb5\x18\x01\x12%\n\x1aMessageType_ExtAppResponse\x10\
-    \xf9G\x1a\x04\x98\xb5\x18\x01\x1a\x08\xc8\xf3\x18\x01\xd0\xf3\x18\x01\"\
+    \xf9G\x1a\x04\x98\xb5\x18\x01\x12'\n\x1cMessageType_ExtAppGetEnvInfo\x10\
+    \xfaG\x1a\x04\x90\xb5\x18\x01\x12$\n\x19MessageType_ExtAppEnvInfo\x10\
+    \xfbG\x1a\x04\x98\xb5\x18\x01\x1a\x08\xc8\xf3\x18\x01\xd0\xf3\x18\x01\"\
     \x04\x08Z\x10\\\"\x04\x08M\x10N\"\x04\x08G\x10J\"\x06\x08\xd9\x03\x10\
     \xda\x03\"\x04\x08C\x10F\"\x04\x08K\x10L\"\x04\x08r\x10z\"\x05\x08{\x10\
     \x95\x01\"\x06\x08\x96\x01\x10\x9b\x01\"\x06\x08\xdb\x01\x10\xdb\x01\"\
