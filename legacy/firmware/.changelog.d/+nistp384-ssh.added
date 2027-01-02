@@ -1,0 +1,1 @@
+Add SSH signing with the P-384 curve (ecdsa-sha2-nistp384).

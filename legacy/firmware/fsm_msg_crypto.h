@@ -17,6 +17,8 @@
  * along with this library.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <stdio.h>
+
 void fsm_msgCipherKeyValue(const CipherKeyValue *msg) {
   CHECK_INITIALIZED
 
@@ -77,6 +79,105 @@ void fsm_msgCipherKeyValue(const CipherKeyValue *msg) {
   layoutHome();
 }
 
+#include "ssh_login.h"
+#include "ssh_sig.h"
+#include "ssh_cert.h"
+
+// Scope this profile to unambiguous ASCII identities that fit the display.
+// The host is a local key label. The device does not authenticate a server.
+static bool ssh_label_valid(const char *s) {
+  return *s && strspn(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                         "0123456789._-") == strlen(s);
+}
+
+// Dispatch between export, SSH login, SSHSIG, and CA certificate
+// signing. A payload starting with "SSHSIG" goes only to the SSHSIG
+// parser. A certificate payload goes only to the cert parser. Anything
+// else goes only to the login parser. *claimed is set for login, *sig
+// for SSHSIG, *cert and *is_cert for CA signing.
+static bool ssh_request_prompt(const SignIdentity *msg, SshView *claimed,
+                               SshSig *sig, SshCert *cert, bool *is_cert) {
+  const IdentityType *id = &msg->identity;
+  *claimed = (SshView){NULL, 0};
+  *sig = (SshSig){SSH_SIG_GIT, {NULL, 0}};
+  *is_cert = false;
+  bool export_only = msg->challenge_hidden.size == 0;
+  bool is_sig = !export_only && msg->challenge_hidden.size >= 6 &&
+                memcmp(msg->challenge_hidden.bytes, "SSHSIG", 6) == 0;
+  if (!id->has_proto || strcmp(id->proto, "ssh") != 0 ||
+      !id->has_host || !ssh_label_valid(id->host) ||
+      !id->has_user || !ssh_label_valid(id->user) ||
+      (id->has_path && id->path[0])) return false;
+  const char *port = id->has_port ? id->port : "";
+  if (strlen(port) > 5 || strspn(port, "0123456789") != strlen(port))
+    return false;
+  char account[sizeof(id->user) + sizeof(id->host) + 8], index[20],
+      label[24], keyid[257];
+  const char *heading, *detail_line = NULL;
+  if (is_sig) {
+    if (!ssh_sig_parse(msg->challenge_hidden.bytes,
+                       msg->challenge_hidden.size, sig) ||
+        !ssh_sig_label(sig, label, sizeof(label))) return false;
+    // The host label is a cross-check only. The device derives the label
+    // from the parsed digest. A non-empty mismatch rejects the request.
+    if (msg->has_challenge_visual && msg->challenge_visual[0] &&
+        strcmp(msg->challenge_visual, label) != 0) return false;
+    heading = sig->kind == SSH_SIG_GIT ? _("Sign Git data?")
+                                       : _("Sign message?");
+    detail_line = label;
+  } else if (!export_only && ssh_cert_parse(msg->challenge_hidden.bytes,
+                                            msg->challenge_hidden.size,
+                                            cert)) {
+    *is_cert = true;
+    if (cert->key_id.n >= sizeof(keyid))
+      return false;
+    memcpy(keyid, cert->key_id.p, cert->key_id.n);
+    keyid[cert->key_id.n] = 0;
+    if (oledStringWidth(keyid, FONT_STANDARD) > OLED_WIDTH)
+      return false;
+    heading = _("Sign certificate?");
+    detail_line = keyid;
+  } else if (!export_only) {
+    if (!ssh_login_parse(msg->challenge_hidden.bytes,
+                         msg->challenge_hidden.size, id->user,
+                         msg->ecdsa_curve_name, claimed)) return false;
+    heading = _("Sign SSH login?");
+    if (id->index) {
+      snprintf(index, sizeof(index), "Index %lu", (unsigned long)id->index);
+      detail_line = index;
+    }
+  } else {
+    heading = _("Export SSH key?");
+  }
+  snprintf(account, sizeof(account), "%s@%s%s%s", id->user, id->host,
+           *port ? ":" : "", port);
+  if (oledStringWidth(account, FONT_STANDARD) > OLED_WIDTH) return false;
+  layoutDialogSwipe(NULL, _("Cancel"), export_only ? _("Export") : _("Sign"),
+                    NULL, heading, msg->ecdsa_curve_name, NULL, account,
+                    detail_line, NULL);
+  return true;
+}
+
+// Reuse the response for an export-only call. Never sign a request naming
+// another key, even if the SSH algorithm and account both match.
+static bool ssh_login_key_matches(const uint8_t *seed, const uint8_t *hash,
+                                  const char *curve, hybrid_workspace *ws,
+                                  SignedIdentity *resp, SshView claimed) {
+  size_t used = 0;
+  uint8_t *pk = resp->public_key.bytes;
+  uint8_t *sig = resp->signature.bytes;
+  int rc;
+  if (ws) {
+    rc = mldsa87_p384_ssh_sign(ws, seed, 64, hash, NULL, 0, pk, sig, &used);
+  } else if (strcmp(curve, "nistp384") == 0) {
+    rc = p384_ssh_sign(seed, 64, hash, NULL, 0, pk, sig, &used);
+  } else {
+    return false;
+  }
+  return rc == 0 && used == 0 && claimed.n <= sizeof(resp->public_key.bytes) &&
+         memcmp(claimed.p, pk, claimed.n) == 0;
+}
+
 void fsm_msgSignIdentity(const SignIdentity *msg) {
   RESP_INIT(SignedIdentity);
 
@@ -84,8 +185,20 @@ void fsm_msgSignIdentity(const SignIdentity *msg) {
 
   CHECK_PIN
 
-  layoutSignIdentity(&(msg->identity),
-                     msg->has_challenge_visual ? msg->challenge_visual : 0);
+  SshView claimed = {NULL, 0};
+  SshSig sshsig = {SSH_SIG_GIT, {NULL, 0}};
+  SshCert sshcert = {0};
+  bool is_cert = false;
+  if (msg->has_ecdsa_curve_name && ssh_login_algorithm(msg->ecdsa_curve_name)) {
+    if (!ssh_request_prompt(msg, &claimed, &sshsig, &sshcert, &is_cert)) {
+      fsm_sendFailure(FailureType_Failure_DataError, _("Invalid SSH request"));
+      layoutHome();
+      return;
+    }
+  } else {
+    layoutSignIdentity(&(msg->identity),
+                       msg->has_challenge_visual ? msg->challenge_visual : 0);
+  }
   if (!protectButton(ButtonRequestType_ButtonRequest_ProtectCall, false)) {
     fsm_sendFailure(FailureType_Failure_ActionCancelled, NULL);
     layoutHome();
@@ -95,6 +208,112 @@ void fsm_msgSignIdentity(const SignIdentity *msg) {
   uint8_t hash[32];
   if (cryptoIdentityFingerprint(&(msg->identity), hash) == 0) {
     fsm_sendFailure(FailureType_Failure_DataError, _("Invalid identity"));
+    layoutHome();
+    return;
+  }
+
+  // ML-DSA-87 + P-384 composite (ssh-mldsa87-p384). Derive directly
+  // from the seed and identity hash, SSH only. Empty challenge exports
+  // the public key only. The workspace is static: it does not fit on
+  // the stack.
+  if (msg->has_ecdsa_curve_name &&
+      strcmp(msg->ecdsa_curve_name, "mldsa87-p384") == 0) {
+    if (!(msg->identity.has_proto && strcmp(msg->identity.proto, "ssh") == 0)) {
+      fsm_sendFailure(FailureType_Failure_DataError,
+                      _("ML-DSA-87/P-384 is only supported for SSH"));
+      layoutHome();
+      return;
+    }
+    const uint8_t *seed = config_getSeed();
+    if (!seed) {
+      layoutHome();
+      return;
+    }
+    static hybrid_workspace ws;
+    size_t siglen = 0;
+    if (claimed.n && !ssh_login_key_matches(seed, hash, msg->ecdsa_curve_name,
+                                            &ws, resp, claimed)) {
+      fsm_sendFailure(FailureType_Failure_DataError, _("SSH key mismatch"));
+      layoutHome();
+      return;
+    }
+    if (is_cert) {
+      // Derive this device's public key, then require the certificate
+      // to name it as its signing CA.
+      SshView none = {NULL, 0};
+      if (!ssh_login_key_matches(seed, hash, msg->ecdsa_curve_name, &ws, resp,
+                                 none) ||
+          sizeof(resp->public_key.bytes) != sshcert.signature_key.n ||
+          memcmp(resp->public_key.bytes, sshcert.signature_key.p,
+                 sshcert.signature_key.n) != 0) {
+        fsm_sendFailure(FailureType_Failure_DataError, _("CA key mismatch"));
+        layoutHome();
+        return;
+      }
+    }
+    layoutProgressSwipe(claimed.n || sshsig.digest.n || is_cert
+                            ? _("Signing")
+                            : _("Exporting"),
+                        0);
+    // Sign directly into the response: separate public key / signature
+    // buffers would overflow the device RAM.
+    if (mldsa87_p384_ssh_sign(&ws, seed, 64, hash, msg->challenge_hidden.bytes,
+                              msg->challenge_hidden.size,
+                              resp->public_key.bytes, resp->signature.bytes,
+                              &siglen) != 0) {
+      fsm_sendFailure(FailureType_Failure_ProcessError,
+                      _("Error signing identity"));
+      layoutHome();
+      return;
+    }
+    resp->has_address = false;
+    resp->public_key.size = sizeof(resp->public_key.bytes);
+    resp->signature.size = siglen;
+    msg_write(MessageType_MessageType_SignedIdentity, resp);
+    layoutHome();
+    return;
+  }
+
+  // P-384 has no HDNode/BIP32 path (48-byte keys). Derive directly
+  // from the seed and identity hash, SSH only.
+  if (msg->has_ecdsa_curve_name &&
+      strcmp(msg->ecdsa_curve_name, "nistp384") == 0) {
+    if (!(msg->identity.has_proto && strcmp(msg->identity.proto, "ssh") == 0)) {
+      fsm_sendFailure(FailureType_Failure_DataError,
+                      _("P-384 is only supported for SSH"));
+      layoutHome();
+      return;
+    }
+    const uint8_t *seed = config_getSeed();
+    if (!seed) {
+      layoutHome();
+      return;
+    }
+    if (claimed.n && !ssh_login_key_matches(seed, hash, msg->ecdsa_curve_name,
+                                            NULL, resp, claimed)) {
+      fsm_sendFailure(FailureType_Failure_DataError, _("SSH key mismatch"));
+      layoutHome();
+      return;
+    }
+    layoutProgressSwipe(claimed.n || sshsig.digest.n ? _("Signing")
+                                                  : _("Exporting"),
+                        0);
+    uint8_t pub[97];
+    uint8_t sig[96];
+    size_t siglen = 0;
+    if (p384_ssh_sign(seed, 64, hash, msg->challenge_hidden.bytes,
+                      msg->challenge_hidden.size, pub, sig, &siglen) != 0) {
+      fsm_sendFailure(FailureType_Failure_ProcessError,
+                      _("Error signing identity"));
+      layoutHome();
+      return;
+    }
+    resp->has_address = false;
+    memcpy(resp->public_key.bytes, pub, sizeof(pub));
+    resp->public_key.size = sizeof(pub);
+    memcpy(resp->signature.bytes, sig, siglen);
+    resp->signature.size = siglen;
+    msg_write(MessageType_MessageType_SignedIdentity, resp);
     layoutHome();
     return;
   }
