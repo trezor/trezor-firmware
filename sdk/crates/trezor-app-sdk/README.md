@@ -41,7 +41,7 @@ heap-size = 32768
 app-ring = 2
 slip44 = 1
 curves = ["secp256k1"]
-paths = ["m/44'/1'/account'/change/address_index/**"]
+paths = ["m/44'/1'/account'/change/address_index"]
 
 [dependencies]
 trezor-app-sdk = "0.9"

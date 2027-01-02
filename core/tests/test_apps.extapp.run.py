@@ -5,6 +5,7 @@ import ustruct
 from trezor.wire.errors import AppError, DataError
 
 if utils.USE_APP_LOADING:
+    from apps.common.paths import PathSchema
     from apps.extapp import run
 
 _HANDLE = 7
@@ -137,6 +138,75 @@ class TestStartApp(unittest.TestCase):
         with self.assertRaises(DataError):
             self.start(FakeRequest(instance_id=_INSTANCE_ID + 1))
         self.assertFalse(self.image.running)
+
+    def test_starts_with_allowed_paths(self):
+        self.image = FakeImage(paths=["m/44'/195'/account'/0/address_index"])
+        session = self.start()
+        self.assertEqual(len(session.schemas), 1)
+
+    def test_forbidden_path_not_started(self):
+        self.image = FakeImage(
+            paths=["m/44'/195'/account'/0/0", "m/44'/195'/account'/**"]
+        )
+        with self.assertRaises(DataError):
+            self.start()
+        self.assertFalse(self.image.running)
+        self.assertEqual(self.cleanups, 1)
+
+    def test_invalid_path_not_started(self):
+        self.image = FakeImage(paths=["44'/195'/0'"])
+        with self.assertRaises(DataError):
+            self.start()
+        self.assertFalse(self.image.running)
+
+
+@unittest.skipUnless(utils.USE_APP_LOADING, "built without app loading")
+class TestCheckSchema(unittest.TestCase):
+    def check(self, pattern):
+        run._check_schema(PathSchema.parse(pattern, 1))
+
+    def test_allowed(self):
+        for pattern in (
+            "m/44'/195'/account'/change/address_index",
+            "m/44'/coin_type'/0'",
+            "m/44'/[1,60]'/[0-9]'/0/0",
+            # 10 values in each of the first two, an account range in the third
+            "m/[0,1,2,3,4,5,6,7,8,9]'/0-9'/0-100'",
+            "m/1'/2'/3'/0-1000000",
+        ):
+            self.check(pattern)
+
+    def test_too_short(self):
+        for pattern in ("m/44'", "m/44'/195'"):
+            with self.assertRaises(ValueError):
+                self.check(pattern)
+
+    def test_trailing_wildcard(self):
+        for pattern in (
+            "m/44'/195'/0'/*",
+            "m/44'/195'/0'/*'",
+            "m/44'/195'/0'/**",
+            "m/44'/195'/**",
+        ):
+            with self.assertRaises(ValueError):
+                self.check(pattern)
+
+    def test_not_hardened(self):
+        for pattern in ("m/44/195'/0'", "m/44'/195/0'", "m/44'/195'/0"):
+            with self.assertRaises(ValueError):
+                self.check(pattern)
+
+    def test_too_broad(self):
+        for pattern in (
+            "m/0-10'/195'/0'",
+            "m/44'/[0,1,2,3,4,5,6,7,8,9,10]'/0'",
+            "m/44'/0-2147483647'/0'",
+            "m/44'/195'/0-101'",
+            # an inverted range allows no values
+            "m/44'/9-0'/0'",
+        ):
+            with self.assertRaises(ValueError):
+                self.check(pattern)
 
 
 if __name__ == "__main__":
