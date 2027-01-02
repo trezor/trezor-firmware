@@ -5,13 +5,13 @@ CipherKeyValue.iv                       max_size:16
 
 CipheredKeyValue.value                  max_size:1024
 
-SignIdentity.challenge_hidden           max_size:512
+SignIdentity.challenge_hidden           max_size:4096
 SignIdentity.challenge_visual           max_size:256
 SignIdentity.ecdsa_curve_name           max_size:32
 
 SignedIdentity.address                  max_size:130
-SignedIdentity.public_key               max_size:33
-SignedIdentity.signature                max_size:65
+SignedIdentity.public_key               max_size:2717
+SignedIdentity.signature                max_size:4757
 
 IdentityType.proto                      max_size:9
 IdentityType.user                       max_size:64

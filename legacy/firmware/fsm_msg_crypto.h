@@ -99,6 +99,100 @@ void fsm_msgSignIdentity(const SignIdentity *msg) {
     return;
   }
 
+  // ML-DSA-87 + P-384 composite (ssh-mldsa87-p384). Derive directly
+  // from the seed and identity hash, SSH only. Empty challenge exports
+  // the public key only. The workspace is static: it does not fit on
+  // the stack.
+  if (msg->has_ecdsa_curve_name &&
+      strcmp(msg->ecdsa_curve_name, "mldsa87-p384") == 0) {
+    if (!(msg->identity.has_proto && strcmp(msg->identity.proto, "ssh") == 0)) {
+      fsm_sendFailure(FailureType_Failure_DataError,
+                      _("ML-DSA-87/P-384 is only supported for SSH"));
+      layoutHome();
+      return;
+    }
+    const uint8_t *seed = config_getSeed();
+    if (!seed) {
+      layoutHome();
+      return;
+    }
+    static hybrid_workspace ws;
+    size_t siglen = 0;
+    layoutProgressSwipe(_("Signing"), 0);
+    // Sign directly into the response: separate public key / signature
+    // buffers would overflow the device RAM.
+    if (mldsa87_p384_ssh_sign(&ws, seed, 64, hash, msg->challenge_hidden.bytes,
+                              msg->challenge_hidden.size,
+                              resp->public_key.bytes, resp->signature.bytes,
+                              &siglen) != 0) {
+      fsm_sendFailure(FailureType_Failure_ProcessError,
+                      _("Error signing identity"));
+      layoutHome();
+      return;
+    }
+    resp->has_address = false;
+    resp->public_key.size = sizeof(resp->public_key.bytes);
+    resp->signature.size = siglen;
+    msg_write(MessageType_MessageType_SignedIdentity, resp);
+    layoutHome();
+    return;
+  }
+
+  // P-384 and P-521 have no HDNode/BIP32 path (48/66-byte keys).
+  // Derive directly from the seed and identity hash, SSH only.
+  if (msg->has_ecdsa_curve_name &&
+      (strcmp(msg->ecdsa_curve_name, "nistp384") == 0 ||
+       strcmp(msg->ecdsa_curve_name, "nistp521") == 0)) {
+    if (!(msg->identity.has_proto && strcmp(msg->identity.proto, "ssh") == 0)) {
+      fsm_sendFailure(FailureType_Failure_DataError,
+                      _("P-384/P-521 is only supported for SSH"));
+      layoutHome();
+      return;
+    }
+    const uint8_t *seed = config_getSeed();
+    if (!seed) {
+      layoutHome();
+      return;
+    }
+    layoutProgressSwipe(_("Signing"), 0);
+    if (strcmp(msg->ecdsa_curve_name, "nistp384") == 0) {
+      uint8_t pub[97];
+      uint8_t sig[96];
+      size_t siglen = 0;
+      if (p384_ssh_sign(seed, 64, hash, msg->challenge_hidden.bytes,
+                        msg->challenge_hidden.size, pub, sig, &siglen) != 0) {
+        fsm_sendFailure(FailureType_Failure_ProcessError,
+                        _("Error signing identity"));
+        layoutHome();
+        return;
+      }
+      resp->has_address = false;
+      memcpy(resp->public_key.bytes, pub, sizeof(pub));
+      resp->public_key.size = sizeof(pub);
+      memcpy(resp->signature.bytes, sig, siglen);
+      resp->signature.size = siglen;
+    } else {
+      uint8_t pub[133];
+      uint8_t sig[132];
+      size_t siglen = 0;
+      if (p521_ssh_sign(seed, 64, hash, msg->challenge_hidden.bytes,
+                        msg->challenge_hidden.size, pub, sig, &siglen) != 0) {
+        fsm_sendFailure(FailureType_Failure_ProcessError,
+                        _("Error signing identity"));
+        layoutHome();
+        return;
+      }
+      resp->has_address = false;
+      memcpy(resp->public_key.bytes, pub, sizeof(pub));
+      resp->public_key.size = sizeof(pub);
+      memcpy(resp->signature.bytes, sig, siglen);
+      resp->signature.size = siglen;
+    }
+    msg_write(MessageType_MessageType_SignedIdentity, resp);
+    layoutHome();
+    return;
+  }
+
   uint32_t address_n[5];
   address_n[0] = PATH_HARDENED | 13;
   address_n[1] = PATH_HARDENED | hash[0] | (hash[1] << 8) | (hash[2] << 16) |
