@@ -7282,7 +7282,11 @@ START_TEST(test_slip39_word_index) {
                  {"satoshi", true, 781},
                  {"member", true, 573},
                  // 9999 value is never checked since the word is not in list
-                 {"fakeword", false, 9999}};
+                 {"fakeword", false, 9999},
+                 {"acad", false, 9999},
+                 {"", false, 9999},
+                 {"zer", false, 9999},
+                 {"academicx", false, 9999}};
   for (size_t i = 0; i < (sizeof(vectors) / sizeof(*vectors)); i++) {
     bool result = word_index(&index, vectors[i].word, strlen(vectors[i].word));
     ck_assert_int_eq(result, vectors[i].expected_result);
@@ -7290,6 +7294,9 @@ START_TEST(test_slip39_word_index) {
       ck_assert_uint_eq(index, vectors[i].expected_index);
     }
   }
+  ck_assert_int_eq(word_index(NULL, "academic", 8), false);
+  ck_assert_int_eq(word_index(&index, NULL, 8), false);
+  ck_assert_int_eq(word_index(&index, "academic\0x", 10), false);
 }
 END_TEST
 
@@ -7464,6 +7471,25 @@ START_TEST(test_shamir) {
       ck_assert_mem_eq(result, vectors[i].result, vectors[i].len);
     }
   }
+
+  uint8_t zero_result[SHAMIR_MAX_LEN] = {0};
+  uint8_t dummy_indices[1] = {1};
+  const uint8_t *dummy_values[1] = {zero_result};
+  ck_assert_int_eq(
+      shamir_interpolate(zero_result, 0, dummy_indices, dummy_values, 0, 32),
+      false);
+  ck_assert_int_eq(
+      shamir_interpolate(zero_result, 1, dummy_indices, NULL, 1, 32), false);
+  ck_assert_int_eq(
+      shamir_interpolate(zero_result, 1, NULL, dummy_values, 1, 32), false);
+  ck_assert_int_eq(
+      shamir_interpolate(NULL, 1, dummy_indices, dummy_values, 1, 32), false);
+  ck_assert_int_eq(
+      shamir_interpolate(zero_result, 1, dummy_indices, dummy_values, 1, 0),
+      false);
+  ck_assert_int_eq(shamir_interpolate(zero_result, 1, dummy_indices,
+                                      dummy_values, 1, SHAMIR_MAX_LEN + 1),
+                   false);
 }
 END_TEST
 
