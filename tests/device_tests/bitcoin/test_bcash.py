@@ -218,6 +218,108 @@ def test_send_bch_oldaddr(session: Session):
     )
 
 
+def _send_bch_to_address(session: Session, address: str, coin_name: str = "Bcash"):
+    slip44 = {"Bcash": 145, "Ecash": 899}[coin_name]
+    inp1 = messages.TxInputType(
+        address_n=parse_path(f"m/44h/{slip44}h/0h/0/0"),
+        # bitcoincash:qr08q88p9etk89wgv05nwlrkm4l0urz4cyl36hh9sv
+        amount=1_995_344,
+        prev_hash=TXHASH_bc37c2,
+        prev_index=0,
+        script_type=messages.InputScriptType.SPENDADDRESS,
+    )
+    out1 = messages.TxOutputType(
+        address=address,
+        amount=1_994_000,
+        script_type=messages.OutputScriptType.PAYTOADDRESS,
+    )
+    _, serialized_tx = btc.sign_tx(
+        session, coin_name, [inp1], [out1], prev_txes=TX_API
+    )
+    return serialized_tx
+
+
+# NOTE: core is covered by unit tests in core/tests/test_apps.bitcoin.address.py
+@pytest.mark.models("legacy")
+@pytest.mark.parametrize(
+    "address, script_pubkey",
+    (
+        pytest.param(
+            "bitcoincash:p0df6q3q2jvd4ye97fz234enm3004zrjvldvjffdjjtwgk37pmusufhw4dt5l",
+            "aa20da9d02205498da9325f244a8d733dc5efa887267dac9252d9496e45a3e0ef90e87",
+            id="p2sh32",
+        ),
+        pytest.param(
+            "bitcoincash:r0df6q3q2jvd4ye97fz234enm3004zrjvldvjffdjjtwgk37pmusumyj552d5",
+            "aa20da9d02205498da9325f244a8d733dc5efa887267dac9252d9496e45a3e0ef90e87",
+            id="p2sh32_tokens",
+        ),
+        pytest.param(
+            "bitcoincash:zq6wnnkrz7ykaqvxrx4hmjvayvzjzml54urudyn9ex",
+            "76a91434e9cec317896e818619ab7dc99d2305216ff4af88ac",
+            id="p2pkh_tokens",
+        ),
+        pytest.param(
+            "bitcoincash:rq6wnnkrz7ykaqvxrx4hmjvayvzjzml54u5est5xzm",
+            "a91434e9cec317896e818619ab7dc99d2305216ff4af87",
+            id="p2sh_tokens",
+        ),
+    ),
+)
+def test_send_bch_address_types(session: Session, address: str, script_pubkey: str):
+    serialized_tx = _send_bch_to_address(session, address)
+    script = bytes.fromhex(script_pubkey)
+    # single output at the end: amount, script length, script, lock_time
+    expected = (1_994_000).to_bytes(8, "little") + bytes([len(script)]) + script
+    assert serialized_tx.endswith(b"\x01" + expected + bytes(4))
+
+
+@pytest.mark.models("legacy")
+@pytest.mark.parametrize(
+    "coin_name, address",
+    (
+        pytest.param(
+            "Bcash",
+            "bitcoincash:q0df6q3q2jvd4ye97fz234enm3004zrjvldvjffdjjtwgk37pmusuq2qp4lvw",
+            id="p2pkh_32_bytes",
+        ),
+        pytest.param(
+            "Bcash",
+            "bitcoincash:yq6wnnkrz7ykaqvxrx4hmjvayvzjzml54u2z30p036",
+            id="unknown_type",
+        ),
+        pytest.param(
+            "Bcash",
+            "bitcoincash:p0df6q3q2jvd4ye97fz234enm3004zrjvldvjffdjjtwgk37pmuszwu6ceqj",
+            id="p2sh32_31_bytes",
+        ),
+        pytest.param(
+            "Bcash",
+            "bitcoincash:p0df6q3q2jvd4ye97fz234enm3004zrjvldvjffdjjtwgk37pmusuqq9pj63zes",
+            id="p2sh32_33_bytes",
+        ),
+        pytest.param(
+            "Ecash",
+            "ecash:p0df6q3q2jvd4ye97fz234enm3004zrjvldvjffdjjtwgk37pmusun2f79vv4",
+            id="ecash_p2sh32",
+        ),
+        pytest.param(
+            "Ecash",
+            "ecash:zq6wnnkrz7ykaqvxrx4hmjvayvzjzml54u63e0gll3",
+            id="ecash_p2pkh_tokens",
+        ),
+        pytest.param(
+            "Ecash",
+            "ecash:rq6wnnkrz7ykaqvxrx4hmjvayvzjzml54ud5yq0uyv",
+            id="ecash_p2sh_tokens",
+        ),
+    ),
+)
+def test_send_bch_address_types_refused(session: Session, coin_name: str, address: str):
+    with pytest.raises(TrezorFailure, match="Failed to compile output"):
+        _send_bch_to_address(session, address, coin_name)
+
+
 def test_attack_change_input(session: Session):
     # NOTE: fake input tx used
 
