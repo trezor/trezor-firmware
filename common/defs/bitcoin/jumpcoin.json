@@ -42,5 +42,12 @@
   "cooldown": 100,
   "positive_taproot": false,
   "timestamp": true,
-  "extra_fields": false
+  "extra_fields": false,
+  "decimals": 8,
+  "negative_fee": false,
+  "taproot": false,
+  "extra_data": false,
+  "overwintered": false,
+  "xpub_magic_multisig_segwit_p2sh": null,
+  "xpub_magic_multisig_segwit_native": null
 }

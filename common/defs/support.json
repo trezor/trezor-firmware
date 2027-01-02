@@ -88,7 +88,8 @@
       "eth:tSEP:11155111": "1.11.3",
       "misc:MAID": "1.7.2",
       "misc:USDT": "1.7.2",
-      "misc:XLM": "1.7.1"
+      "misc:XLM": "1.7.1",
+      "bitcoin:JUMP": "1.14.0"
     },
     "unsupported": {
       "bitcoin:PART": "incompatible fork",
@@ -196,7 +197,8 @@
       "misc:XRP": "2.6.1",
       "misc:tADA": "2.6.1",
       "misc:tXRP": "2.6.1",
-      "misc:TRX": "2.10.1"
+      "misc:TRX": "2.10.1",
+      "bitcoin:JUMP": "2.13.2"
     },
     "unsupported": {
       "bitcoin:BTG": "not for T2B1 (#2793)",
@@ -313,7 +315,8 @@
       "misc:XRP": "2.0.8",
       "misc:tADA": "2.0.8",
       "misc:tXRP": "2.0.8",
-      "misc:TRX": "2.10.1"
+      "misc:TRX": "2.10.1",
+      "bitcoin:JUMP": "2.13.2"
     },
     "unsupported": {
       "bitcoin:PART": "incompatible fork",
@@ -520,7 +523,8 @@
       "misc:XRP": "2.6.1",
       "misc:tADA": "2.6.1",
       "misc:tXRP": "2.6.1",
-      "misc:TRX": "2.10.1"
+      "misc:TRX": "2.10.1",
+      "bitcoin:JUMP": "2.13.2"
     },
     "unsupported": {
       "bitcoin:BTG": "not for T3T1 (#2793)",
@@ -647,7 +651,6 @@
       "eth:tHOL:17000": "Deprecated testnet"
     }
   },
-
   "D001": {
     "supported": {
       "bitcoin:ACM": "2.6.1",
@@ -756,7 +759,6 @@
       "eth:tHOL:17000": "Deprecated testnet"
     }
   },
-
   "D002": {
     "supported": {
       "bitcoin:ACM": "2.6.1",
