@@ -23,6 +23,9 @@
 
 #include "trezor-crypto/ecdsa.h"
 #include "trezor-crypto/secp256k1.h"
+#if !BITCOIN_ONLY
+#include "trezor-crypto/ecash_schnorr.h"
+#endif
 
 /// package: trezorcrypto.secp256k1
 
@@ -252,6 +255,79 @@ static mp_obj_t mod_trezorcrypto_secp256k1_multiply(mp_obj_t secret_key,
 static MP_DEFINE_CONST_FUN_OBJ_2(mod_trezorcrypto_secp256k1_multiply_obj,
                                  mod_trezorcrypto_secp256k1_multiply);
 
+#if !BITCOIN_ONLY
+/// def sign_schnorr(
+///     secret_key: AnyBytes,
+///     digest: AnyBytes,
+/// ) -> bytes:
+///     """
+///     Uses secret key to produce the Schnorr signature (XEC/BCH variant) of the
+///     digest.
+///     """
+static mp_obj_t mod_trezorcrypto_secp256k1_sign_schnorr(mp_obj_t secret_key,
+                                                        mp_obj_t digest) {
+  mp_buffer_info_t sk = {0};
+  mp_buffer_info_t dig = {0};
+  mp_get_buffer_raise(secret_key, &sk, MP_BUFFER_READ);
+  mp_get_buffer_raise(digest, &dig, MP_BUFFER_READ);
+
+  if (sk.len != 32) {
+    mp_raise_ValueError(MP_ERROR_TEXT("Invalid length of secret key"));
+  }
+  if (dig.len != 32) {
+    mp_raise_ValueError(MP_ERROR_TEXT("Invalid length of digest"));
+  }
+
+  vstr_t sig = {0};
+  vstr_init_len(&sig, SCHNORR_SIG_LENGTH);
+
+  if (0 != schnorr_sign_digest(&secp256k1, (const uint8_t *)sk.buf,
+                               (const uint8_t *)dig.buf, (uint8_t *)sig.buf)) {
+    vstr_clear(&sig);
+    mp_raise_ValueError(MP_ERROR_TEXT("Schnorr signing failed"));
+  }
+
+  return mp_obj_new_bytes_from_vstr(&sig);
+}
+static MP_DEFINE_CONST_FUN_OBJ_2(mod_trezorcrypto_secp256k1_sign_schnorr_obj,
+                                 mod_trezorcrypto_secp256k1_sign_schnorr);
+
+
+/// def verify_schnorr(public_key: AnyBytes, signature: AnyBytes, digest: AnyBytes) ->
+/// bool:
+///     """
+///     Uses public key to verify the Schnorr signature (XEC/BCH variant) of the
+///     digest.
+///     Returns True on success.
+///     """
+static mp_obj_t mod_trezorcrypto_secp256k1_verify_schnorr(mp_obj_t public_key,
+                                                          mp_obj_t signature,
+                                                          mp_obj_t digest) {
+  mp_buffer_info_t pk = {0}, sig = {0}, dig = {0};
+  mp_get_buffer_raise(public_key, &pk, MP_BUFFER_READ);
+  mp_get_buffer_raise(signature, &sig, MP_BUFFER_READ);
+  mp_get_buffer_raise(digest, &dig, MP_BUFFER_READ);
+
+  if (pk.len != 33 && pk.len != 65) {
+    return mp_const_false;
+  }
+  if (sig.len != SCHNORR_SIG_LENGTH) {
+    return mp_const_false;
+  }
+  if (dig.len != 32) {
+    return mp_const_false;
+  }
+
+  return mp_obj_new_bool(0 == schnorr_verify_digest(&secp256k1,
+                                                    (const uint8_t *)pk.buf,
+                                                    (const uint8_t *)dig.buf,
+                                                    (const uint8_t *)sig.buf));
+}
+static MP_DEFINE_CONST_FUN_OBJ_3(mod_trezorcrypto_secp256k1_verify_schnorr_obj,
+                                 mod_trezorcrypto_secp256k1_verify_schnorr);
+
+#endif  // !BITCOIN_ONLY
+
 static const mp_rom_map_elem_t mod_trezorcrypto_secp256k1_globals_table[] = {
     {MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR_secp256k1)},
     {MP_ROM_QSTR(MP_QSTR_generate_secret),
@@ -260,10 +336,14 @@ static const mp_rom_map_elem_t mod_trezorcrypto_secp256k1_globals_table[] = {
      MP_ROM_PTR(&mod_trezorcrypto_secp256k1_publickey_obj)},
     {MP_ROM_QSTR(MP_QSTR_sign),
      MP_ROM_PTR(&mod_trezorcrypto_secp256k1_sign_obj)},
+    {MP_ROM_QSTR(MP_QSTR_sign_schnorr),
+     MP_ROM_PTR(&mod_trezorcrypto_secp256k1_sign_schnorr_obj)},
     {MP_ROM_QSTR(MP_QSTR_verify),
      MP_ROM_PTR(&mod_trezorcrypto_secp256k1_verify_obj)},
     {MP_ROM_QSTR(MP_QSTR_verify_recover),
      MP_ROM_PTR(&mod_trezorcrypto_secp256k1_verify_recover_obj)},
+    {MP_ROM_QSTR(MP_QSTR_verify_schnorr),
+     MP_ROM_PTR(&mod_trezorcrypto_secp256k1_verify_schnorr_obj)},
     {MP_ROM_QSTR(MP_QSTR_multiply),
      MP_ROM_PTR(&mod_trezorcrypto_secp256k1_multiply_obj)},
 #if !BITCOIN_ONLY

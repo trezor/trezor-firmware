@@ -1,0 +1,1 @@
+Added support for eCash and Bitcoin Cash Schnorr signatures (opt-in via `SignTx.use_schnorr`).

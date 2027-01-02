@@ -54,7 +54,12 @@ async def sign_message(
     seckey = node.private_key()
 
     digest = message_digest(coin, message)
-    signature = secp256k1.sign(seckey, digest)
+
+    # Sign with eCash/Bcash Schnorr scheme if requested.
+    if msg.use_schnorr:
+        signature = secp256k1.sign_schnorr(seckey, digest)
+    else:
+        signature = secp256k1.sign(seckey, digest)
 
     if script_type == InputScriptType.SPENDADDRESS:
         script_type_info = 0

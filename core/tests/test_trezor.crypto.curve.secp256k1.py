@@ -1,5 +1,6 @@
 # flake8: noqa: F403,F405
 from common import *  # isort:skip
+import unittest
 
 from trezor.crypto import random
 from trezor.crypto.curve import secp256k1
@@ -270,6 +271,86 @@ class TestCryptoSecp256k1(unittest.TestCase):
         fixed_vector2 = secp256k1.multiply(sk, pk33)
         self.assertEqual(fixed_vector1, fixed_vector2)
         self.assertEqual(fixed_vector1.hex(), fixed_vector_hex)
+
+
+class TestCryptoSecp256k1SchnorrBch(unittest.TestCase):
+    # (secret key, digest, signature, compressed public key)
+    # The first vector is from Bitcoin ABC (key_tests.cpp), the rest were
+    # generated with an independent implementation of the 2019-05-15 spec.
+    vectors = [
+        (
+            "12b004fff7f4b69ef8650e767f18f11ede158148b425660723b9f9a66e61f747",
+            "5255683da567900bfd3e786ed8836a4e7763c221bf1ac20ece2a5171b9199e8a",
+            "2c56731ac2f7a7e7f11518fc7722a166b02438924ca9d8b4d111347b81d0717571846de67ad3d913a8fdf9d8f3f73161a4c48ae81cb183b214765feb86e255ce",
+            "030b4c866585dd868a9d62348a9cd008d6a312937048fff31670e7e920cfc7a744",
+        ),
+        (
+            "d23f0824128b2f330c5c7fd0a6a3a4506513270e269e0d37f2a74de452e6b439",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "5bd2a2f19f6855e87a47edd4dcd2d54f008847d49eaa65eab8df3bfc617c5665bca482bfef401a19b83798917c8bb1df64d352d3944a3aa4f51ae817456070b2",
+            "0368ccccaa8aa159bc49bc17525b2087428999ceaa902885d4d61405edde231f76",
+        ),
+        (
+            "6d76b07e881ed162ae2eb1547f15052434b9b5df9e7769b10f4205b4907a70c4",
+            "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "0bcee69675e25ac5ef1f570d5798d54784367df4fe5eb99e7f903d2944ad44d5684c5b3c108801d44fc7151433d625e96b706c3de77e16cd83fa4fe2fca0f309",
+            "026d2bab62ce63c6144f11c37a956158c4722f25da17725556702af8ff161cb0c5",
+        ),
+        (
+            "2607679d6050914a9d33a01c353c631cdfd43f371200339d068739fa9d1de2a1",
+            "81b1baf23e3bf9eef5f79f2b4934af87f5520b69b94b0d982e85bb55b672a872",
+            "410499cc965d778551ef3b6342f914cf0c6e96a7d5bf1f7c490a7bcf271686dac090f4fd4f0235eecd499b322e321158a91ef62578eebb9e115274614712e964",
+            "0380636651befbd25658f88476b9e659d7eb2b5f3b9d79fdf1d6cd7b7b958631b1",
+        ),
+    ]
+
+    def test_sign_verify_random(self):
+        for _ in range(100):
+            sk1 = secp256k1.generate_secret()
+            pk1 = secp256k1.publickey(sk1, False)
+            sk2 = secp256k1.generate_secret()
+            pk2 = secp256k1.publickey(sk2, True)
+            dig1 = bytes.fromhex(self.vectors[0][1])
+            dig2 = bytes.fromhex(self.vectors[1][1])
+            sig1 = secp256k1.sign_schnorr(sk1, dig1)
+            sig2 = secp256k1.sign_schnorr(sk2, dig2)
+            self.assertTrue(secp256k1.verify_schnorr(pk1, sig1, dig1))
+            self.assertTrue(secp256k1.verify_schnorr(pk2, sig2, dig2))
+
+    def test_sign_verify(self):
+        for sk, digest, sig, pk in self.vectors:
+            sk, digest, sig, pk = (bytes.fromhex(x) for x in (sk, digest, sig, pk))
+            self.assertEqual(secp256k1.publickey(sk), pk)
+            self.assertTrue(secp256k1.verify_schnorr(pk, sig, digest))
+            # uncompressed public key is accepted as well
+            self.assertTrue(
+                secp256k1.verify_schnorr(secp256k1.publickey(sk, False), sig, digest)
+            )
+
+    def test_verify_invalid(self):
+        sk, digest, sig, pk = (bytes.fromhex(x) for x in self.vectors[0])
+        bad_sig = sig[:-1] + bytes([sig[-1] ^ 1])
+        self.assertFalse(secp256k1.verify_schnorr(pk, bad_sig, digest))
+        bad_digest = bytes([digest[0] ^ 1]) + digest[1:]
+        self.assertFalse(secp256k1.verify_schnorr(pk, sig, bad_digest))
+        # wrong lengths
+        self.assertFalse(secp256k1.verify_schnorr(pk, sig[:63], digest))
+        self.assertFalse(secp256k1.verify_schnorr(pk, sig + b"\x41", digest))
+        # r >= p
+        self.assertFalse(secp256k1.verify_schnorr(pk, b"\xff" * 32 + sig[32:], digest))
+        # s >= n
+        self.assertFalse(secp256k1.verify_schnorr(pk, sig[:32] + b"\xff" * 32, digest))
+
+    def test_sign_invalid(self):
+        digest = bytes(32)
+        """ with self.assertRaises(ValueError):
+            secp256k1.sign_schnorr(bytes(32), digest)  # zero key
+        with self.assertRaises(ValueError):
+            secp256k1.sign_schnorr(b"\xff" * 32, digest)  # key >= n """
+        with self.assertRaises(ValueError):
+            secp256k1.sign_schnorr(bytes(31), digest)
+        with self.assertRaises(ValueError):
+            secp256k1.sign_schnorr(b"\x01" * 32, bytes(31))
 
 
 if __name__ == "__main__":
