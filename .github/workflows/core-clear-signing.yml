@@ -76,11 +76,14 @@ jobs:
         with:
           role-to-assume: arn:aws:iam::538326561891:role/gh_actions_deploy_dev_firmware_data
           aws-region: eu-central-1
-      - name: Download the unsigned dev definitions (mainnet)
+      - name: Download the unsigned dev definitions
         run: |
-          aws s3 sync --only-show-errors \
-            s3://dev.firmware.sldev.cz/unsigned/v2/definitions/eth/chain-id/1/ \
-            clear-signing-inputs/definitions/eth/chain-id/1/
+          chain_ids=$($UV_RUN tests/clear_signing_tests/nightly.py chain-ids)
+          for chain_id in $chain_ids; do
+            aws s3 sync --only-show-errors \
+              "s3://dev.firmware.sldev.cz/unsigned/v2/definitions/eth/chain-id/$chain_id/" \
+              "clear-signing-inputs/definitions/eth/chain-id/$chain_id/"
+          done
       - name: Check the dev definitions
         run: $UV_RUN tests/clear_signing_tests/nightly.py check-definitions clear-signing-inputs/definitions
       - name: Fetch the screens of the last nightly run
