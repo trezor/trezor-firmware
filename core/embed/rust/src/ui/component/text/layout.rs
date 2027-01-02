@@ -734,7 +734,7 @@ impl Span {
 
         // Checking if the trimmed text fits the line - the whitespace is not being
         // drawn, so we don't need to account for it.
-        let fits_completely = text_font.text_width(text.trim_end()) <= max_width;
+        let fits_completely = text_font.text_width(text.trim_ascii_end()) <= max_width;
         let mut use_hyphens = !matches!(breaking, LineBreaking::BreakWordsNoHyphen);
 
         // How much space we need to left unused at the end of the line

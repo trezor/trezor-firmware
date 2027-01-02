@@ -57,7 +57,7 @@ pub fn split_two_lines(text: &str, text_font: Font, available_width: i16) -> (&s
         // (Remember, 2nd line can always be longer than the width, anyway!)
         ("", text)
     } else {
-        (p, text[p.len()..].trim())
+        (p, text[p.len()..].trim_ascii())
     };
 
     #[cfg(feature = "ui_debug")]
@@ -260,7 +260,26 @@ pub enum DisplayStyle {
 
 #[cfg(test)]
 mod tests {
+    use super::split_two_lines;
     use crate::strutil;
+    use crate::ui::display::font::tests::FONT;
+
+    #[test]
+    fn split_two_lines_trims_ascii_whitespace_only() {
+        // `longest_prefix` ignores kerning, so leave some slack.
+        let width = FONT.text_width("Hello ");
+
+        for (text, second_line) in [
+            ("Hello world \n", "world"),
+            ("Hello \t\r\nworld\r\n\t", "world"),
+            // Non-breaking space is content, not padding.
+            ("Hello \u{a0}world\u{a0} ", "\u{a0}world\u{a0}"),
+        ] {
+            // Lines wider than the available width are fatal with `ui_debug`.
+            let width = width.max(FONT.text_width(second_line));
+            assert_eq!(split_two_lines(text, FONT, width), ("Hello", second_line));
+        }
+    }
 
     #[test]
     fn u32_to_str_valid() {

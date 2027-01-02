@@ -598,7 +598,7 @@ impl Button {
                                     -(text_baseline_height / 2 + constant::LINE_SPACE * 3),
                                 )),
                             );
-                            let remaining = t[first.len()..].trim();
+                            let remaining = t[first.len()..].trim_ascii();
                             if stylesheet.font.text_width(remaining) <= available_width {
                                 // The second line fits
                                 show_text(
