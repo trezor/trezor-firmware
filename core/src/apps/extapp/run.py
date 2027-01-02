@@ -36,10 +36,6 @@ if TYPE_CHECKING:
 
     from trezor.messages import ExtAppResponse
 
-# The apps' allowed path patterns hardcode their coin type, so the SLIP-44 ID
-# only fills unused placeholders; 1 is the testnet ID.
-_SLIP44_ID = const(1)
-
 # how long the error screen stays up before the app's failure is reported
 _ERROR_POPUP_TIMEOUT_MS = const(2000)
 
@@ -121,7 +117,14 @@ async def _start_app(request: ExtAppMessage) -> Session:
     patterns: list[str] = list(image.allowed_paths())
     if __debug__:
         log.debug(__name__, f"Allowed curves: {curves}, patterns: {patterns}")
-    schemas = [paths.PathSchema.parse(p, _SLIP44_ID) for p in patterns]
+    # the manifest's SLIP-44 ID fills the patterns' `coin_type`; a hardened one
+    # would also harden an unhardened `coin_type`
+    slip44 = image.slip44()
+    if slip44 & paths.HARDENED:
+        if __debug__:
+            log.error(__name__, f"SLIP-44 ID {slip44} is hardened")
+        raise DataError("Invalid app manifest")
+    schemas = [paths.PathSchema.parse(p, slip44) for p in patterns]
     # allocate the schemas in a contiguous block of memory
     schemas = [s.copy() for s in schemas]
 

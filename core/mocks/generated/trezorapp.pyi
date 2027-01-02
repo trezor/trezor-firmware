@@ -151,6 +151,11 @@ class AppImage:
         this operation has no effect.
         """
 
+    def slip44(self) -> int:
+        """
+        Return the SLIP-44 coin type of the application (unhardened).
+        """
+
     def allowed_curves(self) -> Iterator[str]:
         """
         Return an iterator over the allowed curves

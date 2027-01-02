@@ -57,6 +57,7 @@ def header_bytes(code_size: int) -> bytes:
             curves=["secp256k1"],
             paths=["m/44'/1'"],
             ipc_buffer_size=4096,
+            slip44=1,
         )
     )
 
@@ -65,6 +66,9 @@ def test_parse_valid() -> None:
     image = AppImage.parse(header_bytes(len(PAYLOAD)) + PAYLOAD, strict=True)
     assert image.payload == PAYLOAD
     assert image.header.code_size == len(PAYLOAD)
+    # right after `ipc_buffer_size`, as in Core's `app_header_t`
+    assert image.header.slip44 == 1
+    assert header_bytes(len(PAYLOAD))[488:492] == (1).to_bytes(4, "little")
     assert [chunk for chunk, _ in image.chunks()] == [
         PAYLOAD[0:4],
         PAYLOAD[4:8],

@@ -141,6 +141,22 @@ pub fn paths(package: &Package) -> Result<Vec<String>> {
     metadata_string_array(package, "paths")
 }
 
+/// Retrieves the app's SLIP-44 coin type (unhardened) from the package
+/// metadata. Core also fills the `coin_type` placeholders of `paths` with it.
+pub fn slip44(package: &Package) -> Result<u32> {
+    validate_slip44(metadata_number(package, "slip44")?)
+}
+
+fn validate_slip44(slip44: u64) -> Result<u32> {
+    ensure!(
+        slip44 < 0x8000_0000,
+        "SLIP-44 ID {} is invalid (must be unhardened, below 2^31)",
+        slip44
+    );
+
+    Ok(slip44 as u32)
+}
+
 /// Retrieves the SDK version of the `trezor-app-sdk` dependency
 /// from the package metadata.
 pub fn sdk_version(package: &Package) -> Result<String> {
@@ -148,9 +164,10 @@ pub fn sdk_version(package: &Package) -> Result<String> {
     metadata_string(&sdk, "sdk-version")
 }
 
-/// Retrieves the ABI version used by the app.
+/// Retrieves the ABI version used by the app: by default the one Core accepts
+/// (`APP_ABI_VERSION` in core/embed/io/app_arena/inc/io/app_header.h).
 pub fn abi_version() -> Result<u8> {
-    std::env::var("TREZOR_APP_TOOLING_ABI_VERSION").map_or(Ok(1), |v| {
+    std::env::var("TREZOR_APP_TOOLING_ABI_VERSION").map_or(Ok(2), |v| {
         v.parse::<u8>().context("Failed to parse ABI version")
     })
 }
@@ -411,6 +428,20 @@ mod tests {
             "{error}"
         );
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn slip44_accepts_unhardened() {
+        assert_eq!(validate_slip44(0).unwrap(), 0);
+        assert_eq!(validate_slip44(195).unwrap(), 195);
+        assert_eq!(validate_slip44(0x7fff_ffff).unwrap(), 0x7fff_ffff);
+    }
+
+    #[test]
+    fn slip44_rejects_hardened() {
+        assert!(validate_slip44(0x8000_0000).is_err());
+        assert!(validate_slip44(0x8000_00c3).is_err());
+        assert!(validate_slip44(u64::from(u32::MAX) + 1).is_err());
     }
 
     #[test]

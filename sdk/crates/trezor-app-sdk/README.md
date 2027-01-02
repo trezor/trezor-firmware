@@ -39,6 +39,7 @@ vendor = "Example"
 stack-size = 16384
 heap-size = 32768
 app-ring = 2
+slip44 = 1
 curves = ["secp256k1"]
 paths = ["m/44'/1'/account'/change/address_index/**"]
 

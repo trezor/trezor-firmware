@@ -72,6 +72,8 @@ class AppHeader(SanityCheckedStruct):
     paths: list[str]
     # Size in bytes of the IPC inbox Core registers for the app at launch
     ipc_buffer_size: int
+    # SLIP-44 coin type of the app (unhardened)
+    slip44: int
     # Reserved for future use
     reserved_3: bytes
 
@@ -117,6 +119,7 @@ class AppHeader(SanityCheckedStruct):
             ).ljust(256, b"\0"),
         ),
         "ipc_buffer_size" / c.Int32ul,
+        "slip44" / c.Int32ul,
         "_end_offset" / c.Tell,
         "reserved_3"
         / Reserved(c.this.header_size - c.this._end_offset + c.this._start_offset),

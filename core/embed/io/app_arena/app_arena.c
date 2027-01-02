@@ -335,6 +335,7 @@ ts_t app_image_get_info(app_image_handle_t handle, app_image_info_t* info) {
   info->version = entry->header->version;
   info->fingerprint = entry->fingerprint;
   info->ring = entry->header->app_ring;
+  info->slip44 = entry->header->slip44;
   memcpy(info->id, entry->header->id, sizeof(info->id));
   memcpy(info->name, entry->header->app_name, sizeof(info->name));
   memcpy(info->vendor, entry->header->vendor_name, sizeof(info->vendor));

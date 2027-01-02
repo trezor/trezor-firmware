@@ -64,6 +64,9 @@ pub(crate) struct AppHeader {
     /// launch. Always resolved here -- a 0 in the manifest is replaced by
     /// `metadata::IPC_BUFFER_DEFAULT_SIZE`, so the header never carries 0.
     pub(super) ipc_buffer_size: U32<LittleEndian>,
+    /// SLIP-44 coin type of the app (unhardened), the only one
+    /// `get_address_mac` accepts
+    pub(super) slip44: U32<LittleEndian>,
     // TODO logo
 }
 
@@ -234,6 +237,13 @@ mod tests {
 
         header.header_size = U32::new(AppHeader::APP_HEADER_SIZE as u32 + 1);
         assert!(AppHeader::parse(&image(&header, b"")).is_err());
+    }
+
+    #[test]
+    fn layout_matches_core() {
+        // `app_header_t` in core/embed/io/app_arena/inc/io/app_header.h
+        assert_eq!(std::mem::offset_of!(AppHeader, slip44), 488);
+        assert_eq!(size_of::<AppHeader>(), 492);
     }
 
     #[test]

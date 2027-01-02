@@ -190,6 +190,9 @@ async def _get_address_mac(session: Session, obj: Any) -> bytes:
 
     address_n, address, slip44 = obj
     _check_path(session, address_n)
+    # only the coin type of the app's manifest
+    if slip44 != session.image.slip44():
+        raise ValueError("Forbidden SLIP-44 ID")
     keychain = await _address_mac_keychain()
     return get_address_mac(address, slip44, address_n, keychain)
 
