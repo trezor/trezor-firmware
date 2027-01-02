@@ -33,7 +33,7 @@ runs:
       shell: sh
     - name: Dependencies nixpkgs
       if: inputs.pre-download == 'true'
-      run: timeout -v --kill-after=10 500 $NIX_RUN echo nixpkgs deps preinstalled || echo "NIXPKGS PREINSTALL FAILURE"
+      run: timeout -v --kill-after=10 1000 $NIX_RUN echo nixpkgs deps preinstalled || echo "NIXPKGS PREINSTALL FAILURE"
       shell: sh
     - name: Dependencies uv
       if: inputs.pre-download == 'true'

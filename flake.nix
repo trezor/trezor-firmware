@@ -12,10 +12,6 @@
       url = "github:NixOS/flake-compat";
       flake = false;
     };
-    monero-tests = {
-      url = "https://github.com/ph4r05/monero/releases/download/v0.18.3.1-dev-tests-u18.04-01/trezor_tests";
-      flake = false;
-    };
   };
 
   outputs =
@@ -24,7 +20,6 @@
       nixpkgs,
       rust-overlay,
       flake-utils,
-      monero-tests,
       ...
     }:
     flake-utils.lib.eachDefaultSystem (system:
@@ -78,15 +73,7 @@
           version = "stm-cubeide-v2.2.0";
           nativeBuildInputs = oldAttrs.nativeBuildInputs ++ [ pkgs.autoreconfHook ];
         });
-        moneroTestsPatched = pkgs.runCommandCC "monero_trezor_tests" { } ''
-          cp ${monero-tests} $out
-          chmod +wx $out
-          ${pkgs.patchelf}/bin/patchelf \
-          --set-interpreter "$(cat $NIX_CC/nix-support/dynamic-linker)" \
-          --add-rpath "${pkgs.udev}/lib" \
-          "$out"
-          chmod -w $out
-        '';
+        moneroTrezorTests = pkgs.callPackage ./tests/device_tests/monero/monero-trezor-tests.nix { };
 
         mkShellFromParams =
           {
@@ -194,12 +181,15 @@
               UV_PYTHON_DOWNLOADS = "never";
             }
             // (lib.optionalAttrs (fullDeps && !isDarwin)) {
-              # ~250MiB binary
-              TREZOR_MONERO_TESTS_PATH = moneroTestsPatched;
+              TREZOR_MONERO_TESTS_PATH = "${moneroTrezorTests}/bin/trezor_tests";
             };
           });
       in
       {
+        packages = {
+          monero-trezor-tests = moneroTrezorTests;
+        };
+
         devShells = {
           # Only necessary dependencies for building and running tests in CI.
           minimal = mkShellFromParams { };
