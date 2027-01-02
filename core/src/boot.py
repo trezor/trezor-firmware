@@ -23,6 +23,9 @@ from trezor.ui.layouts.progress import progress
 from apps.common.request_pin import verify_user_pin
 from apps.common import lock_manager
 
+if utils.USE_BACKLIGHT:
+    from trezorui_api import backlight_reload
+
 if utils.USE_OPTIGA:
     from trezor.crypto import optiga
 
@@ -172,6 +175,10 @@ if utils.USE_POWER_MANAGER:
 
 if __debug__ and not utils.EMULATOR:
     config.wipe()
+
+# load the brightness setting, the UI uses the default level until then
+if utils.USE_BACKLIGHT:
+    backlight_reload()
 
 loop.schedule(bootscreen())
 loop.run()

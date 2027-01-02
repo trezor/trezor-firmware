@@ -146,6 +146,12 @@ def backlight_fade(level: int) -> None:
 
 
 # rust/src/ui/api/firmware_micropython.rs
+def backlight_reload() -> None:
+    """Reload the brightness setting from storage.
+    Call after the storage is initialized or wiped."""
+
+
+# rust/src/ui/api/firmware_micropython.rs
 def confirm_action(
     *,
     title: str,

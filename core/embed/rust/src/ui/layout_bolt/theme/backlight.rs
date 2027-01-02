@@ -1,4 +1,4 @@
-#[cfg(feature = "storage")]
+#[cfg(all(feature = "storage", feature = "backlight"))]
 use crate::storage;
 
 // Typical backlight values.
@@ -9,24 +9,24 @@ const BACKLIGHT_NONE: u8 = 0;
 const BACKLIGHT_MIN: u8 = 10;
 const BACKLIGHT_MAX: u8 = 255;
 
-#[cfg(not(feature = "storage"))]
+#[cfg(not(all(feature = "storage", feature = "backlight")))]
 pub fn get_backlight_normal() -> u8 {
     BACKLIGHT_NORMAL
 }
 
-#[cfg(feature = "storage")]
+#[cfg(all(feature = "storage", feature = "backlight"))]
 pub fn get_backlight_normal() -> u8 {
     storage::get_brightness()
         .unwrap_or(BACKLIGHT_NORMAL)
         .clamp(BACKLIGHT_MIN, BACKLIGHT_MAX)
 }
 
-#[cfg(not(feature = "storage"))]
+#[cfg(not(all(feature = "storage", feature = "backlight")))]
 pub fn get_backlight_low() -> u8 {
     BACKLIGHT_LOW
 }
 
-#[cfg(feature = "storage")]
+#[cfg(all(feature = "storage", feature = "backlight"))]
 pub fn get_backlight_low() -> u8 {
     storage::get_brightness()
         .unwrap_or(BACKLIGHT_LOW)

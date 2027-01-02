@@ -273,6 +273,11 @@ def _pinlock_filter(msg_type: int, prev_handler: Handler[Msg]) -> Handler[Msg]:
 def reload_settings_from_storage() -> None:
     from trezor import ui
 
+    if utils.USE_BACKLIGHT:
+        from trezorui_api import backlight_reload
+
+        backlight_reload()
+
     workflow.idle_timer.set(
         storage_device.get_autolock_delay_ms(), lock_device_if_unlocked
     )
