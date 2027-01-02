@@ -31,6 +31,12 @@
 void random_reseed(const uint32_t value);
 #endif
 
+/**
+ * @brief Fill `buf` with `len` cryptographically secure random bytes.
+ *
+ * Integrators must provide a platform-specific CSPRNG/TRNG implementation
+ * (unless building with USE_INSECURE_PRNG=1 and rand_insecure.c for tests).
+ */
 void random_buffer(uint8_t *buf, size_t len);
 
 static inline uint32_t random32(void) {

@@ -29,6 +29,12 @@ These include:
 - tests against OpenSSL (in test_openssl.c)
 - integrated Wycheproof tests
 
+## Integrating `trezor-crypto`
+
+See [PORTING.md](PORTING.md) for the list of platform functions that must be
+implemented by `trezor-crypto` users (such as `tc_fault_handler()` and
+`random_buffer()`), as well as compile-time configuration options.
+
 Distibuted under MIT License.
 
 ## Some parts of the library come from external sources:

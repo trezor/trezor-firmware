@@ -23,6 +23,22 @@
 #ifndef __FAULT_HANDLER_H__
 #define __FAULT_HANDLER_H__
 
+/**
+ * @brief Platform-provided fault injection handler.
+ *
+ * Called by trezor-crypto when an internal integrity or fault-injection check
+ * fails (for example, the loop-completion check in consteq()).
+ *
+ * Every trezor-crypto integrator must provide an implementation of this
+ * function; omitting it will cause a link-time undefined reference error.
+ * Production implementations must halt, reset, or otherwise terminate
+ * execution and must never return.
+ *
+ * Note: fault_handler_noop.c is provided strictly for non-production test
+ * builds and must not be used in production firmware.
+ *
+ * @param msg Human-readable description of the detected fault condition.
+ */
 void tc_fault_handler(const char *msg);
 
 #endif
